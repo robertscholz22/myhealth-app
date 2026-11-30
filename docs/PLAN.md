@@ -3273,6 +3273,25 @@ profile behaves exactly as 0.13.
 - **P29.6 End to end.** Emulator against `tools/relay-dev.sh` with `mcp-client.mjs` (VERIFICATION
   session 39); instrumented tests; iOS CI. The owner redeploys the relay; Claude sets the real weights
   from a chat. Release 0.14.0 when the owner asks. In progress.
+- **P29.7 What I log sets the level (owner request, 2026-11-30).** Before, the set log prefilled
+  from each exercise's level (P16.2), so an AI workout at 60 kg could show the 37.5 kg body-weight
+  estimate, and the level moved one feedback step from its stored value whatever was logged. Owner's
+  decisions: **the workout follows you** and **reps, then weight** (today's steps). Now:
+  - the set log starts from the workout's own rows (what the AI or the owner set); the level only
+    fills a load the row lacks (a substituted exercise), never on a bodyweight row;
+  - `ProgressionEngine.afterSession`: the start is what was logged (the heaviest load and the most
+    reps or seconds at it; the stored level only fills what the sets do not say), then one step for
+    the feedback — Too easy +2 reps, Easy +1, up to the range's top, then the next weight up with
+    reps back at the bottom; Hard the same; Too hard the next weight down. A load typed above the
+    place's weights steps on the fixed increment;
+  - P29.2's capped rule holds (`holdsLevel`): a level above the place's weights (a 100 kg gym squat,
+    home plates to 67.5) is not pulled down by a home session; the home workout still follows;
+  - `WorkoutFollow`: after Mark done the session's workout takes the new reps / seconds and loads
+    (rounded to the place's weights), sets kept; an exercise in it twice and a bodyweight row's load
+    stay; not a video workout (P26, which has no set log anyway) or a family member's (P27,
+    read-only). Built-in and own workouts follow too; the seeder never rewrites an existing one;
+  - the AI reads the levels (`progress`) and the followed workout, and may still rewrite its own
+    workouts; the relay's instructions say levels come from the owner's sessions. Done.
 
 ## 6. Verification strategy
 

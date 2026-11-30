@@ -1,5 +1,6 @@
 package com.myhealth.di
 
+import com.myhealth.data.share.toDomain
 import com.myhealth.data.backup.BackupContentSource
 import com.myhealth.data.backup.BackupService
 import com.myhealth.data.calendarimport.CalendarImportService
@@ -248,6 +249,12 @@ abstract class CoreGraph : UiGraph {
             clock = clock,
             equipmentWeights = {
                 com.myhealth.domain.engine.strength.EquipmentWeightsCodec.decode(profileRepo.getProfile()?.equipmentWeightsJson)
+            },
+            // P29.7: a family member's workout (P27, read-only here) never follows the owner's logs.
+            workoutIsTheirs = { id ->
+                val share = db.shareDao()
+                val link = share.getLink(com.myhealth.domain.share.ShareKind.WORKOUT.name, id.toString())?.toDomain()
+                link != null && com.myhealth.domain.share.SharePlanner.isReadOnly(link, share.getConfig()?.uid)
             },
         )
     }

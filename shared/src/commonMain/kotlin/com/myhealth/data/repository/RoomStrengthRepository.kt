@@ -3,6 +3,7 @@ package com.myhealth.data.repository
 import com.myhealth.domain.engine.strength.EquipmentWeights
 import com.myhealth.domain.engine.strength.LoadLadder
 import com.myhealth.domain.engine.strength.LoadLadders
+import com.myhealth.domain.engine.strength.WorkoutFollow
 import com.myhealth.domain.model.TrainingPlace
 import com.myhealth.domain.engine.strength.ExerciseRegistry
 import com.myhealth.data.db.dao.StrengthDao
@@ -60,6 +61,9 @@ class RoomStrengthRepository(
     private val clock: PlatformClock = systemClock(),
     /** P29: the owner's weights (`profile.equipmentWeightsJson`, decoded); none = fixed steps. */
     private val equipmentWeights: suspend () -> EquipmentWeights = { EquipmentWeights() },
+    /** P29.7: true for a workout a family member shared (read-only here, P27) — it never follows
+     * the owner's logs. */
+    private val workoutIsTheirs: suspend (Long) -> Boolean = { false },
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : StrengthRepository {
 
@@ -127,6 +131,12 @@ class RoomStrengthRepository(
     override suspend fun saveSetLogs(
         logs: List<StrengthSetLog>,
         place: TrainingPlace?,
+    ): Outcome<Map<String, ExerciseProgress>> = saveSetLogs(logs, place, workoutId = null)
+
+    override suspend fun saveSetLogs(
+        logs: List<StrengthSetLog>,
+        place: TrainingPlace?,
+        workoutId: Long?,
     ): Outcome<Map<String, ExerciseProgress>> =
         withContext(ioDispatcher) {
             runCatchingApp {
@@ -140,15 +150,37 @@ class RoomStrengthRepository(
                     .forEach { (exerciseId, feedback) ->
                         val exercise = ExerciseRegistry.byId(exerciseId) ?: return@forEach
                         val ladder = LoadLadders.forExercise(weights, place, exercise)
-                        val current = dao.getProgress(exerciseId)?.toDomain()
+                        val stored = dao.getProgress(exerciseId)?.toDomain()
                             ?: ProgressionEngine.initial(exercise, weight, today, ladder)
-                        val next = ProgressionEngine.next(current, feedback, exercise, today, ladder)
-                        dao.upsertProgress(next.toEntity())
+                        // P29.7: what was logged sets the level; the stored one only fills gaps.
+                        val sets = logs.filter { it.exerciseId == exerciseId }
+                        val next = ProgressionEngine.afterSession(exercise, sets, feedback, stored, today, ladder)
+                        // P29.2: a level above this place's weights holds; the workout still follows.
+                        if (!ProgressionEngine.holdsLevel(stored, sets, ladder)) dao.upsertProgress(next.toEntity())
                         advanced[exerciseId] = next
                     }
+                if (workoutId != null && advanced.isNotEmpty()) followWorkout(workoutId, advanced)
                 advanced.toMap()
             }
         }
+
+    /** P29.7: [workoutId]'s rows take the new [levels], at the workout's own place. */
+    private suspend fun followWorkout(workoutId: Long, levels: Map<String, ExerciseProgress>) {
+        val workout = dao.getById(workoutId)?.toDomain() ?: return
+        if (workout.isVideo || workoutIsTheirs(workoutId)) return
+        val weights = equipmentWeights()
+        val followed = WorkoutFollow.follow(
+            workout,
+            levels,
+            ladderFor = { id -> ExerciseRegistry.byId(id)?.let { LoadLadders.forExercise(weights, workout.place, it) } },
+            nowMillis = clock.millis(),
+        ) ?: return
+        dao.upsertWorkout(followed.toEntity())
+        dao.deleteExercisesOf(workoutId)
+        dao.upsertExercises(
+            followed.exercises.mapIndexed { index, row -> row.copy(id = 0L, orderIndex = index).toEntity(workoutId = workoutId) },
+        )
+    }
 
     override fun observeSetLogsByDay(day: Long): Flow<List<StrengthSetLog>> =
         dao.observeSetLogsByDay(day).map { rows -> rows.map { it.toDomain() } }

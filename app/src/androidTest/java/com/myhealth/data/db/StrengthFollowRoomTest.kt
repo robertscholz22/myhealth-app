@@ -1,0 +1,136 @@
+package com.myhealth.data.db
+
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.google.common.truth.Truth.assertThat
+import com.myhealth.data.repository.RoomStrengthRepository
+import com.myhealth.domain.engine.strength.BarbellWeights
+import com.myhealth.domain.engine.strength.EquipmentWeights
+import com.myhealth.domain.engine.strength.PlaceWeights
+import com.myhealth.domain.engine.strength.WeightCount
+import com.myhealth.domain.model.Feedback
+import com.myhealth.domain.model.StrengthSetLog
+import com.myhealth.domain.model.StrengthWorkout
+import com.myhealth.domain.model.StrengthWorkoutExercise
+import com.myhealth.domain.model.StrengthWorkoutKind
+import com.myhealth.domain.model.TrainingPlace
+import com.myhealth.domain.util.Outcome
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
+
+/**
+ * PLAN §P29.7 (`rf01`…) against the real Room database: a logged session sets the levels from what
+ * was logged and the workout follows them — not a video workout, not a family member's — and a gym
+ * level above the home weights holds through a home session (P29.2).
+ */
+@RunWith(AndroidJUnit4::class)
+class StrengthFollowRoomTest {
+
+    private lateinit var db: MyHealthDatabase
+    private lateinit var repo: RoomStrengthRepository
+    private val clock = Clock.fixed(Instant.parse("2026-11-30T17:00:00Z"), ZoneOffset.UTC)
+    private val theirs = mutableSetOf<Long>()
+
+    /** Home: a 20 kg bar with 2 × 1.25, 2 × 2.5, 4 × 5, 2 × 10 (up to 67.5 kg) and kettlebells 12 / 16 / 24. */
+    private val weights = EquipmentWeights(
+        home = PlaceWeights(
+            barbell = BarbellWeights(listOf(20.0), listOf(WeightCount(1.25, 2), WeightCount(2.5, 2), WeightCount(5.0, 4), WeightCount(10.0, 2))),
+            kettlebells = listOf(WeightCount(12.0, 1), WeightCount(16.0, 1), WeightCount(24.0, 1)),
+        ),
+    )
+
+    @Before
+    fun setUp() {
+        db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), MyHealthDatabase::class.java).build()
+        repo = RoomStrengthRepository(
+            dao = db.strengthDao(),
+            bodyWeightKg = { 80.0 },
+            clock = clock,
+            equipmentWeights = { weights },
+            workoutIsTheirs = { it in theirs },
+        )
+    }
+
+    @After
+    fun tearDown() {
+        db.close()
+    }
+
+    @Test
+    fun rf01_the_workout_follows_what_was_logged() = runTest {
+        val id = save(workout("AI home strength"))
+        val logs = sets("BARBELL_BACK_SQUAT", 60.0, reps = 5, Feedback.TOO_HARD) + sets("KETTLEBELL_SWING", 16.0, reps = 10, Feedback.TOO_EASY)
+
+        val levels = (repo.saveSetLogs(logs, TrainingPlace.HOME, id) as Outcome.Ok).value
+
+        assertThat(levels.getValue("BARBELL_BACK_SQUAT").loadKg).isEqualTo(57.5)
+        assertThat(levels.getValue("KETTLEBELL_SWING").reps).isEqualTo(12)
+        val rows = checkNotNull(repo.getById(id)).exercises
+        assertThat(rows.map { Triple(it.sets, it.reps, it.loadKg) })
+            .containsExactly(Triple(3, 5, 57.5), Triple(3, 12, 16.0), Triple(2, 12, null)).inOrder()
+        assertThat(checkNotNull(repo.getById(id)).updatedAtMillis).isEqualTo(clock.millis())
+        assertThat(repo.getProgress("BARBELL_BACK_SQUAT")?.loadKg).isEqualTo(57.5)
+        assertThat(repo.getRecentSetLogs("BARBELL_BACK_SQUAT", 10)).hasSize(3)
+    }
+
+    @Test
+    fun rf02_a_video_workout_and_a_family_members_keep_their_rows() = runTest {
+        val video = save(workout("Glutes 20 (video)").copy(videoUrl = "https://example.org/v", videoTitle = "Glutes"))
+        val shared = save(workout("Their full body"))
+        theirs += shared
+        val logs = sets("BARBELL_BACK_SQUAT", 60.0, reps = 5, Feedback.TOO_HARD)
+
+        repo.saveSetLogs(logs, TrainingPlace.HOME, video)
+        repo.saveSetLogs(logs, TrainingPlace.HOME, shared)
+
+        assertThat(checkNotNull(repo.getById(video)).exercises[0].loadKg).isEqualTo(60.0)
+        assertThat(checkNotNull(repo.getById(shared)).exercises[0].loadKg).isEqualTo(60.0)
+        // The levels still follow what was logged.
+        assertThat(repo.getProgress("BARBELL_BACK_SQUAT")?.loadKg).isEqualTo(57.5)
+    }
+
+    @Test
+    fun rf03_a_gym_level_above_the_home_weights_holds_while_the_home_workout_follows() = runTest {
+        val gym = save(workout("Gym legs").copy(place = TrainingPlace.GYM, exercises = listOf(row("BARBELL_BACK_SQUAT", 3, 5, 100.0))))
+        repo.saveSetLogs(sets("BARBELL_BACK_SQUAT", 100.0, reps = 5, Feedback.HARD), TrainingPlace.GYM, gym)
+        assertThat(repo.getProgress("BARBELL_BACK_SQUAT")?.loadKg).isEqualTo(100.0)
+
+        val home = save(workout("Home legs").copy(exercises = listOf(row("BARBELL_BACK_SQUAT", 3, 8, 67.5))))
+        repo.saveSetLogs(sets("BARBELL_BACK_SQUAT", 67.5, reps = 8, Feedback.TOO_EASY), TrainingPlace.HOME, home)
+
+        assertThat(repo.getProgress("BARBELL_BACK_SQUAT")?.loadKg).isEqualTo(100.0)
+        assertThat(repo.getProgress("BARBELL_BACK_SQUAT")?.reps).isEqualTo(5)
+        val followed = checkNotNull(repo.getById(home)).exercises.single()
+        assertThat(followed.loadKg).isEqualTo(67.5)
+        assertThat(followed.reps).isEqualTo(10)
+        assertThat(checkNotNull(repo.getById(gym)).exercises.single().loadKg).isEqualTo(100.0)
+    }
+
+    private suspend fun save(workout: StrengthWorkout): Long = (repo.upsertWorkout(workout) as Outcome.Ok).value
+
+    private fun workout(name: String) = StrengthWorkout(
+        id = 0L, name = name, kind = StrengthWorkoutKind.FULL, createdAtMillis = 1L, updatedAtMillis = 1L, place = TrainingPlace.HOME,
+        exercises = listOf(row("BARBELL_BACK_SQUAT", 3, 5, 60.0), row("KETTLEBELL_SWING", 3, 10, 16.0), row("PUSH_UP", 2, 12, null)),
+    )
+
+    private fun row(exerciseId: String, sets: Int, reps: Int, kg: Double?) =
+        StrengthWorkoutExercise(id = 0L, workoutId = 0L, orderIndex = 0, exerciseId = exerciseId, sets = sets, reps = reps, loadKg = kg)
+
+    private fun sets(exerciseId: String, kg: Double, reps: Int, feedback: Feedback) = (0 until 3).map { i ->
+        StrengthSetLog(
+            id = 0L, day = DAY, plannedSessionId = null, exerciseId = exerciseId, setIndex = i, reps = reps, loadKg = kg,
+            completedAtMillis = clock.millis(), feedback = feedback,
+        )
+    }
+
+    private companion object {
+        const val DAY = 20_422L
+    }
+}

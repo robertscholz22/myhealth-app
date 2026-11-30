@@ -2,6 +2,7 @@ package com.myhealth.domain.engine.strength
 
 import com.myhealth.domain.model.ExercisePrescription
 import com.myhealth.domain.model.ExerciseProgress
+import com.myhealth.domain.model.StrengthSetLog
 import com.myhealth.domain.model.Feedback
 import com.myhealth.domain.model.Exercise
 import kotlin.math.max
@@ -134,6 +135,56 @@ object ProgressionEngine {
             lastFeedback = effective.lastFeedback,
             capped = capped,
         )
+    }
+
+    /**
+     * P29.7 — the level after a logged session: what the owner logged decides where it starts
+     * ([fromSets]: the best set at the heaviest load), then one [next] step for [feedback] — a bit
+     * up for `EASY` / `TOO_EASY`, the same for `HARD`, a bit down for `TOO_HARD`. The stored level
+     * only fills what the sets do not say ([fallback]). A load heavier than anything [ladder] can
+     * make (typed by hand) steps on the fixed increments instead of being held as "capped".
+     */
+    fun afterSession(
+        exercise: Exercise,
+        sets: List<StrengthSetLog>,
+        feedback: Feedback,
+        fallback: ExerciseProgress,
+        day: Long,
+        ladder: LoadLadder? = null,
+    ): ExerciseProgress {
+        val start = fromSets(exercise, sets, fallback)
+        val load = start.loadKg
+        val usable = if (ladder != null && load != null && isCapped(load, ladder)) null else ladder
+        return next(start, feedback, exercise, day, usable)
+    }
+
+    /**
+     * P29.2's "capped" rule under P29.7: a [stored] level heavier than anything [ladder] can make
+     * (a gym squat at 100 kg, home plates up to 62.5) stays as it is when the session stayed within
+     * the ladder — a home session must not pull the gym level down. The workout still follows the
+     * session; only the stored level holds.
+     */
+    fun holdsLevel(stored: ExerciseProgress, sets: List<StrengthSetLog>, ladder: LoadLadder?): Boolean {
+        val load = stored.loadKg ?: return false
+        if (ladder == null || !isCapped(load, ladder)) return false
+        val heaviest = sets.mapNotNull { it.loadKg }.maxByOrNull { LoadLadder.grams(it) } ?: return true
+        return !isCapped(heaviest, ladder)
+    }
+
+    /**
+     * [afterSession]'s start: the heaviest logged load and the most reps (or seconds) done at it.
+     * A loaded exercise logged without any load keeps [fallback]'s load; sets without reps or
+     * seconds keep [fallback]'s count; a bodyweight exercise never carries a load.
+     */
+    fun fromSets(exercise: Exercise, sets: List<StrengthSetLog>, fallback: ExerciseProgress): ExerciseProgress {
+        val carries = ProgressionDefaults.carriesLoad(exercise)
+        val heaviest = if (carries) sets.mapNotNull { it.loadKg }.maxByOrNull { LoadLadder.grams(it) } else null
+        val atLoad = if (heaviest == null) sets
+        else sets.filter { set -> set.loadKg?.let { LoadLadder.grams(it) == LoadLadder.grams(heaviest) } == true }
+        val timed = exercise.isTimed
+        val count = if (timed) atLoad.mapNotNull { it.seconds }.maxOrNull() else atLoad.mapNotNull { it.reps }.maxOrNull()
+        val base = fallback.copy(loadKg = if (carries) heaviest ?: fallback.loadKg else null)
+        return if (count == null) base else base.withCount(timed, count)
     }
 
     /** True when [load] is heavier than anything [ladder] can make. */

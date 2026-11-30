@@ -28,7 +28,11 @@ const INSTRUCTIONS = `You are planning training in the owner's MyHealth app (And
 - Weights: get_equipment shows the owner's plates, dumbbells and kettlebells at home and at the gym and every load they
   make. Dumbbell and kettlebell loads are per implement (one dumbbell); an exercise's implements says 2 (a pair) or 1.
   Give each workout a place (HOME or GYM); its loads are rounded to the weights there and the result names each change.
-- Call set_weights only with what the owner told you they have; never guess their weights.`;
+- Call set_weights only with what the owner told you they have; never guess their weights.
+- Strength levels come from the owner's sessions: marking a workout done logs its sets at the workout's loads and reps,
+  and what was done plus the feedback (too easy, easy, hard, too hard) sets each exercise's level (strength progress in
+  get_training_status) and that workout's next loads and reps. You don't set levels: plan from them, and read a
+  workout again before update_workout, since a session may have changed it.`;
 
 type Text = { content: { type: 'text'; text: string }[]; isError?: boolean };
 

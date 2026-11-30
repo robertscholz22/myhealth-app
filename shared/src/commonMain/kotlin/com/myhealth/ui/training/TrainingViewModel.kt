@@ -233,8 +233,9 @@ class TrainingViewModel(
     /**
      * "Mark done" on a `STRENGTH_*` session with a workout, once the [SetLogSheet] rows and
      * per-exercise [feedback] are confirmed (P14.7, P16.2): writes the set logs — [rows] already
-     * excludes anything skipped — through `saveSetLogs`, which also advances the progression for
-     * every exercise that carries a feedback, then marks the session done exactly like [markDone].
+     * excludes anything skipped — through `saveSetLogs`, which sets every exercise with a feedback
+     * to a level from what was logged and lets the session's workout follow it (P29.7), then marks
+     * the session done exactly like [markDone].
      * The snackbar becomes "Next time: …" when at least one exercise actually advanced, else the
      * plain "marked done" message (no rows logged, or nothing had a feedback).
      */
@@ -249,7 +250,7 @@ class TrainingViewModel(
             if (rows.isNotEmpty()) {
                 val now = clock.millis()
                 val logs = rows.map { it.toStrengthSetLog(session.day, session.id, now, feedback[it.exerciseId]) }
-                val newStates = when (val outcome = strengthRepo.saveSetLogs(logs, place)) {
+                val newStates = when (val outcome = strengthRepo.saveSetLogs(logs, place, session.workoutId)) {
                     is Outcome.Ok -> outcome.value
                     is Outcome.Err -> emptyMap()
                 }

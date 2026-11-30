@@ -21,9 +21,12 @@ data class SetLogRow(
 )
 
 /**
- * One [SetLogRow] per set of every row in [workout], pre-filled from [prescriptions] where there is
- * one (P16.2's "pre-filled sets from the prescription"), else from the workout row's own numbers as
- * before (§4.2 "Planned session edit" / "Mark done", P14.7) — what [SetLogSheet] starts from.
+ * One [SetLogRow] per set of every row in [workout] — what [SetLogSheet] starts from.
+ *
+ * P29.7 (owner's decision): the workout's own numbers, i.e. what the AI or the owner set for it
+ * (§4.2 "Mark done", P14.7). [prescriptions] (the exercise's level, P16.2) only fills a load the
+ * row does not have, such as a substituted exercise in a built-in workout; a row marked bodyweight
+ * stays without one.
  */
 fun setLogRowsFor(
     workout: StrengthWorkout,
@@ -36,9 +39,9 @@ fun setLogRowsFor(
             exerciseId = row.exerciseId,
             exerciseName = name,
             setIndex = setIndex,
-            reps = prescription?.reps ?: row.reps,
-            seconds = prescription?.seconds ?: row.seconds,
-            loadKg = prescription?.loadKg ?: row.loadKg,
+            reps = row.reps ?: prescription?.reps.takeIf { row.seconds == null },
+            seconds = row.seconds ?: prescription?.seconds.takeIf { row.reps == null },
+            loadKg = if (row.isBodyweight) row.loadKg else row.loadKg ?: prescription?.loadKg,
         )
     }
 }

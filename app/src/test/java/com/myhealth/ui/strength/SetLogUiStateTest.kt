@@ -4,6 +4,9 @@ import com.google.common.truth.Truth.assertThat
 import com.myhealth.domain.model.ExercisePrescription
 import com.myhealth.domain.model.ExerciseProgress
 import com.myhealth.domain.model.Feedback
+import com.myhealth.domain.model.StrengthWorkout
+import com.myhealth.domain.model.StrengthWorkoutExercise
+import com.myhealth.domain.model.StrengthWorkoutKind
 import org.junit.Test
 
 /** PLAN §P16 "load progression" / "Where it shows", P16.2's `slui01`…`slui03`. */
@@ -94,5 +97,36 @@ class SetLogUiStateTest {
         assertThat(text).contains("Bench press 1 × 9 @ 50 kg")
         assertThat(text).contains("Squat 1 × 6 @ 42.5 kg")
         assertThat(text).contains(";")
+    }
+
+    @Test
+    fun slui04_the_set_log_starts_from_the_workout_not_the_level() {
+        // P29.7: the AI wrote 60 kg × 5; the level says 37.5 kg × 8 — the set log shows the workout.
+        fun row(order: Int, id: String, reps: Int? = null, seconds: Int? = null, kg: Double? = null, bodyweight: Boolean = false) =
+            StrengthWorkoutExercise(order.toLong(), 1L, order, id, sets = 2, reps = reps, seconds = seconds, loadKg = kg, isBodyweight = bodyweight)
+        val workout = StrengthWorkout(
+            id = 1L, name = "AI strength", kind = StrengthWorkoutKind.FULL, createdAtMillis = 0L, updatedAtMillis = 0L,
+            exercises = listOf(
+                row(0, "BARBELL_BACK_SQUAT", reps = 5, kg = 60.0),
+                row(1, "GOBLET_SQUAT", reps = 10),
+                row(2, "PLANK", seconds = 40),
+                row(3, "BULGARIAN_SPLIT_SQUAT", reps = 8, bodyweight = true),
+            ),
+        )
+        val levels = mapOf(
+            "BARBELL_BACK_SQUAT" to ExercisePrescription("BARBELL_BACK_SQUAT", loadKg = 37.5, reps = 8),
+            "GOBLET_SQUAT" to ExercisePrescription("GOBLET_SQUAT", loadKg = 14.0, reps = 12),
+            "PLANK" to ExercisePrescription("PLANK", seconds = 30),
+            "BULGARIAN_SPLIT_SQUAT" to ExercisePrescription("BULGARIAN_SPLIT_SQUAT", loadKg = 10.0, reps = 10),
+        )
+        val rows = setLogRowsFor(workout, levels)
+        assertThat(rows).hasSize(8)
+        assertThat(rows.map { Triple(it.reps ?: it.seconds, it.loadKg, it.setIndex) }.filter { it.third == 0 }).containsExactly(
+            Triple(5, 60.0, 0), // the workout's own numbers
+            Triple(10, 14.0, 0), // no load on the row: the level fills it
+            Triple(40, null, 0),
+            Triple(8, null, 0), // marked bodyweight: no load
+        ).inOrder()
+        assertThat(rows.first { it.exerciseId == "PLANK" }.reps).isNull()
     }
 }

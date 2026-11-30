@@ -119,4 +119,15 @@ interface StrengthRepository {
     /** P29: [saveSetLogs], progressing each exercise along its ladder at [place]. */
     suspend fun saveSetLogs(logs: List<StrengthSetLog>, place: TrainingPlace?): Outcome<Map<String, ExerciseProgress>> =
         saveSetLogs(logs)
+
+    /**
+     * P29.7: a logged session of [workoutId]. Each exercise with a feedback gets its level from
+     * what was logged (`ProgressionEngine.afterSession`), and the workout's rows follow the new
+     * levels (`WorkoutFollow`) — not a video workout, not one a family member shared.
+     */
+    suspend fun saveSetLogs(
+        logs: List<StrengthSetLog>,
+        place: TrainingPlace?,
+        workoutId: Long?,
+    ): Outcome<Map<String, ExerciseProgress>> = saveSetLogs(logs, place)
 }

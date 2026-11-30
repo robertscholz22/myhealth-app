@@ -1428,3 +1428,28 @@ afterwards ("Paired: Claude", sync against the real relay OK).
 - Instrumented (`tools/connected.sh emulator-5554`): 37/37 after one test fix —
   `WorkoutScreenTest` waited for the first exercise row, which the taller editor header (place row) now
   keeps below the fold; the test renames first and scrolls to the row.
+
+### P29.7 — what I log sets the level; the workout follows
+Owner's question: the AI's workout said 60 kg, the set log showed the 37.5 kg level, and only the
+feedback moved the level. Decisions: "workout follows you", "reps, then weight".
+- Unit tests: `SessionProgressTest` 13 (the logged load counts, not the stored level; Hard keeps the
+  best set at the heaviest load; Too hard 60 → 57.5; Too easy +2 reps, then 62.5 kg × 5 at the top of
+  5–8; gaps from the stored level; bodyweight and holds; a load typed above the weights; an odd load
+  floored; a 100 kg gym level holds through a 62.5 kg home session while the session gives 62.5 × 10;
+  the workout follows with sets kept, loads rounded to the place, nothing written when nothing
+  changed, an exercise twice and a bodyweight row untouched), `SetLogUiStateTest` slui04 (the set log
+  starts from the row). 1472 unit tests, 0 failures; relay vitest 25/25; `compileKotlinIosSimulatorArm64` OK.
+- Emulator (local relay, same offline-disconnect procedure as above): the AI set the home weights,
+  created "AI home strength" (squat 3 × 5 @ 60, swing 3 × 10 @ 16, goblet squat 3 × 10 @ 12, push-up
+  3 × 10, plank 2 × 40 s) and scheduled it today; no levels existed. Mark done: the set log showed
+  60 kg × 5 with "20 kg bar + each side: 15 + 5". Too hard / Too easy / 12 reps + Hard / Easy / Easy →
+  "Next time: Barbell back squat 3 × 5 @ 57.5 kg; Kettlebell swing 3 × 12 @ 16 kg; Goblet squat
+  3 × 12 @ 12 kg; Push-up 3 × 11; Plank 2 × 45 s"; the card read the same. PASS (ST19)
+- The AI after Sync now: get_workout 57.5 × 5, 16 × 12, 12 × 12, 11, 45 s; get_training_status
+  progress the five levels with TOO_HARD / TOO_EASY / HARD / EASY / EASY. update_workout to 4 × 5 @
+  55 kg → "Synced: 1 applied, 0 rejected"; Reopen → Mark done starts at 55 kg × 5, 4 sets. PASS (AI16)
+- A video workout's Mark done is the P26 effort dialog (no set log), so it never follows; the
+  repository's video and family skips are covered by the instrumented `StrengthFollowRoomTest`.
+- Instrumented (`tools/connected.sh emulator-5554`): 40/40, with `StrengthFollowRoomTest` rf01–rf03
+  on Room (the workout follows; a video workout and a family member's keep their rows; a 100 kg gym
+  level holds through a home session at 67.5 kg × 8 Too easy while the home workout goes to 67.5 × 10).
