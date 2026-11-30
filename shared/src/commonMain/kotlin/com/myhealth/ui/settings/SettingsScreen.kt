@@ -53,7 +53,7 @@ import com.myhealth.ui.theme.MyHealthTheme
 import kotlinx.datetime.LocalDate
 
 @Composable
-fun SettingsScreen(modifier: Modifier = Modifier) {
+fun SettingsScreen(modifier: Modifier = Modifier, onOpenMyWeights: () -> Unit = {}) {
     val vm = rememberVm { graph ->
         SettingsViewModel(
             graph.profileRepo,
@@ -85,6 +85,7 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
             onSettingsChange = vm::onSettingsChange,
             onRemoveOrphanedImportData = vm::removeOrphanedImportData,
             onRecomputeTrainingLoad = vm::recomputeTrainingLoad,
+            onOpenMyWeights = onOpenMyWeights,
             resolveZoneModel = { profile ->
                 resolveHrZoneModel(profile, graph.clock.todayEpochDay(), graph.healthRepo, graph.activityRepo)
             },
@@ -102,6 +103,7 @@ private fun SettingsContent(
     onRecomputeTrainingLoad: () -> Unit,
     modifier: Modifier = Modifier,
     resolveZoneModel: (suspend (Profile) -> HrZoneModel?)? = null,
+    onOpenMyWeights: () -> Unit = {},
 ) {
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -115,7 +117,7 @@ private fun SettingsContent(
                 CyclingSection(profile = profile, ftpEstimate = state.ftpEstimate, onProfileChange = onProfileChange)
             }
             item { HeartRateZonesSection(profile = profile, onProfileChange = onProfileChange, resolveModel = resolveZoneModel) }
-            item { StrengthEquipmentSection(profile = profile, onProfileChange = onProfileChange) }
+            item { StrengthEquipmentSection(profile = profile, onProfileChange = onProfileChange, onOpenMyWeights = onOpenMyWeights) }
         } else if (!state.isLoading) {
             item { Text(stringResource(Res.string.settings_no_profile)) }
         }

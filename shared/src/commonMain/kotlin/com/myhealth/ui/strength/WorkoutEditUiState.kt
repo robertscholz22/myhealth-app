@@ -1,5 +1,6 @@
 package com.myhealth.ui.strength
 
+import com.myhealth.domain.model.TrainingPlace
 import com.myhealth.domain.engine.strength.ExerciseRegistry
 import com.myhealth.domain.engine.strength.ExerciseCatalog
 import com.myhealth.domain.engine.strength.ProgressionDefaults
@@ -79,6 +80,8 @@ data class WorkoutEditDraft(
     val videoTitle: String = "",
     val durationMin: Int? = null,
     val sourceText: String? = null,
+    /** P29: home or gym — which of the owner's weights the loads are rounded to. */
+    val place: TrainingPlace = TrainingPlace.GYM,
 ) {
     val isVideo: Boolean get() = videoUrl != null
 
@@ -192,6 +195,7 @@ fun WorkoutEditDraft.toStrengthWorkout(clock: PlatformClock): StrengthWorkout {
         videoTitle = videoTitle.trim().takeIf { it.isNotEmpty() && isVideo },
         durationMin = durationMin?.takeIf { it > 0 && isVideo },
         sourceText = sourceText.takeIf { isVideo },
+        place = place,
     )
 }
 
@@ -234,4 +238,5 @@ fun workoutEditDraftOf(workout: StrengthWorkout): WorkoutEditDraft = WorkoutEdit
     videoTitle = workout.videoTitle.orEmpty(),
     durationMin = workout.durationMin,
     sourceText = workout.sourceText,
+    place = workout.place,
 )

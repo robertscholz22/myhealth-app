@@ -1,5 +1,7 @@
 package com.myhealth.ui.training
 
+import com.myhealth.domain.engine.strength.LoadLadder
+import com.myhealth.domain.model.TrainingPlace
 import com.myhealth.domain.engine.strength.ExerciseRegistry
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -67,6 +69,8 @@ private data class TrainingAction(
     /** The open [SetLogSheet]'s prescriptions (P16.2), from the most recent [prepareSetLog] call —
      * `emptyMap()` until it resolves, in which case the sheet falls back to each row's own numbers. */
     val setLogPrescriptions: Map<String, ExercisePrescription> = emptyMap(),
+    /** P29: the loads each exercise can use at the workout's place, for the sheet's loading hint. */
+    val setLogLadders: Map<String, LoadLadder> = emptyMap(),
 )
 
 /**
@@ -161,6 +165,7 @@ class TrainingViewModel(
             reviewReady = act.reviewReady,
             workoutsById = workouts.associateBy { it.id },
             setLogPrescriptions = act.setLogPrescriptions,
+            setLogLadders = act.setLogLadders,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), TrainingUiState())
 
@@ -218,10 +223,10 @@ class TrainingViewModel(
     fun prepareSetLog(workout: StrengthWorkout) {
         viewModelScope.launch {
             val weight = bodyWeightKg()
-            val prescriptions = workout.exercises.map { it.exerciseId }.distinct()
-                .mapNotNull { id -> ExerciseRegistry.byId(id)?.let { id to strengthRepo.prescriptionFor(it, weight) } }
-                .toMap()
-            action.update { it.copy(setLogPrescriptions = prescriptions) }
+            val exercises = workout.exercises.map { it.exerciseId }.distinct().mapNotNull { ExerciseRegistry.byId(it) }
+            val prescriptions = exercises.associate { it.id to strengthRepo.prescriptionFor(it, weight, workout.place) }
+            val ladders = exercises.mapNotNull { e -> strengthRepo.ladderFor(e, workout.place)?.let { e.id to it } }.toMap()
+            action.update { it.copy(setLogPrescriptions = prescriptions, setLogLadders = ladders) }
         }
     }
 
@@ -233,13 +238,18 @@ class TrainingViewModel(
      * The snackbar becomes "Next time: …" when at least one exercise actually advanced, else the
      * plain "marked done" message (no rows logged, or nothing had a feedback).
      */
-    fun completeStrengthSession(session: PlannedSession, rows: List<SetLogRow>, feedback: Map<String, Feedback>) {
+    fun completeStrengthSession(
+        session: PlannedSession,
+        rows: List<SetLogRow>,
+        feedback: Map<String, Feedback>,
+        place: TrainingPlace? = null,
+    ) {
         viewModelScope.launch {
             var message = UiMessage.of(Res.string.training_session_marked_done)
             if (rows.isNotEmpty()) {
                 val now = clock.millis()
                 val logs = rows.map { it.toStrengthSetLog(session.day, session.id, now, feedback[it.exerciseId]) }
-                val newStates = when (val outcome = strengthRepo.saveSetLogs(logs)) {
+                val newStates = when (val outcome = strengthRepo.saveSetLogs(logs, place)) {
                     is Outcome.Ok -> outcome.value
                     is Outcome.Err -> emptyMap()
                 }
@@ -248,7 +258,7 @@ class TrainingViewModel(
                 }
             }
             planRepo.setSessionStatus(session.id, PlannedStatus.COMPLETED)
-            action.update { it.copy(message = message, setLogPrescriptions = emptyMap()) }
+            action.update { it.copy(message = message, setLogPrescriptions = emptyMap(), setLogLadders = emptyMap()) }
         }
     }
 

@@ -1,5 +1,7 @@
 package com.myhealth.ui.strength
 
+import com.myhealth.domain.engine.strength.EquipmentWeightsCodec
+import com.myhealth.domain.model.TrainingPlace
 import com.myhealth.domain.engine.strength.ExerciseRegistry
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -74,8 +76,14 @@ class WorkoutEditViewModel(
     init {
         if (id != NEW_ID) load()
         viewModelScope.launch {
-            val equipment = EquipmentSetCodec.decode(profileRepo.getProfile()?.availableEquipmentJson)
-            _state.update { it.copy(myEquipment = equipment) }
+            val profile = profileRepo.getProfile()
+            val equipment = EquipmentSetCodec.decode(profile?.availableEquipmentJson)
+            // P29: a new workout is a home workout once home weights exist, else a gym one.
+            val homeWeights = !EquipmentWeightsCodec.decode(profile?.equipmentWeightsJson).home.isEmpty
+            _state.update { s ->
+                val draft = if (id == NEW_ID && homeWeights) s.draft.copy(place = TrainingPlace.HOME) else s.draft
+                s.copy(myEquipment = equipment, draft = draft)
+            }
         }
     }
 
@@ -104,7 +112,7 @@ class WorkoutEditViewModel(
         val rows = draft.exercises.map { row ->
             if (row.loadKg != null || row.isBodyweight) return@map row
             val exercise = ExerciseRegistry.byId(row.exerciseId) ?: return@map row
-            row.withPrescription(strengthRepo.prescriptionFor(exercise, weight))
+            row.withPrescription(strengthRepo.prescriptionFor(exercise, weight, draft.place))
         }
         return draft.copy(exercises = rows)
     }
@@ -122,6 +130,8 @@ class WorkoutEditViewModel(
 
     fun setNotes(notes: String) = update { it.copy(notes = notes) }
 
+    fun setPlace(place: TrainingPlace) = update { it.copy(place = place) }
+
     /**
      * Appends [exerciseId] with `WorkoutEditDraft.addExercise`'s generic placeholder immediately
      * (10 reps / a 30 s hold, no load) for instant feedback, then replaces it with the real
@@ -133,7 +143,7 @@ class WorkoutEditViewModel(
         update { it.addExercise(exerciseId) }
         if (_state.value.draft.isVideo) return
         viewModelScope.launch {
-            val prescription = strengthRepo.prescriptionFor(exercise, bodyWeightKg())
+            val prescription = strengthRepo.prescriptionFor(exercise, bodyWeightKg(), _state.value.draft.place)
             update { draft ->
                 val rows = draft.exercises.toMutableList()
                 val index = rows.indexOfLast { it.exerciseId == exerciseId }

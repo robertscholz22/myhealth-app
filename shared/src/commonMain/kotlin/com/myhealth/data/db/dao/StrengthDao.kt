@@ -1,5 +1,6 @@
 package com.myhealth.data.db.dao
 
+import com.myhealth.domain.model.TrainingPlace
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
@@ -57,6 +58,9 @@ interface StrengthDao {
 
     @Query("UPDATE strength_workout SET useInSuggestions = :use, updatedAtMillis = :nowMillis WHERE id = :id")
     suspend fun setUseInSuggestions(id: Long, use: Boolean, nowMillis: Long)
+
+    @Query("UPDATE strength_workout SET place = :place, updatedAtMillis = :nowMillis WHERE id = :id")
+    suspend fun setPlace(id: Long, place: TrainingPlace, nowMillis: Long)
 
     @Insert
     suspend fun insertSetLogs(rows: List<StrengthSetLogEntity>): List<Long>

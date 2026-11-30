@@ -1,5 +1,7 @@
 package com.myhealth.domain.repository
 
+import com.myhealth.domain.engine.strength.LoadLadder
+import com.myhealth.domain.model.TrainingPlace
 import com.myhealth.domain.model.Exercise
 import com.myhealth.domain.model.ExercisePrescription
 import com.myhealth.domain.model.ExerciseProgress
@@ -52,6 +54,15 @@ interface StrengthRepository {
         }
     }
 
+    /** P29: the Workouts list's Home / Gym chips; the Room implementation updates the one column. */
+    suspend fun setWorkoutPlace(id: Long, place: TrainingPlace): Outcome<Unit> {
+        val workout = getById(id) ?: return Outcome.Ok(Unit)
+        return when (val written = upsertWorkout(workout.copy(place = place))) {
+            is Outcome.Ok -> Outcome.Ok(Unit)
+            is Outcome.Err -> written
+        }
+    }
+
     suspend fun insertSetLogs(logs: List<StrengthSetLog>): Outcome<Unit>
 
     /**
@@ -94,4 +105,18 @@ interface StrengthRepository {
      * feedback confirms it.
      */
     suspend fun prescriptionFor(exercise: Exercise, bodyWeightKg: Double): ExercisePrescription
+
+    /**
+     * P29: [prescriptionFor] on the owner's weights at [place] — the load is one the weights can
+     * make, or the heaviest one, marked capped. `null` is the fixed step, exactly as above.
+     */
+    suspend fun prescriptionFor(exercise: Exercise, bodyWeightKg: Double, place: TrainingPlace?): ExercisePrescription =
+        prescriptionFor(exercise, bodyWeightKg)
+
+    /** P29: the loads [exercise] can use at [place]; `null` = no limit (the fixed step). */
+    suspend fun ladderFor(exercise: Exercise, place: TrainingPlace?): LoadLadder? = null
+
+    /** P29: [saveSetLogs], progressing each exercise along its ladder at [place]. */
+    suspend fun saveSetLogs(logs: List<StrengthSetLog>, place: TrainingPlace?): Outcome<Map<String, ExerciseProgress>> =
+        saveSetLogs(logs)
 }

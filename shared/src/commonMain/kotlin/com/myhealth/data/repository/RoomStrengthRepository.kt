@@ -1,5 +1,9 @@
 package com.myhealth.data.repository
 
+import com.myhealth.domain.engine.strength.EquipmentWeights
+import com.myhealth.domain.engine.strength.LoadLadder
+import com.myhealth.domain.engine.strength.LoadLadders
+import com.myhealth.domain.model.TrainingPlace
 import com.myhealth.domain.engine.strength.ExerciseRegistry
 import com.myhealth.data.db.dao.StrengthDao
 import com.myhealth.data.mapper.toDomain
@@ -54,6 +58,8 @@ class RoomStrengthRepository(
      */
     private val bodyWeightKg: suspend () -> Double = { ProgressionDefaults.FALLBACK_BODY_WEIGHT_KG },
     private val clock: PlatformClock = systemClock(),
+    /** P29: the owner's weights (`profile.equipmentWeightsJson`, decoded); none = fixed steps. */
+    private val equipmentWeights: suspend () -> EquipmentWeights = { EquipmentWeights() },
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : StrengthRepository {
 
@@ -96,6 +102,11 @@ class RoomStrengthRepository(
             runCatchingApp { dao.setUseInSuggestions(id, use, clock.millis()) }
         }
 
+    override suspend fun setWorkoutPlace(id: Long, place: TrainingPlace): Outcome<Unit> =
+        withContext(ioDispatcher) {
+            runCatchingApp { dao.setPlace(id, place, clock.millis()) }
+        }
+
     override suspend fun insertSetLogs(logs: List<StrengthSetLog>): Outcome<Unit> =
         withContext(ioDispatcher) {
             runCatchingApp {
@@ -111,19 +122,27 @@ class RoomStrengthRepository(
      * weight first, so the very first logged session already advances from a real starting point.
      */
     override suspend fun saveSetLogs(logs: List<StrengthSetLog>): Outcome<Map<String, ExerciseProgress>> =
+        saveSetLogs(logs, place = null)
+
+    override suspend fun saveSetLogs(
+        logs: List<StrengthSetLog>,
+        place: TrainingPlace?,
+    ): Outcome<Map<String, ExerciseProgress>> =
         withContext(ioDispatcher) {
             runCatchingApp {
                 if (logs.isNotEmpty()) dao.insertSetLogs(logs.map { it.copy(id = 0L).toEntity() })
                 val today = today()
                 val weight = bodyWeightKg()
+                val weights = if (place != null) equipmentWeights() else EquipmentWeights()
                 val advanced = mutableMapOf<String, ExerciseProgress>()
                 logs.mapNotNull { row -> row.feedback?.let { row.exerciseId to it } }
                     .distinctBy { it.first }
                     .forEach { (exerciseId, feedback) ->
                         val exercise = ExerciseRegistry.byId(exerciseId) ?: return@forEach
+                        val ladder = LoadLadders.forExercise(weights, place, exercise)
                         val current = dao.getProgress(exerciseId)?.toDomain()
-                            ?: ProgressionEngine.initial(exercise, weight, today)
-                        val next = ProgressionEngine.next(current, feedback, exercise, today)
+                            ?: ProgressionEngine.initial(exercise, weight, today, ladder)
+                        val next = ProgressionEngine.next(current, feedback, exercise, today, ladder)
                         dao.upsertProgress(next.toEntity())
                         advanced[exerciseId] = next
                     }
@@ -161,9 +180,19 @@ class RoomStrengthRepository(
     override suspend fun prescriptionFor(
         exercise: Exercise,
         bodyWeightKg: Double,
+    ): ExercisePrescription = prescriptionFor(exercise, bodyWeightKg, place = null)
+
+    override suspend fun prescriptionFor(
+        exercise: Exercise,
+        bodyWeightKg: Double,
+        place: TrainingPlace?,
     ): ExercisePrescription = withContext(ioDispatcher) {
-        ProgressionEngine.prescription(exercise, dao.getProgress(exercise.id)?.toDomain(), bodyWeightKg)
+        val ladder = ladderFor(exercise, place)
+        ProgressionEngine.prescription(exercise, dao.getProgress(exercise.id)?.toDomain(), bodyWeightKg, ladder)
     }
+
+    override suspend fun ladderFor(exercise: Exercise, place: TrainingPlace?): LoadLadder? =
+        if (place == null) null else LoadLadders.forExercise(equipmentWeights(), place, exercise)
 
     /** Epoch day in the device's zone — what `exercise_progress.updatedDay` records. */
     private fun today(): Long = clock.todayEpochDay()

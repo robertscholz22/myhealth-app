@@ -246,6 +246,9 @@ abstract class CoreGraph : UiGraph {
             dao = db.strengthDao(),
             bodyWeightKg = currentBodyWeightKg,
             clock = clock,
+            equipmentWeights = {
+                com.myhealth.domain.engine.strength.EquipmentWeightsCodec.decode(profileRepo.getProfile()?.equipmentWeightsJson)
+            },
         )
     }
 

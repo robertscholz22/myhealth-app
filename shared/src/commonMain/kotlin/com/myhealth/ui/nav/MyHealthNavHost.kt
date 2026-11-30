@@ -423,7 +423,16 @@ fun MyHealthNavHost(
                     }
 
                     // ---- system ---------------------------------------------------------------
-                    composable<SettingsRoute> { BackBar(Res.string.settings_title, onBack = { navController.popBackStack() }) { SettingsScreen() } }
+                    composable<SettingsRoute> {
+                        BackBar(Res.string.settings_title, onBack = { navController.popBackStack() }) {
+                            SettingsScreen(onOpenMyWeights = { navController.navigate(MyWeightsRoute) })
+                        }
+                    }
+                    composable<MyWeightsRoute> {
+                        BackBar(Res.string.my_weights_title, onBack = { navController.popBackStack() }) {
+                            com.myhealth.ui.settings.MyWeightsScreen()
+                        }
+                    }
                     composable<IntegrationsRoute> { BackBar(Res.string.more_entry_integrations, onBack = { navController.popBackStack() }) { IntegrationsScreen() } }
                     composable<ShareLibraryRoute> { BackBar(Res.string.share_title, onBack = { navController.popBackStack() }) { ShareLibraryScreen() } }
                     composable<AiPlanningRoute> { BackBar(Res.string.ai_title, onBack = { navController.popBackStack() }) { com.myhealth.ui.ai.AiPlanningScreen() } }

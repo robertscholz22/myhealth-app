@@ -1,5 +1,7 @@
 package com.myhealth.ui.settings
 
+import com.myhealth.domain.engine.strength.EquipmentWeightsCodec
+import com.myhealth.domain.engine.strength.PlaceWeights
 import com.myhealth.domain.engine.load.HrZoneModel
 import androidx.compose.runtime.produceState
 import androidx.compose.foundation.layout.Arrangement
@@ -269,7 +271,7 @@ internal fun HeartRateZonesSection(
  * "I have nothing left to pick", not "show me everything again".
  */
 @Composable
-internal fun StrengthEquipmentSection(profile: Profile, onProfileChange: (Profile) -> Unit) {
+internal fun StrengthEquipmentSection(profile: Profile, onProfileChange: (Profile) -> Unit, onOpenMyWeights: () -> Unit = {}) {
     val selected = EquipmentSetCodec.decode(profile.availableEquipmentJson) ?: Equipment.entries.toSet()
     SectionCard(title = stringResource(Res.string.settings_section_strength)) {
         Text(
@@ -291,7 +293,35 @@ internal fun StrengthEquipmentSection(profile: Profile, onProfileChange: (Profil
                 )
             }
         }
+        // P29: the weights themselves (plates, dumbbells, kettlebells) per place.
+        val weights = EquipmentWeightsCodec.decode(profile.equipmentWeightsJson)
+        Text(
+            text = stringResource(
+                Res.string.settings_my_weights_summary_format,
+                weightsSummary(weights.home),
+                weightsSummary(weights.gym),
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        OutlinedButton(onClick = onOpenMyWeights, modifier = Modifier.testTag("settings-my-weights")) {
+            Text(stringResource(Res.string.settings_my_weights_button))
+        }
     }
+}
+
+/** "Barbell, Dumbbells" — the kinds with weights at a place, or "fixed steps". */
+@Composable
+private fun weightsSummary(place: PlaceWeights): String {
+    val kinds = buildList {
+        if (place.barbell != null) add(stringResource(Res.string.my_weights_barbell))
+        if (place.dumbbells != null) add(stringResource(Res.string.my_weights_dumbbells))
+        if (place.kettlebells != null) add(stringResource(Res.string.my_weights_kettlebells))
+        if (place.medicineBalls != null) add(stringResource(Res.string.my_weights_balls))
+        if (place.machineStepKg != null) add(stringResource(Res.string.my_weights_machines))
+        if (place.cableStepKg != null) add(stringResource(Res.string.my_weights_cables))
+    }
+    return if (kinds.isEmpty()) stringResource(Res.string.settings_my_weights_fixed_steps) else kinds.joinToString(", ")
 }
 
 private val HR_ZONE_BOUND_LABELS = listOf(

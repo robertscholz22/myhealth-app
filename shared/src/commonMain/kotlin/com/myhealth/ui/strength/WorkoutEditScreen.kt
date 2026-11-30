@@ -1,5 +1,9 @@
 package com.myhealth.ui.strength
 
+import com.myhealth.domain.model.TrainingPlace
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
 import com.myhealth.domain.engine.strength.ExerciseRegistry
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -182,6 +186,11 @@ internal fun WorkoutEditContent(
                     selected = draft.kind,
                     optionLabel = { it.label() },
                     onSelect = { kind -> onChange { it.copy(kind = kind) } },
+                )
+                PlaceSelector(
+                    selected = draft.place,
+                    enabled = !readOnly,
+                    onSelect = { place -> onChange { it.copy(place = place) } },
                 )
             }
         }
@@ -449,3 +458,39 @@ private fun VideoSection(
         )
     }
 }
+
+/**
+ * P29: "Where" — home rounds the loads to the owner's weights (Settings › My weights), the gym
+ * keeps the fixed steps unless the gym's weights are filled in too.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PlaceSelector(selected: TrainingPlace, enabled: Boolean, onSelect: (TrainingPlace) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(stringResource(Res.string.workout_edit_place_label), style = MaterialTheme.typography.labelLarge)
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            TrainingPlace.entries.forEachIndexed { index, place ->
+                SegmentedButton(
+                    selected = place == selected,
+                    onClick = { onSelect(place) },
+                    enabled = enabled,
+                    shape = SegmentedButtonDefaults.itemShape(index = index, count = TrainingPlace.entries.size),
+                    label = { Text(place.label()) },
+                )
+            }
+        }
+        Text(
+            stringResource(Res.string.workout_edit_place_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+internal fun TrainingPlace.label(): String = stringResource(
+    when (this) {
+        TrainingPlace.HOME -> Res.string.place_home
+        TrainingPlace.GYM -> Res.string.place_gym
+    },
+)

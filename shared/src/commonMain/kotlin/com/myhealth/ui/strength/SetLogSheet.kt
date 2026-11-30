@@ -29,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.myhealth.resources.*
+import com.myhealth.domain.engine.strength.LoadLadder
 import com.myhealth.ui.common.stringResource
 import androidx.compose.ui.unit.dp
 import com.myhealth.domain.engine.strength.ExerciseAnimations
@@ -61,6 +62,9 @@ fun SetLogSheet(
      * missing from this map falls back to its workout row's own stored numbers, exactly as before
      * P16.2. */
     prescriptions: Map<String, ExercisePrescription> = emptyMap(),
+    /** P29: `exerciseId -> LoadLadder` at the workout's place; each exercise with one shows how
+     * to load its first set's weight (bar + plates, next bell, capped, or not possible). */
+    ladders: Map<String, LoadLadder> = emptyMap(),
 ) {
     val sheetState = rememberModalBottomSheetState()
     var rows by remember(workout.id, prescriptions) { mutableStateOf(setLogRowsFor(workout, prescriptions)) }
@@ -88,6 +92,10 @@ fun SetLogSheet(
                         selected = feedbackByExercise[exerciseId] ?: Feedback.HARD,
                         onSelect = { feedback -> feedbackByExercise = feedbackByExercise + (exerciseId to feedback) },
                     )
+                    val firstLoad = indexed.firstOrNull { !it.value.skipped }?.value?.loadKg
+                    val prescription = prescriptions[exerciseId]
+                    val capped = prescription?.capped == true && firstLoad == prescription.loadKg
+                    loadHintFor(ladders[exerciseId], firstLoad, capped)?.let { LoadHintText(it, Modifier.padding(bottom = 4.dp)) }
                 }
                 items(indexed, key = { "row-${it.index}" }) { (index, row) ->
                     SetLogRowItem(

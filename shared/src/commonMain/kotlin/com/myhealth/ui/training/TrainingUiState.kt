@@ -1,5 +1,6 @@
 package com.myhealth.ui.training
 
+import com.myhealth.domain.engine.strength.LoadLadder
 import com.myhealth.domain.engine.suggest.GoalRules
 import com.myhealth.domain.engine.suggest.PhaseOutlook
 import com.myhealth.domain.model.ActivitySummary
@@ -71,6 +72,8 @@ data class TrainingUiState(
     /** `exerciseId -> ExercisePrescription` (P16.2), populated by `TrainingViewModel.prepareSetLog`
      * for the workout of whichever session's [SetLogSheet] is currently open. */
     val setLogPrescriptions: Map<String, ExercisePrescription> = emptyMap(),
+    /** P29: `exerciseId -> LoadLadder` at the open workout's place (only exercises that have one). */
+    val setLogLadders: Map<String, LoadLadder> = emptyMap(),
 ) {
     val isCurrentWeek: Boolean get() = week.offset == 0
 

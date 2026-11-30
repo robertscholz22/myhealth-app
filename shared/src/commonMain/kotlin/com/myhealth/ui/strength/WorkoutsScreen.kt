@@ -1,5 +1,7 @@
 package com.myhealth.ui.strength
 
+import com.myhealth.domain.model.TrainingPlace
+import androidx.compose.material3.FilterChip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -133,6 +135,7 @@ fun WorkoutsScreen(
             onRequestDelete = vm::requestDelete,
             onRequestPlanForDay = vm::requestPlanForDay,
             onUseInSuggestions = vm::setUseInSuggestions,
+            onSetPlace = vm::setPlace,
             modifier = Modifier.fillMaxSize().padding(innerPadding),
         )
     }
@@ -164,6 +167,7 @@ internal fun WorkoutsContent(
     onRequestPlanForDay: (Long) -> Unit,
     modifier: Modifier = Modifier,
     onUseInSuggestions: (Long, Boolean) -> Unit = { _, _ -> },
+    onSetPlace: (Long, TrainingPlace) -> Unit = { _, _ -> },
 ) {
     if (!state.isLoading && state.workouts.isEmpty()) {
         EmptyState(
@@ -188,6 +192,7 @@ internal fun WorkoutsContent(
                 onDelete = { onRequestDelete(workout.id) },
                 onPlanForDay = { onRequestPlanForDay(workout.id) },
                 onUseInSuggestions = { use -> onUseInSuggestions(workout.id, use) },
+                onSetPlace = { place -> onSetPlace(workout.id, place) },
             )
         }
     }
@@ -202,6 +207,7 @@ private fun WorkoutRow(
     onPlanForDay: () -> Unit,
     onUseInSuggestions: (Boolean) -> Unit,
     badge: String? = null,
+    onSetPlace: (TrainingPlace) -> Unit = {},
 ) {
     SectionCard(
         title = workout.name,
@@ -260,6 +266,23 @@ private fun WorkoutRow(
                 text = stringResource(Res.string.workouts_use_in_suggestions),
                 style = MaterialTheme.typography.bodyMedium,
             )
+        }
+        // P29: home or gym — a local preference, so a built-in or a shared workout can have it too.
+        Row(
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(Res.string.workout_edit_place_label),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            TrainingPlace.entries.forEach { place ->
+                FilterChip(
+                    selected = workout.place == place,
+                    onClick = { if (workout.place != place) onSetPlace(place) },
+                    label = { Text(place.label()) },
+                )
+            }
         }
     }
 }

@@ -174,8 +174,9 @@ fun TrainingScreen(nav: TrainingNavActions, modifier: Modifier = Modifier) {
             SetLogSheet(
                 workout = workout,
                 prescriptions = state.setLogPrescriptions,
+                ladders = state.setLogLadders,
                 onSave = { rows, feedback ->
-                    vm.completeStrengthSession(session, rows, feedback)
+                    vm.completeStrengthSession(session, rows, feedback, workout.place)
                     setLogSession = null
                 },
                 onSkip = { vm.markDone(session.id); setLogSession = null },

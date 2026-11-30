@@ -1,5 +1,6 @@
 package com.myhealth.ui.strength
 
+import com.myhealth.domain.model.TrainingPlace
 import com.myhealth.domain.engine.strength.ExerciseRegistry
 import com.myhealth.data.time.todayEpochDay
 import com.myhealth.domain.model.StrengthWorkout
@@ -93,6 +94,11 @@ class WorkoutsViewModel(
     /** P19: the "Use in suggestions" checkbox; the next Generate rotates through checked ones only. */
     fun setUseInSuggestions(workoutId: Long, use: Boolean) {
         viewModelScope.launch { strengthRepo.setUseInSuggestions(workoutId, use) }
+    }
+
+    /** P29: the list's Home / Gym chips; loads at that place follow the owner's weights. */
+    fun setPlace(workoutId: Long, place: TrainingPlace) {
+        viewModelScope.launch { strengthRepo.setWorkoutPlace(workoutId, place) }
     }
 
     fun requestDelete(workoutId: Long) = action.set { it.copy(pendingDeleteId = workoutId) }
