@@ -64,16 +64,18 @@ class WorkoutScreenTest {
         // Sorted by name, "Upper A" is the last card — below the fold since P19's checkbox row.
         composeTestRule.verticalScroller().performScrollToNode(hasText("Upper A"))
 
-        // ---- Open "Upper A": move its first exercise down, rename, save ------------------
+        // ---- Open "Upper A": rename, move its first exercise down, save ------------------
         composeTestRule.onNodeWithText("Upper A").performClick()
-        composeTestRule.waitUntilTextExists("Barbell bench press")
-
-        val moveDownDesc = str(Res.string.workout_edit_move_down)
-        composeTestRule.onAllNodesWithContentDescription(moveDownDesc)[0].performClick()
-        composeTestRule.waitForIdle()
-
+        // The header (name, kind, place since P29, video) is taller than the screen's top part,
+        // so the exercise rows start below the fold: rename first, then scroll to the rows.
+        composeTestRule.waitUntilTextExists(str(Res.string.workout_edit_name_label))
         composeTestRule.onNodeWithText(str(Res.string.workout_edit_name_label))
             .performTextReplacement(newName)
+        composeTestRule.waitForIdle()
+
+        composeTestRule.verticalScroller().performScrollToNode(hasText("Barbell bench press"))
+        val moveDownDesc = str(Res.string.workout_edit_move_down)
+        composeTestRule.onAllNodesWithContentDescription(moveDownDesc)[0].performClick()
         composeTestRule.waitForIdle()
         // "Save" sits below all six exercise rows — scroll the list to it rather than assume it
         // is already composed (same LazyColumn-virtualization idiom used throughout this suite).

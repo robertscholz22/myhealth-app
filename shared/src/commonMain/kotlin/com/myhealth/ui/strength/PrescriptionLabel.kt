@@ -2,12 +2,11 @@ package com.myhealth.ui.strength
 
 import com.myhealth.domain.engine.strength.ExerciseRegistry
 import com.myhealth.domain.engine.strength.ExerciseCatalog
+import com.myhealth.domain.engine.strength.LoadLadder
 import com.myhealth.domain.engine.strength.ProgressionDefaults
 import com.myhealth.domain.model.ExercisePrescription
 import com.myhealth.domain.model.StrengthWorkout
 import com.myhealth.domain.model.StrengthWorkoutExercise
-import kotlin.math.floor
-import kotlin.math.round
 
 /**
  * "3 × 8 @ 50 kg" / "3 × 40 s" / "3 × 12" (bodyweight) / "3 × 8 @ 2 × 12.5 kg" (per hand) /
@@ -76,12 +75,15 @@ private fun StrengthWorkoutExercise.asFallbackPrescription(): ExercisePrescripti
     perHand = ProgressionDefaults.isPerHand(exerciseId) && loadKg != null,
 )
 
-/** "50" for a whole number, "32.5" otherwise — never "50.0" (loads are always a multiple of the
- * 1.0/2.5 kg equipment increment, so one fraction digit is always enough). Locale-independent: a
+/** "50" for a whole number, "32.5", "1.25" or "2.268" otherwise — never "50.0". Whole grams, as
+ * the load ladder counts (P29): a 1.25 kg plate or a pound plate keeps its digits. Locale-independent: a
  * kg amount inside [prescriptionLabel] is a number embedded in a wider non-localized string, not a
  * standalone display value, so it does not go through `ui/common/Numbers.kt`'s locale-aware
  * formatters. */
-internal fun formatLoadKg(value: Double): String {
-    val rounded = round(value * 10.0) / 10.0
-    return if (rounded == floor(rounded)) rounded.toLong().toString() else rounded.toString()
+fun formatLoadKg(value: Double): String {
+    val grams = LoadLadder.grams(value)
+    val abs = kotlin.math.abs(grams)
+    val sign = if (grams < 0) "-" else ""
+    val frac = abs % 1000
+    return if (frac == 0L) "$sign${abs / 1000}" else "$sign${abs / 1000}." + frac.toString().padStart(3, '0').trimEnd('0')
 }

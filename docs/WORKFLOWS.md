@@ -99,6 +99,10 @@ the Result column below is still the 0.9.5 run of session 30.
 | ST12 | Exercise kinds and equipment toggle | Exercises → All / Strength / Mobility; Only my equipment | List narrows; mobility rows marked | PASS |
 | ST13 | Progression on an exercise | After a logged session open the exercise | Progression section with the last feedback and date | PASS |
 | ST14 | Mobility session | A planned mobility routine → open, read exercises, Mark done | Routine name and exercises shown; done without set logging or with its own log | PASS |
+| ST15 | My weights | Settings → Strength → My weights → Home: bar and plates (kg × pieces), dumbbells, kettlebells; Gym left off | A "Possible: …" line per kind (e.g. "20–50 kg in 10 kg steps", "8, 12, 16, 24 kg"); the Settings row reads "Home: … · Gym: fixed steps"; 2.5 and 1.25 shown as typed | PASS |
+| ST16 | Workout place | Workout editor → Home / Gym chips; a new workout once home weights exist | New workouts start at Home; the list shows the place; loads follow that place's weights | PASS |
+| ST17 | Loading hint | Mark done on a Home workout → set log | "20 kg bar + each side: 5 + 2.5 + 1.25", "2 kg handle + each side: …", "Next: 16 kg", "Heaviest here"; prefilled loads are ones the weights can make | PASS |
+| ST18 | At the top of the weights | Home kettlebells 8 / 12 only; Too easy on the swing twice | "Next time: … 3 × 12 @ 12 kg", then "3 × 14 @ 12 kg": reps past the 8–12 range, no heavier bell invented | PASS |
 
 ## 7. Goals
 
@@ -279,7 +283,7 @@ emulator; "Anna" is a scripted second member).
 
 ## 18c. AI planning
 
-Added for 0.13.0 (schema 14). Results are from VERIFICATION session 38 (emulator against
+Added for 0.13.0 (schema 14); AI12–AI15 for 0.14.0 (schema 15, VERIFICATION session 39). Results are from VERIFICATION session 38 (emulator against
 `tools/relay-dev.sh`; `relay/scripts/mcp-client.mjs` plays the AI app).
 
 | ID | Workflow | Steps | Expected | Result |
@@ -294,7 +298,11 @@ Added for 0.13.0 (schema 14). Results are from VERIFICATION session 38 (emulator
 | AI8 | Disconnect | Disconnect → confirm | Back to Connect; the relay refuses the AI app's token | PASS |
 | AI10 | Workout from a training video | The AI reads a YouTube video's exercise list, reuses library moves (Glute bridge), creates the missing one, creates the workout with the video link and schedules it → sync | "New video workout: …"; the card shows the workout's moves, "Planned with AI" and "Watch video", which opens YouTube; the AI sees the cleaned-up link | PASS |
 | AI11 | AI corrects an exercise | Ask the AI to fix an exercise's muscles → sync | "Changed exercise: X (muscles)"; built-in and family exercises refused with the reason; Undo restores the old muscles | PASS (unit, relay, Claude) |
+| AI12 | AI sets my weights | The AI calls set_weights for home (bar + plates, handles + plates, kettlebells) → Sync now | The relay answers with the possible loads at once; "Synced: … applied"; the log reads "My weights (home): barbell (1 bar, 12 plates), …"; Settings › My weights shows them. An invalid count is refused before it is queued | PASS |
+| AI13 | AI loads rounded to my weights | The AI creates a home workout with 61 / 13 / 21 / 17 kg → Sync now | The relay's answer and the phone's log both say "loads rounded to my weights: Barbell back squat 61 → 60 kg, Goblet squat 13 → 12 kg, Biceps curl 21 → 19.5 kg, Kettlebell swing 17 → 16 kg"; the workout is Home with those loads; get_sync_status gives the same reason | PASS |
+| AI14 | Undo my weights | Undo on a weights change, then on the batch with the workout | "1 change undone" / "2 changes undone"; Settings › My weights back to the owner's own weights; the AI's workout gone, its sessions kept without it | PASS |
 | AI9 | Real relay and Claude | The owner deploys the relay (`relay/README.md`), adds the connector in Claude, plans a week | As AI1–AI8 | open |
+| AI15 | Real: Claude sets my weights | After the relay redeploy for 0.14.0 the owner tells Claude their plates, dumbbells and kettlebells | Settings › My weights shows them; Claude's next home workout uses possible loads | open |
 
 ## 19. Settings
 

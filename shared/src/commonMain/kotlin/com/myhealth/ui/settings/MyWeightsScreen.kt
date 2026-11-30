@@ -411,11 +411,12 @@ fun ladderSummary(ladder: LoadLadder?): LadderSummary? = when (ladder) {
 private const val SUMMARY_RANGE_MIN = 4
 private const val SUMMARY_MAX_VALUES = 8
 
-/** 0 decimals for 20 kg, 2 for 1.25, 3 for 2.268 — the field shows what was typed. */
-private fun decimalsFor(kg: Double): Int {
+/** 0 decimals for 20 kg, 1 for 2.5, 2 for 1.25, 3 for 2.268 — the field shows what was typed. */
+fun decimalsFor(kg: Double): Int {
     val grams = LoadLadder.grams(kg)
     return when {
         grams % 1000 == 0L -> 0
+        grams % 100 == 0L -> 1
         grams % 10 == 0L -> 2
         else -> 3
     }

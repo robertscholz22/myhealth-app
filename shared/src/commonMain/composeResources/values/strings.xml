@@ -1382,6 +1382,7 @@
     <string name="ai_changes_empty">Nothing yet. Ask the AI, e.g. "Plan my next two weeks around my matches", then sync.</string>
     <string name="ai_undo">Undo</string>
     <string name="ai_undone_count">%1$d changes undone</string>
+    <string name="ai_undone_one">1 change undone</string>
     <string name="ai_undo_nothing">Nothing to undo: these sessions were done or changed in the meantime.</string>
     <string name="ai_result_rejected">Not applied: %1$s</string>
     <string name="ai_result_undone">Undone</string>

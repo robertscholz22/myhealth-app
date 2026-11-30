@@ -3234,6 +3234,46 @@ switch. Opt-in, off by default; Disconnect deletes the relay's copy.
   (catalog / mine / ai / family), `byAi` and `editable`, so the owner can tell the AI to touch only
   what it made. Undo puts the exercise back. Done.
 - **P28.7 Real.** The owner deploys the relay, pairs Claude and plans a week; release 0.13.0. Open.
+## P29 — My weights: plates, dumbbells, kettlebells (owner request, 2026-11-30 → release 0.14.0, DB v15)
+
+The AI (through the MCP) and the owner state which weights they really have — bars and plates, fixed
+and adjustable dumbbells, kettlebells, medicine balls, machine / cable steps — so suggested and
+AI-written loads are ones that can be loaded. Owner's decisions: **round + plate hint** (loads only from
+the owner's weights; the set log says how to load the bar or handle; at the top of what can be made,
+progress goes on with reps) and **home + gym** (weights per place; every workout has a place; the AI
+can set both). A section that is not entered means "no limit": the fixed steps as before, so an empty
+profile behaves exactly as 0.13.
+
+- **P29.1 Model and ladder.** `EquipmentWeights` (home + gym; codec where a broken blob means no
+  limit; limits 0.25–200 kg, counts 1–20, 20 entries per list, steps 0.25–25 kg), `LoadLadders`:
+  bar + per-side plate sums (each weight ⌊count/2⌋ per side), dumbbell pairs (⌊count/4⌋ per side, two
+  handles or two fixed) and singles, shared barbell plates, kettlebells / balls by count, stacks by step.
+  Grams throughout; per-side search capped at 250 kg and 4000 sums. Load = **one** implement:
+  `PER_HAND` completed for the dumbbell pairs, `ONE_IMPLEMENT` (goblet squat, one-arm row, single-leg
+  RDL, swing, Russian twist); own, AI and family exercises count as a pair. Done.
+- **P29.2 Progression on a ladder.** `ProgressionEngine` takes an optional ladder (`null` = 0.13
+  exactly): start floored onto it; a step goes at least one rung; at the top TOO_EASY / EASY add reps
+  past the range (up to twice its top); a stored level above the place's top is *capped* — prescribed
+  at the top, feedback leaves the level alone. Done.
+- **P29.3 DB v15.** `profile.equipmentWeightsJson`, `strength_workout.place` (`'GYM'` default, so old
+  workouts change nothing). Migration, backup and merge (a v14 backup imports with defaults). The
+  place is a local preference and not part of the family share. Done.
+- **P29.4 Screens.** Settings › Strength › My weights (Home / Gym tabs, a card per kind with
+  kg × pieces rows, "Dumbbells use the barbell plates", a "Possible: …" line per kind); Home / Gym chips
+  in the workout editor (new workouts: Home once home weights exist); the set log shows "20 kg bar +
+  each side: 5 + 2.5 + 1.25", "2 kg handle + each side: …", "Next: 16 kg", "Heaviest here", capped. Done.
+- **P29.5 AI.** Snapshot: `weights`, `possibleLoads` per place and kind (lists of at most 200), workout
+  `place`, exercise `implements`, the limits in `vocab`. Op and tool `set_weights` (a given section
+  replaces that section, `remove` / `null` clears it, the rest stays; refusals as the screen's; Undo
+  puts the old weights back). `create_workout` / `update_workout` take `place` and round row loads to
+  the nearest possible load there — on the relay for the immediate answer (`weights.ts` mirrors the
+  ladder; parity checked against the Kotlin fixture) and on the phone, which decides; the change log
+  and the AI's sync status name each change ("Goblet squat 13 → 12 kg"). `get_equipment` returns kinds,
+  weights and possible loads; an older phone gets a note to update. Done.
+- **P29.6 End to end.** Emulator against `tools/relay-dev.sh` with `mcp-client.mjs` (VERIFICATION
+  session 39); instrumented tests; iOS CI. The owner redeploys the relay; Claude sets the real weights
+  from a chat. Release 0.14.0 when the owner asks. In progress.
+
 ## 6. Verification strategy
 
 ### 6.1 After every task (the lead runs this)

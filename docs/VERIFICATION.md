@@ -1384,3 +1384,47 @@ exercise), relay vitest 18/18. `tools/verify.sh`: 1418 unit tests, VERIFY OK; iO
 - iOS run 46154408543 (p28 branch, `testflight=true`, `share_extension=false`): simulator UI tests green;
   build 213 signed and uploaded to TestFlight. PASS
 
+
+## Session 39 — 2026-11-30 (emulator + local relay, 0.14.0 in progress: P29 my weights)
+
+### P29.1–P29.5 — model, ladder, progression, DB v15, screens, AI
+- Unit tests: `EquipmentWeightsTest` 5, `LoadLadderTest` 10 (a 20 kg bar with 2 × 1.25 / 2.5, 4 × 5,
+  2 × 10 / 15; pair vs single with shared plates; kettlebell pair; fractional plates; caps; every
+  breakdown sums back to its load), `ProgressionLadderTest` 7 (16 → 20 kg bell, reps past the range at
+  the top, capped level unchanged, `null` ladder = the old results — `ProgressionEngineTest` untouched),
+  `MigrationSqlTest` 14 (14 → 15), `AiWeightsOpTest` 8 (set_weights replace / remove / refusals, place,
+  rounding, update on rows or place only, relay JSON round trip), `AiSyncServiceTest` as13 (apply, log,
+  rounding note, Undo), `LoadHintTest` 8. 1458 unit tests, 0 failures.
+- Relay: `npx vitest run` 25/25 — set_weights answers with the possible loads, refusals, workout loads
+  rounded with their messages, place on workouts, an older phone's note, and parity: the relay's
+  ladder equals the lists the Kotlin snapshot builder writes into the fixture (`AiRelayFixture`).
+
+### P29.6 — emulator end to end (debug build, `tools/relay-dev.sh`, `mcp-client.mjs` as the AI)
+The emulator was connected to the owner's real relay (Claude paired). A normal Disconnect would
+delete that space, so the state was saved as emulator snapshot `p29_before_e2e`, the app was
+disconnected offline (airplane mode), connected to the local relay, and the snapshot loaded again
+afterwards ("Paired: Claude", sync against the real relay OK).
+- get_equipment shows the phone's weights (home bar 2 × 5, 2 × 10; gym none). set_weights for home
+  (bar + 12 plates, 2 kg handles + 12 plates, kettlebells 8 / 12 / 16 / 24) answers with the possible
+  loads; an invalid count is refused before it is queued. PASS (AI12)
+- create_workout "AI home strength" with 61 / 13 / 21 / 17 kg: the relay answers
+  `loadsRounded` 60 / 12 / 19.5 / 16; Sync now → "Synced: 2 applied, 0 rejected"; the log says "loads
+  rounded to my weights: Barbell back squat 61 → 60 kg, …"; get_sync_status gives the same reason; the
+  workout list shows it at Home with 60 / 12 / 2 × 19.5 kg. Settings: "Home: Barbell, Dumbbells,
+  Kettlebells · Gym: fixed steps"; My weights shows the AI's values, kettlebells "Possible: 8, 12, 16,
+  24 kg". PASS (AI13, ST15)
+- Set log (Training → ⋮ → Mark done): "20 kg bar + each side: 5 + 2.5 + 1.25", "2 kg handle + each
+  side: 2.5" and "… 5 + 1.25", "Next: 16 kg", "Heaviest here" at 24 kg. Found and fixed: the plate
+  1.25 read "1.2" (`formatLoadKg` rounded to one decimal; now whole grams), and My weights showed 2.5 as
+  "2.50" (`decimalsFor`). The prefilled loads come from the progression level (P16.2), not the
+  workout row (37.5 kg squat vs 60 in the workout) — as designed. PASS (ST17)
+- Top of the weights: the AI cut the home kettlebells to 8 / 12; Too easy on the swing twice →
+  "Next time: … Kettlebell swing 3 × 12 @ 12 kg", then "3 × 14 @ 12 kg" (range 8–12). PASS (ST18)
+- Undo: on the 8 / 12 change → home bells back to 8 / 12 / 16 / 24; on the first batch → "2 changes
+  undone", My weights back to the owner's own (bar 2 × 5, 2 × 10, the rest off), the AI workout gone,
+  its two sessions kept without it. Found: "1 changes undone" → own singular string. PASS (AI14)
+- Workout place: the list's "Where: Home / Gym" chips; a new workout starts at Home once home weights
+  exist, with the explanation; Gym can be chosen. PASS (ST16)
+- Instrumented (`tools/connected.sh emulator-5554`): 37/37 after one test fix —
+  `WorkoutScreenTest` waited for the first exercise row, which the taller editor header (place row) now
+  keeps below the fold; the test renames first and scrolls to the row.

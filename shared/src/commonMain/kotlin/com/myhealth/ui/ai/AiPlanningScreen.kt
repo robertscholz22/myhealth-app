@@ -84,7 +84,11 @@ private fun MessageBar(message: AiMessage, onDismiss: () -> Unit) {
         } else {
             stringResource(Res.string.ai_synced, message.applied, message.rejected)
         }
-        is AiMessage.Undone -> if (message.count == 0) stringResource(Res.string.ai_undo_nothing) else stringResource(Res.string.ai_undone_count, message.count)
+        is AiMessage.Undone -> when (message.count) {
+            0 -> stringResource(Res.string.ai_undo_nothing)
+            1 -> stringResource(Res.string.ai_undone_one)
+            else -> stringResource(Res.string.ai_undone_count, message.count)
+        }
         AiMessage.InvalidCode -> stringResource(Res.string.ai_code_invalid)
     }
     val error = message is AiMessage.Failed || message is AiMessage.InvalidCode

@@ -85,6 +85,18 @@ class LoadHintTest {
     }
 
     @Test
+    fun lh08_loads_keep_plate_precision_and_whole_numbers_stay_whole() {
+        assertThat(formatLoadKg(1.25)).isEqualTo("1.25")
+        assertThat(formatLoadKg(2.5)).isEqualTo("2.5")
+        assertThat(formatLoadKg(60.0)).isEqualTo("60")
+        assertThat(formatLoadKg(2.268)).isEqualTo("2.268")
+        assertThat(formatLoadKg(0.35 * 80)).isEqualTo("28")
+        assertThat(formatLoadKg(-2.5)).isEqualTo("-2.5")
+        assertThat(com.myhealth.ui.settings.decimalsFor(2.5)).isEqualTo(1)
+        assertThat(com.myhealth.ui.settings.decimalsFor(1.25)).isEqualTo(2)
+    }
+
+    @Test
     fun lh07_the_preview_line_reads_a_range_a_list_or_a_spread() {
         assertThat(ladderSummary(null)).isNull()
         assertThat(ladderSummary(bar)).isEqualTo(LadderSummary.Range(20.0, 97.5, 2.5))
