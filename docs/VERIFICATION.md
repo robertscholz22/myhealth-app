@@ -1453,3 +1453,13 @@ feedback moved the level. Decisions: "workout follows you", "reps, then weight".
 - Instrumented (`tools/connected.sh emulator-5554`): 40/40, with `StrengthFollowRoomTest` rf01–rf03
   on Room (the workout follows; a video workout and a family member's keep their rows; a 100 kg gym
   level holds through a home session at 67.5 kg × 8 Too easy while the home workout goes to 67.5 × 10).
+
+### P29.8 — bodyweight reps go on past the range
+- Unit tests: `ProgressionEngineTest` pg08 (push-ups 12 → 14 Too easy, 13 Easy, 23 → 24, 24 stays,
+  30 logged stays 30, Hard keeps 18, Too hard 18 → 16) and pg09 (a 75 s hold logged stays 75 on Easy);
+  `SessionProgressTest` sp10 (push-ups 12 → 14 through a session; 30 swings at the heaviest bell stay
+  30). 1473 unit tests, 0 failures; `compileKotlinIosSimulatorArm64` OK.
+- Emulator (offline, then snapshot `p29_before_e2e` loaded again and the build reinstalled — "Paired:
+  Claude", synced): a new session with Full body A, push-ups logged 3 × 12 with Too easy → "Next
+  time: … Push-up 3 × 14 …", the card "Push-up 3 × 14". PASS (ST20). Instrumented tests not rerun
+  (engine-only change; P29.7's 40/40 run stands).

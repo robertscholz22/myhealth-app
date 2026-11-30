@@ -3292,6 +3292,11 @@ profile behaves exactly as 0.13.
     read-only). Built-in and own workouts follow too; the seeder never rewrites an existing one;
   - the AI reads the levels (`progress`) and the followed workout, and may still rewrite its own
     workouts; the relay's instructions say levels come from the owner's sessions. Done.
+- **P29.8 Bodyweight reps go on (owner request, 2026-11-30).** A counted bodyweight exercise no
+  longer stops at the top of its range (§P16's "stay at the top"): Too easy / Easy keep adding reps
+  past it, as at the top of the weights, up to twice the range's top (push-ups 8–12 → up to 24, core
+  10–20 → 40). A bodyweight hold still stops at 60 s. Easy feedback never gives fewer reps or seconds
+  than were logged (30 swings with the heaviest bell stay 30, not 24). Done.
 
 ## 6. Verification strategy
 

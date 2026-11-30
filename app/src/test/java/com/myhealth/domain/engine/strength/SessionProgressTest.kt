@@ -133,6 +133,18 @@ class SessionProgressTest {
         assertThat(ProgressionEngine.holdsLevel(level("PUSH_UP", null, 10), sets("PUSH_UP", null to 12), homeBar)).isFalse()
     }
 
+    @Test
+    fun sp10_bodyweight_reps_go_past_the_range_and_logged_reps_are_never_cut() {
+        // P29.8: 12 push-ups is the top of 8–12; Too easy → 14, up to 24.
+        val push = ProgressionEngine.afterSession(pushUp, sets("PUSH_UP", null to 12, null to 12), Feedback.TOO_EASY, level("PUSH_UP", null, 12), DAY)
+        assertThat(push.reps).isEqualTo(14)
+        assertThat(push.loadKg).isNull()
+        // 30 swings with the heaviest bell (past 2 × 12): Easy keeps 30 rather than cutting to 24.
+        val swings = ProgressionEngine.afterSession(swing, sets("KETTLEBELL_SWING", 24.0 to 30), Feedback.EASY, level("KETTLEBELL_SWING", 24.0, 12), DAY, bells)
+        assertThat(swings.loadKg).isEqualTo(24.0)
+        assertThat(swings.reps).isEqualTo(30)
+    }
+
     // ---- the workout follows ----------------------------------------------------------------
 
     private val workout = StrengthWorkout(

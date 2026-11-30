@@ -31,7 +31,11 @@ import kotlin.math.min
  * drop below the bottom of the range. "There is no load" means `loadKg == null` — a bodyweight
  * exercise — which is also §P16's "bodyweight/timed at the top → stay at the top": a *loaded*
  * timed exercise (the farmer's carry) does have a load to add, so it gets the load step and its
- * hold goes back to the bottom. That reading is noted in §P16.
+ * hold goes back to the bottom. That reading is noted in §P16. Since P29.8 (owner, 2026-11-30) a
+ * counted bodyweight exercise does not stop at the top: its reps go on past the range like at the
+ * top of the weights, up to twice the range's top (push-ups 8–12 → up to 24); a bodyweight hold
+ * still stays at the top of 30–60 s. An easy feedback never gives fewer reps or seconds than were
+ * done.
  *
  * **P29 — a [LoadLadder].** Every function takes an optional ladder: the loads the owner's weights
  * can make at the workout's place. `null` is the fixed increment above, unchanged. With a ladder:
@@ -209,12 +213,14 @@ object ProgressionEngine {
         val current = (if (timed) seconds else reps) ?: range.first
         val raised = current + (if (timed) secondStep else repStep)
         if (raised <= range.last) return withCount(timed, raised)
-        val load = loadKg ?: return withCount(timed, range.last) // bodyweight: stay at the top
+        // Bodyweight: no weight to add — reps go on past the range (P29.8); a hold stays at the top.
+        val load = loadKg
+            ?: return withCount(timed, if (timed) max(current, range.last) else pastRange(current, raised, range))
         if (ladder == null) {
             return withCount(timed, range.first).copy(loadKg = stepLoad(exercise, load, loadFraction, up = true))
         }
         val heavier = ladderStep(ladder, load, loadFraction, up = true)
-            ?: return withCount(timed, min(raised, range.last * PAST_RANGE_FACTOR)) // top of the ladder
+            ?: return withCount(timed, pastRange(current, raised, range)) // top of the ladder
         return withCount(timed, range.first).copy(loadKg = heavier)
     }
 
@@ -243,6 +249,13 @@ object ProgressionEngine {
         val step = if (timed) ProgressionDefaults.TOO_HARD_SECONDS else ProgressionDefaults.TOO_HARD_REPS
         return withCount(timed, max(current - step, range.first))
     }
+
+    /**
+     * Reps (or seconds) past the top of [range] where nothing heavier can be added: up to
+     * [PAST_RANGE_FACTOR] × the top, but never fewer than [current], what was done.
+     */
+    private fun pastRange(current: Int, raised: Int, range: IntRange): Int =
+        max(current, min(raised, range.last * PAST_RANGE_FACTOR))
 
     private fun ExerciseProgress.withCount(timed: Boolean, value: Int): ExerciseProgress =
         if (timed) copy(seconds = value, reps = null) else copy(reps = value, seconds = null)
@@ -282,6 +295,6 @@ object ProgressionEngine {
         return max(ProgressionDefaults.floorToIncrement(raw, increment), increment)
     }
 
-    /** At the top of a ladder, reps / seconds grow up to this many times the range's top. */
+    /** At the top of a ladder, and for bodyweight reps, the count grows up to this many times the range's top. */
     private const val PAST_RANGE_FACTOR: Int = 2
 }

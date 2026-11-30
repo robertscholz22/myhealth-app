@@ -127,10 +127,18 @@ class ProgressionEngineTest {
         assertThat(next.reps).isEqualTo(12)
         assertThat(next.loadKg).isNull()
 
-        // At the top there is nothing to add load to, so it stays at the top.
+        // P29.8: at the top there is nothing to add load to, so the reps go on past the range,
+        // up to twice its top (24), and never fewer than were done.
         val atTop = ProgressionEngine.next(loaded(pushUp.id, null, reps = 12), Feedback.TOO_EASY, pushUp)
-        assertThat(atTop.reps).isEqualTo(12)
+        assertThat(atTop.reps).isEqualTo(14)
         assertThat(atTop.loadKg).isNull()
+        assertThat(ProgressionEngine.next(loaded(pushUp.id, null, reps = 12), Feedback.EASY, pushUp).reps).isEqualTo(13)
+        assertThat(ProgressionEngine.next(loaded(pushUp.id, null, reps = 23), Feedback.TOO_EASY, pushUp).reps).isEqualTo(24)
+        assertThat(ProgressionEngine.next(loaded(pushUp.id, null, reps = 24), Feedback.TOO_EASY, pushUp).reps).isEqualTo(24)
+        assertThat(ProgressionEngine.next(loaded(pushUp.id, null, reps = 30), Feedback.EASY, pushUp).reps).isEqualTo(30)
+        // HARD keeps them; TOO_HARD past the range takes two off.
+        assertThat(ProgressionEngine.next(loaded(pushUp.id, null, reps = 18), Feedback.HARD, pushUp).reps).isEqualTo(18)
+        assertThat(ProgressionEngine.next(loaded(pushUp.id, null, reps = 18), Feedback.TOO_HARD, pushUp).reps).isEqualTo(16)
 
         // TOO_HARD takes two reps off, never below the bottom of the range.
         assertThat(ProgressionEngine.next(loaded(pushUp.id, null, reps = 10), Feedback.TOO_HARD, pushUp).reps)
@@ -155,6 +163,9 @@ class ProgressionEngineTest {
             .isEqualTo(60)
         assertThat(ProgressionEngine.next(held.copy(seconds = 30), Feedback.TOO_HARD, plank).seconds)
             .isEqualTo(30)
+        // A hold already past the top (logged, P29.7) is kept, not cut back to 60 s.
+        assertThat(ProgressionEngine.next(held.copy(seconds = 75), Feedback.EASY, plank).seconds)
+            .isEqualTo(75)
     }
 
     @Test
