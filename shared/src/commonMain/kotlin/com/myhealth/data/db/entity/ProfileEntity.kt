@@ -52,6 +52,8 @@ data class ProfileEntity(
      * Nullable, so the migration adds it with a plain `ALTER TABLE … ADD COLUMN`.
      */
     val availableEquipmentJson: String? = null,
+    /** P29 (DB v15): "My weights" — plates, dumbbells, kettlebells per place; `null` = none entered. */
+    val equipmentWeightsJson: String? = null,
 ) {
     companion object {
         const val SINGLETON_ID: Long = 1L

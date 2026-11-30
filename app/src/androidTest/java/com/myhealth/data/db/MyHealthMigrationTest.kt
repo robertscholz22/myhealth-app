@@ -818,6 +818,44 @@ class MyHealthMigrationTest {
         }
     }
 
+    /** P29: a v14 workout becomes a gym workout and the profile starts without weights. */
+    @Test
+    fun migration_14_to_15_adds_weights_and_place() {
+        migrations.createDatabase(MIGRATION_DB, 14).use { v14 ->
+            v14.execSQL(
+                "INSERT INTO profile (id, displayName, sex, birthDay, heightCm, neatLevel, " +
+                    "goalPaceKgPerWeek, sleepTargetHours, preferredSportsJson, mobilityOnRestDays, " +
+                    "indoorTrainerAvailable, createdAtMillis, updatedAtMillis) VALUES " +
+                    "(1, 'Owner', 'MALE', 5000, 180.0, 'LIGHT_ACTIVE', 0.0, 8.0, '{}', 1, 0, 1, 1)",
+            )
+            v14.execSQL(
+                "INSERT INTO strength_workout (id, name, kind, templateId, isBuiltIn, notes, createdAtMillis, " +
+                    "updatedAtMillis, useInSuggestions, videoUrl, videoTitle, durationMin, sourceText) " +
+                    "VALUES (1, 'Legs', 'LOWER', NULL, 0, NULL, 1, 1, 1, NULL, NULL, NULL, NULL)",
+            )
+        }
+
+        migrations.runMigrationsAndValidate(MIGRATION_DB, 15, true, *Migrations.ALL)
+
+        val migrated = Room.databaseBuilder(
+            ApplicationProvider.getApplicationContext(),
+            MyHealthDatabase::class.java,
+            MIGRATION_DB,
+        ).addMigrations(*Migrations.ALL).build()
+        try {
+            runTest {
+                val workout = checkNotNull(migrated.strengthDao().getById(1L)).workout
+                assertThat(workout.place).isEqualTo(com.myhealth.domain.model.TrainingPlace.GYM)
+                val profile = checkNotNull(migrated.profileDao().getById(1L))
+                assertThat(profile.equipmentWeightsJson).isNull()
+                migrated.profileDao().upsert(profile.copy(equipmentWeightsJson = "{\"home\":{}}"))
+                assertThat(migrated.profileDao().getById(1L)?.equipmentWeightsJson).isEqualTo("{\"home\":{}}")
+            }
+        } finally {
+            migrated.close()
+        }
+    }
+
     private companion object {
         const val MIGRATION_DB = "migration-test.db"
     }

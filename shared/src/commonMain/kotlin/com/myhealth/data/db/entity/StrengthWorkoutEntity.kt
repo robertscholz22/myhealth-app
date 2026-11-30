@@ -5,6 +5,7 @@ import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.myhealth.domain.model.StrengthWorkoutKind
+import com.myhealth.domain.model.TrainingPlace
 import kotlinx.serialization.Serializable
 
 /**
@@ -39,4 +40,7 @@ data class StrengthWorkoutEntity(
     val videoTitle: String? = null,
     val durationMin: Int? = null,
     val sourceText: String? = null,
+    /** P29 (DB v15): home or gym; every pre-0.14.0 workout is a gym workout (fixed steps). */
+    @ColumnInfo(defaultValue = "GYM")
+    val place: TrainingPlace = TrainingPlace.GYM,
 )

@@ -34,6 +34,7 @@ fun StrengthWorkoutWithExercises.toDomain(): StrengthWorkout = StrengthWorkout(
     videoTitle = workout.videoTitle,
     durationMin = workout.durationMin,
     sourceText = workout.sourceText,
+    place = workout.place,
 )
 
 /** The header row only; the children are written separately (see `RoomStrengthRepository`). */
@@ -51,6 +52,7 @@ fun StrengthWorkout.toEntity(): StrengthWorkoutEntity = StrengthWorkoutEntity(
     videoTitle = videoTitle,
     durationMin = durationMin,
     sourceText = sourceText,
+    place = place,
 )
 
 fun StrengthWorkoutExerciseEntity.toDomain(): StrengthWorkoutExercise = StrengthWorkoutExercise(

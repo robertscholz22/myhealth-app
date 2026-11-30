@@ -45,6 +45,12 @@ data class Profile(
      * rather than rejecting the blob.
      */
     val availableEquipmentJson: String? = null,
+    /**
+     * "My weights" (P29, DB v15): the plates, bars, dumbbells and kettlebells per place, decoded
+     * with `com.myhealth.domain.engine.strength.EquipmentWeightsCodec`. `null` = nothing entered,
+     * every load keeps the fixed step.
+     */
+    val equipmentWeightsJson: String? = null,
 ) {
     /** Whole years of age on [on], from [birthDay] (epoch day). */
     fun ageYears(on: LocalDate): Int = yearsBetween(birthDay.epochDayDate(), on)

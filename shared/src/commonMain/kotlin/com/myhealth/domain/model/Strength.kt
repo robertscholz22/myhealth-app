@@ -98,6 +98,11 @@ data class StrengthWorkout(
     val durationMin: Int? = null,
     /** P26: the exercise list as pasted, kept so the matches can be checked again later. */
     val sourceText: String? = null,
+    /**
+     * P29 (DB v15): where it is done — decides which of the owner's weights its loads are rounded
+     * to. A local preference like [useInSuggestions]: never part of a family share.
+     */
+    val place: TrainingPlace = TrainingPlace.GYM,
 ) {
     /** P26: a workout that follows a video (no weights, no set log, no progression). */
     val isVideo: Boolean get() = videoUrl != null

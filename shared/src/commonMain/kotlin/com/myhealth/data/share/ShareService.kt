@@ -371,6 +371,7 @@ class ShareService(
                 workouts.upsertWorkout(
                     p.toWorkout(now, old.id).withExerciseIds(p).copy(
                         useInSuggestions = old.useInSuggestions, createdAtMillis = old.createdAtMillis,
+                        place = old.place,
                     ),
                 ).orReturn { return it }
             }

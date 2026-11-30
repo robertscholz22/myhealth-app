@@ -13,6 +13,7 @@ import com.myhealth.domain.model.SportType
 import com.myhealth.domain.model.StrengthWorkout
 import com.myhealth.domain.model.StrengthWorkoutExercise
 import com.myhealth.domain.model.StrengthWorkoutKind
+import com.myhealth.domain.model.TrainingPlace
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -94,6 +95,8 @@ data class WorkoutJson(
     val id: Long, val name: String, val kind: String, val templateId: String?, val builtIn: Boolean, val notes: String?,
     val rows: List<Row>, val createdAt: Long, val updatedAt: Long, val useInSuggestions: Boolean, val videoUrl: String?,
     val videoTitle: String?, val durationMin: Int?, val sourceText: String?,
+    /** P29; an undo record written by 0.13.0 has none and restores a gym workout. */
+    val place: String = "GYM",
 ) {
     @Serializable
     data class Row(
@@ -112,6 +115,7 @@ data class WorkoutJson(
         },
         createdAtMillis = createdAt, updatedAtMillis = updatedAt, useInSuggestions = useInSuggestions, videoUrl = videoUrl,
         videoTitle = videoTitle, durationMin = durationMin, sourceText = sourceText,
+        place = TrainingPlace.entries.firstOrNull { it.name == place } ?: TrainingPlace.GYM,
     )
 
     companion object {
@@ -119,6 +123,7 @@ data class WorkoutJson(
             w.id, w.name, w.kind.name, w.templateId, w.isBuiltIn, w.notes,
             w.exercises.map { Row(it.orderIndex, it.exerciseId, it.sets, it.reps, it.seconds, it.loadKg, it.isBodyweight, it.restSec, it.note, it.sourceLine) },
             w.createdAtMillis, w.updatedAtMillis, w.useInSuggestions, w.videoUrl, w.videoTitle, w.durationMin, w.sourceText,
+            w.place.name,
         )
     }
 }

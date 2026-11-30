@@ -173,7 +173,9 @@ data class BackupFile(
          * `strength_workout` and `strength_workout_exercise`; an older file has none of them).
          * P27 raises it to **13** (`share_link`, `share_config`; an older file has neither).
          * P28 raises it to **14** (`ai_config`, `ai_link`, `ai_change`; an older file has none).
+         * P29 raises it to **15** (`profile.equipmentWeightsJson`, `strength_workout.place`; an
+         * older file decodes with no weights and every workout at the gym).
          */
-        const val CURRENT_SCHEMA_VERSION: Int = 14
+        const val CURRENT_SCHEMA_VERSION: Int = 15
     }
 }

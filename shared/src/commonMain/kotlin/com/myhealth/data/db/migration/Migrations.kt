@@ -349,6 +349,15 @@ object Migrations {
     }
 
     /**
+     * v15 (P29): "My weights" — one nullable profile column, and the workout's place, which
+     * defaults to `GYM` so every existing workout keeps the fixed load steps.
+     */
+    private val MIGRATION_14_15 = MigrationStep(14, 15) { db ->
+        db.execSQL("ALTER TABLE `profile` ADD COLUMN `equipmentWeightsJson` TEXT")
+        db.execSQL("ALTER TABLE `strength_workout` ADD COLUMN `place` TEXT NOT NULL DEFAULT 'GYM'")
+    }
+
+    /**
      * Every migration, oldest first. `.addMigrations(*ALL)` is the only call site, in each
      * platform's database builder, so adding a migration never changes it.
      */
@@ -371,6 +380,7 @@ object Migrations {
             MIGRATION_11_12,
             MIGRATION_12_13,
             MIGRATION_13_14,
+            MIGRATION_14_15,
         )
 }
 
