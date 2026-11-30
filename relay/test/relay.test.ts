@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { possibleLoads } from '../src/weights';
 import { auth, call, mcp, pairConnector, putSnapshot, register, REG_KEY, snapshot, tool } from './helpers';
 
 async function connected() {
@@ -93,7 +94,7 @@ describe('MCP tools', () => {
     expect(names).toEqual(expect.arrayContaining([
       'get_overview', 'list_exercises', 'get_exercise', 'create_exercise', 'get_equipment', 'set_equipment',
       'update_exercise', 'list_workouts', 'get_workout', 'create_workout', 'update_workout', 'delete_workout', 'get_calendar',
-      'schedule_sessions', 'update_session', 'delete_session', 'get_training_status', 'get_sync_status',
+      'schedule_sessions', 'update_session', 'delete_session', 'get_training_status', 'get_sync_status', 'set_weights',
     ]));
     const hints = Object.fromEntries(list.result.tools.map((t: any) => [t.name, t.annotations]));
     expect(hints.get_calendar.readOnlyHint).toBe(true);
@@ -227,6 +228,134 @@ describe('MCP tools', () => {
     const cal = await tool(s.accessToken, 'get_calendar', {});
     expect(cal.sessions.map((x: any) => x.id)).toEqual(['s10', 's11']);
     expect(cal.sessions[0].durationMin).toBe(30);
+  });
+});
+
+describe('my weights (P29)', () => {
+  it('works out the same possible loads as the phone', async () => {
+    // The fixture's gym has pound plates, two bars and shared dumbbell plates on purpose.
+    for (const place of ['home', 'gym'] as const) {
+      expect(possibleLoads(snapshot.weights![place])).toEqual(snapshot.possibleLoads![place]);
+    }
+    const s = await connected();
+    const eq = await tool(s.accessToken, 'get_equipment');
+    expect(eq.possibleLoads).toEqual(snapshot.possibleLoads);
+    expect(eq.weights.home.barbell.bars).toEqual([20]);
+    const ex = await tool(s.accessToken, 'list_exercises', { equipment: 'dumbbell' });
+    const implementsById = Object.fromEntries(ex.exercises.map((e: any) => [e.id, e.implements]));
+    expect(implementsById).toMatchObject({ GOBLET_SQUAT: 1, BICEPS_CURL: 2 });
+  });
+
+  it('set_weights replaces sections at one place and returns the new loads', async () => {
+    const s = await connected();
+    const r = await tool(s.accessToken, 'set_weights', {
+      place: 'home', kettlebells: [{ kg: 20, count: 1 }, { kg: 8, count: 1 }, { kg: 8, count: 1 }], barbell: null,
+    });
+    expect(r.status).toBe('pending');
+    expect(r.weights.kettlebells).toEqual([{ kg: 8, count: 2 }, { kg: 20, count: 1 }]);
+    expect(r.weights.barbell).toBeUndefined();
+    expect(r.possibleLoads).toMatchObject({ kettlebellPair: [8], kettlebellSingle: [8, 20] });
+    expect(r.possibleLoads.barbell).toBeUndefined();
+
+    const eq = await tool(s.accessToken, 'get_equipment');
+    expect(eq.weights.home.dumbbells.handles).toEqual([{ kg: 2, count: 2 }]);
+    expect(eq.possibleLoads.gym).toEqual(snapshot.possibleLoads!.gym);
+
+    // The phone gets the sections as given; null became remove.
+    const ops = await pull(s.spaceToken);
+    expect(ops[0].op).toEqual({
+      type: 'set_weights', opId: ops[0].opId, place: 'home',
+      kettlebells: [{ kg: 20, count: 1 }, { kg: 8, count: 1 }, { kg: 8, count: 1 }], remove: ['barbell'],
+    });
+  });
+
+  it('set_weights refuses what the phone refuses', async () => {
+    const s = await connected();
+    const bells = [{ kg: 8, count: 1 }];
+    const reason = async (args: object) => (await tool(s.accessToken, 'set_weights', { place: 'home', ...args })).error as string;
+    expect(await reason({ place: 'garage', machineStepKg: 5 })).toContain('Unknown place');
+    expect(await reason({})).toContain('at least one section');
+    expect(await reason({ remove: ['plates'] })).toContain('Unknown section');
+    expect(await reason({ kettlebells: bells, remove: ['kettlebells'] })).toContain('both given and removed');
+    expect(await reason({ kettlebells: [{ kg: 16, count: 0 }] })).toContain('count must be 1–20');
+    expect(await reason({ kettlebells: [{ kg: 300, count: 1 }] })).toContain('outside');
+    expect(await reason({ kettlebells: Array.from({ length: 21 }, (_, i) => ({ kg: 4 + i, count: 1 })) })).toContain('at most 20');
+    expect(await reason({ machineStepKg: 40 })).toContain('machineStepKg');
+    expect(await reason({ kettlebells: [] })).toContain('at least one');
+    expect(await reason({ dumbbells: {} })).toContain('fixed dumbbells or handles');
+    expect(await reason({ kettlebells: [...snapshot.weights!.home.kettlebells!].reverse() })).toContain('already the weights at home');
+    expect(await pull(s.spaceToken)).toEqual([]);
+  });
+
+  it('rounds workout loads to the weights at its place and names each change', async () => {
+    const s = await connected();
+    const w = await tool(s.accessToken, 'create_workout', {
+      name: 'Home strength', kind: 'FULL',
+      rows: [
+        { exerciseId: 'BARBELL_BACK_SQUAT', sets: 3, reps: 5, loadKg: 61 },
+        { exerciseId: 'GOBLET_SQUAT', sets: 3, reps: 10, loadKg: 13 },
+        { exerciseId: 'BICEPS_CURL', sets: 3, reps: 10, loadKg: 21 },
+        { exerciseId: 'KETTLEBELL_SWING', sets: 3, reps: 15, loadKg: 17 },
+        { exerciseId: 'LEG_PRESS', sets: 3, reps: 10, loadKg: 62.5 },
+        { exerciseId: 'PUSH_UP', sets: 3, reps: 10 },
+      ],
+    });
+    // Home weights exist, so the workout is a home workout; a tie (62.5 on 5 kg steps) goes up.
+    expect(w.loadsRounded).toEqual([
+      'Barbell back squat 61 → 60 kg', 'Goblet squat 13 → 12 kg', 'Biceps curl 21 → 19.5 kg',
+      'Kettlebell swing 17 → 16 kg', 'Leg press 62.5 → 65 kg',
+    ]);
+    const got = await tool(s.accessToken, 'get_workout', { id: w.id });
+    expect(got.place).toBe('HOME');
+    expect(got.rows.map((r: any) => r.loadKg)).toEqual([60, 12, 19.5, 16, 65, undefined]);
+    // The phone gets the loads as asked and rounds them itself.
+    const ops = await pull(s.spaceToken);
+    expect(ops[0].op.rows[0].loadKg).toBe(61);
+
+    // At the gym the machines have no step entered: the load stays. Moving it home rounds it.
+    const gym = await tool(s.accessToken, 'create_workout', { name: 'Gym legs', place: 'gym', rows: [{ exerciseId: 'LEG_PRESS', sets: 3, reps: 10, loadKg: 61 }] });
+    expect(gym.loadsRounded).toBeUndefined();
+    expect((await tool(s.accessToken, 'update_workout', { id: gym.id, name: 'Gym legs 2' })).loadsRounded).toBeUndefined();
+    const moved = await tool(s.accessToken, 'update_workout', { id: gym.id, place: 'HOME' });
+    expect(moved.loadsRounded).toEqual(['Leg press 61 → 60 kg']);
+    expect((await tool(s.accessToken, 'get_workout', { id: gym.id })).place).toBe('HOME');
+    expect((await tool(s.accessToken, 'create_workout', { name: 'x', place: 'attic', rows: [{ exerciseId: 'PUSH_UP', sets: 1, reps: 5 }] })).error).toContain('Unknown place');
+  });
+
+  it('set_weights in the same conversation changes how later loads round', async () => {
+    const s = await connected();
+    await tool(s.accessToken, 'set_weights', { place: 'HOME', kettlebells: [{ kg: 12, count: 1 }, { kg: 20, count: 1 }] });
+    const w = await tool(s.accessToken, 'create_workout', { name: 'Swings', rows: [{ exerciseId: 'KETTLEBELL_SWING', sets: 5, reps: 15, loadKg: 17 }] });
+    expect(w.loadsRounded).toEqual(['Kettlebell swing 17 → 20 kg']);
+  });
+
+  it('a phone before 0.14.0 gets no weights and no places', async () => {
+    const space = await register();
+    const old = structuredClone(snapshot) as any;
+    delete old.weights;
+    delete old.possibleLoads;
+    for (const w of old.workouts) delete w.place;
+    for (const e of old.exercises) delete e.implements;
+    expect((await putSnapshot(space.spaceToken, old)).status).toBe(200);
+    const { accessToken } = await pairConnector(space.spaceToken);
+    const eq = await tool(accessToken!, 'get_equipment');
+    expect(eq.weights).toBeUndefined();
+    expect(eq.about).toContain('before 0.14.0');
+    expect((await tool(accessToken!, 'set_weights', { place: 'home', machineStepKg: 5 })).error).toContain('0.14.0');
+    expect((await tool(accessToken!, 'create_workout', { name: 'x', place: 'HOME', rows: [{ exerciseId: 'PUSH_UP', sets: 1, reps: 5 }] })).error).toContain('0.14.0');
+    const w = await tool(accessToken!, 'create_workout', { name: 'Squats', rows: [{ exerciseId: 'BARBELL_BACK_SQUAT', sets: 3, reps: 5, loadKg: 61 }] });
+    expect(w.loadsRounded).toBeUndefined();
+    expect((await tool(accessToken!, 'get_workout', { id: w.id })).rows[0].loadKg).toBe(61);
+  });
+
+  it('the phone\'s rounding note reaches get_sync_status', async () => {
+    const s = await connected();
+    await tool(s.accessToken, 'create_workout', { name: 'Squats', rows: [{ exerciseId: 'BARBELL_BACK_SQUAT', sets: 3, reps: 5, loadKg: 61 }] });
+    const ops = await pull(s.spaceToken);
+    await ack(s.spaceToken, [{ opId: ops[0].opId, status: 'applied', reason: "Applied; loads rounded to the owner's weights: Barbell back squat 61 → 60 kg." }]);
+    const sync = await tool(s.accessToken, 'get_sync_status');
+    expect(sync.recent[0]).toMatchObject({ status: 'applied' });
+    expect(sync.recent[0].reason).toContain('61 → 60');
   });
 });
 

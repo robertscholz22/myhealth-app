@@ -1,7 +1,9 @@
 // The relay's copy of the phone's rules (Kotlin `AiOpPlanner`), for an immediate answer to the AI.
 // The phone checks every op again and decides; this only keeps obviously wrong ops out of the queue
 // and lets the conversation see its own changes before the phone has synced.
-import type { ExerciseDto, Op, SessionDto, SessionFields, Snapshot, Vocab, WorkoutDto, WorkoutRow } from './types';
+import { WEIGHT_SECTIONS } from './types';
+import type { ExerciseDto, Op, PlaceWeights, SessionDto, SessionFields, Snapshot, Vocab, Weights, WorkoutDto, WorkoutRow } from './types';
+import { grams, isEmpty, kgText, ladderOf, nearest, normalise, weightsProblem } from './weights';
 
 export class OpError extends Error {}
 
@@ -16,6 +18,8 @@ export interface View {
   workouts: WorkoutDto[];
   sessions: SessionDto[];
   equipment: string[];
+  /** P29: the owner's weights; absent when the phone is older than 0.14.0. */
+  weights?: Weights;
   /** ai id → current id in the view (the snapshot's local id once applied, else the ai id). */
   ids: Record<string, string>;
 }
@@ -27,6 +31,7 @@ export function buildView(snapshot: Snapshot, ops: Op[]): View {
     workouts: snapshot.workouts.map((w) => ({ ...w, rows: w.rows.map((r) => ({ ...r })) })),
     sessions: snapshot.sessions.map((s) => ({ ...s })),
     equipment: [...snapshot.equipment],
+    weights: snapshot.weights ? (JSON.parse(JSON.stringify(snapshot.weights)) as Weights) : undefined,
     ids: { ...snapshot.links },
   };
   for (const op of ops) {
@@ -39,8 +44,11 @@ export function buildView(snapshot: Snapshot, ops: Op[]): View {
   return view;
 }
 
-/** Checks [op] against the view and applies it; throws OpError with a reason the AI can act on. */
-export function applyOp(view: View, op: Op): void {
+/**
+ * Checks [op] against the view and applies it; throws OpError with a reason the AI can act on.
+ * Returns what the AI should know about the change: the loads rounded to the owner's weights.
+ */
+export function applyOp(view: View, op: Op): string[] {
   const v = view.snapshot.vocab;
   switch (op.type) {
     case 'create_exercise': {
@@ -55,10 +63,10 @@ export function applyOp(view: View, op: Op): void {
       if (same) fail(`An exercise named "${same.name}" exists already (id ${same.id}); use it instead.`);
       view.exercises.push({
         id: op.aiId, name, primary, secondary, equipment, pattern, timed: !!op.timed, oneSided: !!op.oneSided,
-        source: 'ai', byAi: true, editable: true, notes: op.notes, pending: true,
+        source: 'ai', byAi: true, editable: true, notes: op.notes, implements: pairFor(equipment, pattern), pending: true,
       });
       view.ids[op.aiId] = op.aiId;
-      return;
+      return [];
     }
     case 'update_exercise': {
       const e = exercise(view, op.ref) ?? fail(`No exercise ${op.ref}; list_exercises shows the ids.`);
@@ -79,6 +87,8 @@ export function applyOp(view: View, op: Op): void {
       next.secondary = next.secondary.filter((m) => !next.primary.includes(m));
       if (op.equipment !== undefined) next.equipment = oneOf(op.equipment, v.equipment, 'equipment');
       if (op.pattern !== undefined) next.pattern = oneOf(op.pattern, v.patterns, 'movement pattern');
+      // Own and AI exercises count as a pair (the phone's rule); only built-ins use one implement.
+      if (next.equipment !== e.equipment || next.pattern !== e.pattern) next.implements = pairFor(next.equipment, next.pattern);
       if (op.timed !== undefined && op.timed !== e.timed) {
         const users = view.workouts.filter((w) => w.rows.some((r) => resolve(view, r.exerciseId) === e.id));
         if (users.length) fail(`${e.name} is used by ${users.map((w) => `"${w.name}"`).join(', ')} with ${e.timed ? 'seconds' : 'reps'}; timed can only change while no workout uses it.`);
@@ -89,44 +99,54 @@ export function applyOp(view: View, op: Op): void {
       const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
       if (same({ ...next, pending: undefined }, { ...e, pending: undefined })) fail(`Nothing to change for ${e.name}.`);
       Object.assign(e, next, { pending: true });
-      return;
+      return [];
     }
     case 'set_equipment': {
       const set = new Set(op.equipment.map((e) => oneOf(e, v.equipment, 'equipment')));
       set.add('BODYWEIGHT');
       view.equipment = v.equipment.filter((e) => set.has(e));
-      return;
+      return [];
     }
+    case 'set_weights':
+      setWeights(view, op);
+      return [];
     case 'create_workout': {
       newAiId(view, op.aiId);
       const name = text(op.name, v.limits.maxName, 'The workout needs a name of up to %d characters.');
       const kind = oneOf(op.kind ?? 'CUSTOM', v.workoutKinds, 'workout kind');
+      const place = placeOf(view, op.place);
       const rows = checkRows(view, op.rows);
       const w: WorkoutDto = { id: op.aiId, name, kind, minutes: minutes(rows), rows, video: false, byAi: true, notes: op.notes, pending: true };
       applyVideo(view, w, op);
+      if (place) w.place = place;
+      const rounded = snapLoads(view, rows, place);
       view.workouts.push(w);
       view.ids[op.aiId] = op.aiId;
-      return;
+      return rounded;
     }
     case 'update_workout': {
       const w = aiWorkout(view, op.ref);
       if (op.name !== undefined) w.name = text(op.name, v.limits.maxName, 'The workout needs a name of up to %d characters.');
       if (op.kind !== undefined) w.kind = oneOf(op.kind, v.workoutKinds, 'workout kind');
+      const place = placeOf(view, op.place, w.place ?? 'GYM');
       if (op.rows !== undefined) {
         w.rows = checkRows(view, op.rows);
         w.minutes = w.videoMinutes ?? minutes(w.rows);
       }
       if (op.notes !== undefined) w.notes = op.notes;
       applyVideo(view, w, op);
+      if (place) w.place = place;
+      // Loads are rounded when the rows or the place change; a rename leaves them as they are.
+      const rounded = op.rows !== undefined || op.place !== undefined ? snapLoads(view, w.rows, place) : [];
       w.pending = true;
-      return;
+      return rounded;
     }
     case 'delete_workout': {
       const w = aiWorkout(view, op.ref);
       const users = view.sessions.filter((s) => s.workout === w.id);
       if (users.length) fail(`Sessions use this workout (${users.map((s) => s.id).join(', ')}); delete or change them first.`);
       view.workouts = view.workouts.filter((x) => x !== w);
-      return;
+      return [];
     }
     case 'schedule_session': {
       newAiId(view, op.aiId);
@@ -139,21 +159,94 @@ export function applyOp(view: View, op: Op): void {
       };
       view.sessions.push(merge(view, base, f, true));
       view.ids[op.aiId] = op.aiId;
-      return;
+      return [];
     }
     case 'update_session': {
       const s = changeableSession(view, op.ref);
       Object.assign(s, merge(view, s, op.session, false), { pending: true });
-      return;
+      return [];
     }
     case 'delete_session': {
       const s = changeableSession(view, op.ref);
       view.sessions = view.sessions.filter((x) => x !== s);
-      return;
+      return [];
     }
     default:
-      fail('Unknown change.');
+      return fail('Unknown change.');
   }
+}
+
+// --- P29 my weights (mirror of the Kotlin planner's setWeights / snapLoads) ---------------------
+
+const PLACES = ['HOME', 'GYM'];
+const OLD_PHONE = 'The phone needs MyHealth 0.14.0 or later for my weights and home/gym workouts; ask the owner to update the app.';
+
+function setWeights(view: View, op: Extract<Op, { type: 'set_weights' }>): void {
+  const weights = view.weights ?? fail(OLD_PHONE);
+  const l = view.snapshot.vocab.limits;
+  const place = oneOf(op.place, PLACES, 'place');
+  const remove = op.remove ?? [];
+  const unknown = remove.find((r) => !(WEIGHT_SECTIONS as readonly string[]).includes(r));
+  if (unknown !== undefined) fail(`Unknown section ${unknown}. Use: ${WEIGHT_SECTIONS.join(', ')}.`);
+  const given = WEIGHT_SECTIONS.filter((k) => op[k] != null);
+  if (!given.length && !remove.length) fail('Give at least one section to set, or name sections in remove.');
+  const both = given.find((k) => remove.includes(k));
+  if (both) fail(`${both} is both given and removed.`);
+  if (op.dumbbells && !op.dumbbells.fixed?.length && !op.dumbbells.handles?.length) fail('dumbbells: give fixed dumbbells or handles, or remove the section.');
+  if (op.kettlebells && !op.kettlebells.length) fail('kettlebells: give at least one, or remove the section.');
+  if (op.medicineBalls && !op.medicineBalls.length) fail('medicineBalls: give at least one, or remove the section.');
+  const key = place === 'HOME' ? 'home' : 'gym';
+  const before = weights[key] ?? {};
+  const edited: PlaceWeights = { ...before };
+  for (const k of given) (edited as Record<string, unknown>)[k] = op[k];
+  for (const k of remove) delete (edited as Record<string, unknown>)[k];
+  const problem = weightsProblem(edited, l);
+  if (problem) fail(problem);
+  const after = normalise(edited, l.maxWeightCount ?? 20);
+  if (JSON.stringify(after) === JSON.stringify(normalise(before, l.maxWeightCount ?? 20))) fail(`These are already the weights at ${key}.`);
+  weights[key] = after;
+}
+
+/** The workout's place: [given], else [current], else home once home weights exist. Undefined on an old phone. */
+function placeOf(view: View, given: string | undefined, current?: string): string | undefined {
+  if (!view.weights) {
+    if (given !== undefined) fail(OLD_PHONE);
+    return undefined;
+  }
+  if (given !== undefined) return oneOf(given, PLACES, 'place');
+  return current ?? (isEmpty(view.weights.home) ? 'GYM' : 'HOME');
+}
+
+/** Kotlin `ProgressionDefaults.implementsFor` for an own or AI exercise: dumbbells and kettlebells come in pairs. */
+function pairFor(equipment: string, pattern: string): number | undefined {
+  return (equipment === 'DUMBBELL' || equipment === 'KETTLEBELL') && pattern !== 'MOBILITY' ? 2 : undefined;
+}
+
+/** How many implements one set uses, or undefined when the exercise carries no load (Kotlin `carriesLoad`). */
+export function implementsOf(e: ExerciseDto): number | undefined {
+  if (e.equipment === 'BODYWEIGHT' || e.pattern === 'MOBILITY') return undefined;
+  if (e.equipment === 'DUMBBELL' || e.equipment === 'KETTLEBELL') return e.implements ?? 2;
+  return 1;
+}
+
+/** Moves each load to the nearest one the weights at [place] make (ties to the heavier); one line per move. */
+function snapLoads(view: View, rows: WorkoutRow[], place: string | undefined): string[] {
+  if (!place || !view.weights) return [];
+  const at = view.weights[place === 'HOME' ? 'home' : 'gym'] ?? {};
+  const rounded: string[] = [];
+  for (const r of rows) {
+    if (!(r.loadKg != null && r.loadKg > 0)) continue;
+    const e = exercise(view, r.exerciseId);
+    const n = e && implementsOf(e);
+    if (!e || !n) continue;
+    const ladder = ladderOf(at, e.equipment, n);
+    if (!ladder) continue;
+    const near = nearest(ladder, r.loadKg);
+    if (grams(near) === grams(r.loadKg)) continue;
+    rounded.push(`${e.name} ${kgText(r.loadKg)} → ${kgText(near)} kg`);
+    r.loadKg = near;
+  }
+  return rounded;
 }
 
 function newAiId(view: View, aiId: string) {

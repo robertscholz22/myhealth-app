@@ -1,5 +1,8 @@
 package com.myhealth.domain.ai
 
+import com.myhealth.domain.engine.strength.BarbellWeights
+import com.myhealth.domain.engine.strength.DumbbellWeights
+import com.myhealth.domain.engine.strength.WeightCount
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -60,6 +63,25 @@ sealed class AiOp {
         val equipment: List<String>,
     ) : AiOp()
 
+    /**
+     * P29: the owner's weights at one place (HOME or GYM). A section that is given replaces that
+     * section; the ones named in [remove] go back to the fixed steps; the others stay.
+     */
+    @Serializable
+    @SerialName("set_weights")
+    data class SetWeights(
+        override val opId: String,
+        val place: String,
+        val barbell: BarbellWeights? = null,
+        val dumbbells: DumbbellWeights? = null,
+        val kettlebells: List<WeightCount>? = null,
+        val medicineBalls: List<WeightCount>? = null,
+        val machineStepKg: Double? = null,
+        val cableStepKg: Double? = null,
+        /** Section names (`barbell`, `dumbbells`, `kettlebells`, `medicineBalls`, `machineStepKg`, `cableStepKg`). */
+        val remove: List<String> = emptyList(),
+    ) : AiOp()
+
     @Serializable
     @SerialName("create_workout")
     data class CreateWorkout(
@@ -76,6 +98,8 @@ sealed class AiOp {
         val videoMinutes: Int? = null,
         /** The text the exercises were taken from (description, chapters, transcript excerpt). */
         val sourceText: String? = null,
+        /** P29: HOME or GYM; default home once home weights exist, else gym. Loads are rounded to that place's weights. */
+        val place: String? = null,
     ) : AiOp()
 
     @Serializable
@@ -94,6 +118,8 @@ sealed class AiOp {
         val videoMinutes: Int? = null,
         /** The text the exercises were taken from (description, chapters, transcript excerpt). */
         val sourceText: String? = null,
+        /** P29: HOME or GYM; left out keeps the workout's place. */
+        val place: String? = null,
     ) : AiOp()
 
     @Serializable

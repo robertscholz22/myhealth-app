@@ -29,6 +29,8 @@ export interface ExerciseDto {
   /** update_exercise may change it. */
   editable?: boolean;
   notes?: string;
+  /** P29, dumbbell and kettlebell exercises: 2 = a pair, 1 = one implement. The load is one implement. */
+  implements?: number;
   pending?: boolean;
 }
 
@@ -55,6 +57,8 @@ export interface WorkoutDto {
   videoUrl?: string;
   videoTitle?: string;
   videoMinutes?: number;
+  /** P29: HOME or GYM (absent from phones before 0.14.0). */
+  place?: string;
   pending?: boolean;
 }
 
@@ -112,14 +116,56 @@ export interface Snapshot {
   body?: unknown;
   cycle?: unknown;
   vocab: Vocab;
+  /** P29: absent from phones before 0.14.0. */
+  weights?: Weights;
+  possibleLoads?: Record<'home' | 'gym', Record<string, number[]>>;
 }
+
+// --- P29 my weights (Kotlin `EquipmentWeights`) --------------------------------------------------
+
+export interface WeightCount {
+  kg: number;
+  count: number;
+}
+
+export interface BarbellWeights {
+  /** Empty or absent = one 20 kg bar. */
+  bars?: number[];
+  plates?: WeightCount[];
+}
+
+export interface DumbbellWeights {
+  fixed?: WeightCount[];
+  handles?: WeightCount[];
+  plates?: WeightCount[];
+  useBarbellPlates?: boolean;
+}
+
+/** One place's weights; a missing section means the fixed steps. */
+export interface PlaceWeights {
+  barbell?: BarbellWeights;
+  dumbbells?: DumbbellWeights;
+  kettlebells?: WeightCount[];
+  medicineBalls?: WeightCount[];
+  machineStepKg?: number;
+  cableStepKg?: number;
+}
+
+export interface Weights {
+  home: PlaceWeights;
+  gym: PlaceWeights;
+}
+
+export const WEIGHT_SECTIONS = ['barbell', 'dumbbells', 'kettlebells', 'medicineBalls', 'machineStepKg', 'cableStepKg'] as const;
+export type WeightSection = (typeof WEIGHT_SECTIONS)[number];
 
 export type Op =
   | { type: 'create_exercise'; opId: string; aiId: string; name: string; primary: string[]; secondary?: string[]; equipment?: string; pattern?: string; timed?: boolean; oneSided?: boolean; notes?: string }
   | { type: 'set_equipment'; opId: string; equipment: string[] }
   | { type: 'update_exercise'; opId: string; ref: string; name?: string; primary?: string[]; secondary?: string[]; equipment?: string; pattern?: string; timed?: boolean; oneSided?: boolean; notes?: string }
-  | { type: 'create_workout'; opId: string; aiId: string; name: string; kind?: string; rows: WorkoutRow[]; notes?: string; videoUrl?: string; videoTitle?: string; videoMinutes?: number; sourceText?: string }
-  | { type: 'update_workout'; opId: string; ref: string; name?: string; kind?: string; rows?: WorkoutRow[]; notes?: string; videoUrl?: string; videoTitle?: string; videoMinutes?: number; sourceText?: string }
+  | ({ type: 'set_weights'; opId: string; place: string; remove?: string[] } & PlaceWeights)
+  | { type: 'create_workout'; opId: string; aiId: string; name: string; kind?: string; rows: WorkoutRow[]; notes?: string; videoUrl?: string; videoTitle?: string; videoMinutes?: number; sourceText?: string; place?: string }
+  | { type: 'update_workout'; opId: string; ref: string; name?: string; kind?: string; rows?: WorkoutRow[]; notes?: string; videoUrl?: string; videoTitle?: string; videoMinutes?: number; sourceText?: string; place?: string }
   | { type: 'delete_workout'; opId: string; ref: string }
   | { type: 'schedule_session'; opId: string; aiId: string; session: SessionFields }
   | { type: 'update_session'; opId: string; ref: string; session: SessionFields }

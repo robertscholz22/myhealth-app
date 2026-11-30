@@ -1,5 +1,11 @@
 package com.myhealth.data.ai
 
+import com.myhealth.domain.engine.strength.BarbellWeights
+import com.myhealth.domain.engine.strength.EquipmentWeights
+import com.myhealth.domain.engine.strength.EquipmentWeightsCodec
+import com.myhealth.domain.engine.strength.PlaceWeights
+import com.myhealth.domain.engine.strength.WeightCount
+import com.myhealth.domain.model.TrainingPlace
 import com.myhealth.domain.model.MovementPattern
 import com.myhealth.domain.model.MuscleGroup
 import com.myhealth.domain.model.Exercise
@@ -344,6 +350,55 @@ class AiSyncServiceTest {
 
         assertTrue(service.undo(result.batchId!!) is Outcome.Ok)
         assertEquals(mine, exercises.rows.value["USER_mine0001"])
+    }
+
+    @Test
+    fun as13_set_weights_applies_rounds_ai_loads_and_undo_restores_the_weights() = runBlocking {
+        val before = EquipmentWeights(gym = PlaceWeights(machineStepKg = 2.5))
+        profile.profile = profile.profile.copy(equipmentWeightsJson = EquipmentWeightsCodec.encode(before))
+        connected()
+        assertEquals(
+            "2.5",
+            relay.snapshots.last()["weights"]!!.jsonObject["gym"]!!.jsonObject["machineStepKg"]!!.jsonPrimitive.content,
+        )
+
+        op(
+            AiOp.SetWeights(
+                "w1", "HOME",
+                barbell = BarbellWeights(plates = listOf(WeightCount(5.0, 4), WeightCount(10.0, 2))),
+                kettlebells = listOf(WeightCount(12.0, 1), WeightCount(16.0, 1)),
+            ),
+        )
+        op(
+            AiOp.CreateWorkout(
+                "w2", "ai-wo0000009", "Home legs", "LOWER",
+                listOf(AiWorkoutRow("BARBELL_BACK_SQUAT", 3, reps = 5, loadKg = 47.0), AiWorkoutRow("KETTLEBELL_SWING", 3, reps = 15, loadKg = 15.0)),
+            ),
+        )
+        val result = (service.sync() as Outcome.Ok).value
+        assertEquals(2, result.applied)
+
+        val stored = EquipmentWeightsCodec.decode(profile.profile.equipmentWeightsJson)
+        assertEquals(listOf(WeightCount(12.0, 1), WeightCount(16.0, 1)), stored.home.kettlebells)
+        assertEquals(before.gym, stored.gym)
+        // The workout planned after the weights in the same sync is a home workout on the new weights:
+        // 20 kg bar + 2 × (0, 5, 10, 15, 20) = 20…60 in 10s, so 47 → 50; one bell, so 15 → 16.
+        val workout = workouts.stored.value.values.single()
+        assertEquals(TrainingPlace.HOME, workout.place)
+        assertEquals(listOf(50.0, 16.0), workout.exercises.map { it.loadKg })
+        val ack = relay.acks.single { it.first == "w2" }
+        assertEquals("applied", ack.second)
+        assertTrue(ack.third!!, ack.third!!.contains("Barbell back squat 47 → 50 kg"))
+        assertNull(relay.acks.single { it.first == "w1" }.third)
+        val log = service.changes.first()
+        assertTrue(log.any { it.summary.startsWith("My weights (home): barbell (1 bar, 6 plates), kettlebells 12/16 kg") })
+        assertTrue(log.any { it.summary.startsWith("New workout: Home legs (loads rounded to my weights:") })
+        val home = relay.snapshots.last()["possibleLoads"]!!.jsonObject["home"]!!.jsonObject
+        assertEquals("[12.0,16.0]", home["kettlebellSingle"].toString())
+
+        assertTrue(service.undo(result.batchId!!) is Outcome.Ok)
+        assertEquals(before, EquipmentWeightsCodec.decode(profile.profile.equipmentWeightsJson))
+        assertTrue(workouts.stored.value.isEmpty())
     }
 
     // --- fakes ------------------------------------------------------------------------------------

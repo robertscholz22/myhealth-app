@@ -1,6 +1,12 @@
 package com.myhealth.domain.ai
 
+import com.myhealth.domain.engine.strength.BarbellWeights
+import com.myhealth.domain.engine.strength.DumbbellWeights
+import com.myhealth.domain.engine.strength.EquipmentWeights
 import com.myhealth.domain.engine.strength.ExerciseCatalog
+import com.myhealth.domain.engine.strength.PlaceWeights
+import com.myhealth.domain.engine.strength.WeightCount
+import com.myhealth.domain.model.TrainingPlace
 import com.myhealth.domain.model.EventOccurrence
 import com.myhealth.domain.model.CycleConfidence
 import com.myhealth.domain.model.CyclePhase
@@ -46,6 +52,40 @@ class AiRelayFixture {
     companion object {
         val TODAY: Long = LocalDate(2026, 12, 1).toEpochDays()
 
+        /**
+         * P29: home is an ordinary set; the gym is odd on purpose (two bars, pound plates, shared
+         * dumbbell plates, a pair and a single kettlebell) so the relay's copy of the ladder is
+         * checked against this one on more than round numbers.
+         */
+        val WEIGHTS = EquipmentWeights(
+            home = PlaceWeights(
+                barbell = BarbellWeights(
+                    bars = listOf(20.0),
+                    plates = listOf(WeightCount(1.25, 2), WeightCount(2.5, 2), WeightCount(5.0, 4), WeightCount(10.0, 2), WeightCount(15.0, 2)),
+                ),
+                dumbbells = DumbbellWeights(
+                    handles = listOf(WeightCount(2.0, 2)),
+                    plates = listOf(WeightCount(1.25, 4), WeightCount(2.5, 4), WeightCount(5.0, 4)),
+                ),
+                kettlebells = listOf(WeightCount(8.0, 1), WeightCount(12.0, 1), WeightCount(16.0, 2), WeightCount(24.0, 1)),
+                machineStepKg = 5.0,
+            ),
+            gym = PlaceWeights(
+                barbell = BarbellWeights(
+                    bars = listOf(10.0, 20.0),
+                    plates = listOf(WeightCount(0.5, 2), WeightCount(1.134, 2), WeightCount(2.268, 4), WeightCount(4.536, 2), WeightCount(11.34, 4), WeightCount(20.412, 6)),
+                ),
+                dumbbells = DumbbellWeights(
+                    fixed = listOf(WeightCount(7.5, 1), WeightCount(9.0, 2), WeightCount(22.5, 2)),
+                    handles = listOf(WeightCount(1.8, 3)),
+                    useBarbellPlates = true,
+                ),
+                kettlebells = listOf(WeightCount(6.0, 1), WeightCount(10.0, 2)),
+                medicineBalls = listOf(WeightCount(3.0, 1), WeightCount(5.0, 1)),
+                cableStepKg = 2.5,
+            ),
+        )
+
         fun session(id: Long, day: Long, type: SessionType, sport: SportType, minutes: Int, locked: Boolean = false, status: PlannedStatus = PlannedStatus.PLANNED, workoutId: Long? = null) =
             PlannedSession(
                 id = id, planId = null, day = day, startMinuteOfDay = null, sportType = sport, sessionType = type,
@@ -58,6 +98,7 @@ class AiRelayFixture {
             val mine = Exercise("USER_TOWELROW01", "Towel row", setOf(MuscleGroup.LATS), setOf(MuscleGroup.BICEPS), Equipment.BODYWEIGHT, MovementPattern.HORIZONTAL_PULL, false, false, "")
             val owner = StrengthWorkout(
                 id = 1, name = "My full body", kind = StrengthWorkoutKind.FULL, createdAtMillis = 1L, updatedAtMillis = 1L,
+                place = TrainingPlace.HOME,
                 exercises = listOf(
                     StrengthWorkoutExercise(1, 1, 0, "GOBLET_SQUAT", 3, reps = 10, loadKg = 16.0),
                     StrengthWorkoutExercise(2, 1, 1, "PUSH_UP", 3, reps = 12),
@@ -92,6 +133,7 @@ class AiRelayFixture {
                     links = emptyList(),
                     dailyLoads = listOf(DailyLoad(TODAY - 1, 60.0, 1, 48.0, 42.0, 1.14, -6.0, null, null, 70, null, 1.0, emptyList(), 1L)),
                     body = AiBodyDto(age = 35, sex = "MALE", restingHr = 50, maxHr = 188),
+                    weights = WEIGHTS,
                     cycle = CycleStatus(
                         day = TODAY, dayOfCycle = 10, phase = CyclePhase.FOLLICULAR, isLateLuteal = false, isPredicted = true,
                         cycleLengthDays = 28, periodLengthDays = 5, nextPeriodStart = TODAY + 18, ovulationDay = TODAY + 4,

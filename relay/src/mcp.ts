@@ -5,7 +5,8 @@ import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/
 import { z } from 'zod';
 import { OpError, resolve, type View } from './rules';
 import type { Space } from './space';
-import type { Op, SessionDto, SessionFields, WorkoutRow } from './types';
+import { WEIGHT_SECTIONS, type Op, type SessionDto, type SessionFields, type WorkoutRow } from './types';
+import { possibleLoads } from './weights';
 
 export const SERVER_NAME = 'MyHealth training planner';
 
@@ -23,7 +24,11 @@ const INSTRUCTIONS = `You are planning training in the owner's MyHealth app (And
 - Give each session a short rationale: the owner sees it in the app.
 - Workouts from a training video (e.g. YouTube): take the moves from its title, description, chapters or transcript
   (or a list the user pastes), reuse matching exercises from list_exercises, create only the missing ones, and pass
-  videoUrl with create_workout so the app links the video.`;
+  videoUrl with create_workout so the app links the video.
+- Weights: get_equipment shows the owner's plates, dumbbells and kettlebells at home and at the gym and every load they
+  make. Dumbbell and kettlebell loads are per implement (one dumbbell); an exercise's implements says 2 (a pair) or 1.
+  Give each workout a place (HOME or GYM); its loads are rounded to the weights there and the result names each change.
+- Call set_weights only with what the owner told you they have; never guess their weights.`;
 
 type Text = { content: { type: 'text'; text: string }[]; isError?: boolean };
 
@@ -49,7 +54,7 @@ const rowSchema = z.object({
   sets: z.number().int(),
   reps: z.number().int().optional().describe('Reps per set (not for timed exercises)'),
   seconds: z.number().int().optional().describe('Seconds per set, for timed exercises'),
-  loadKg: z.number().optional(),
+  loadKg: z.number().optional().describe('kg; for dumbbells and kettlebells the weight of one. Rounded to a load the weights at the workout\'s place make'),
   restSec: z.number().int().optional(),
   note: z.string().optional(),
   sourceLine: z.string().optional().describe('For a video workout: the line of the video text this row came from, e.g. "0:45 Glute bridge x15"'),
@@ -61,6 +66,13 @@ const videoShape = {
   videoMinutes: z.number().int().optional().describe('The video\'s length in minutes; the workout then counts this long'),
   sourceText: z.string().optional().describe('The text you took the exercises from: description, chapter list or transcript excerpt (up to 5000 characters)'),
 };
+
+const weightCount = z.object({
+  kg: z.number().describe('Weight of one piece in kg'),
+  count: z.number().int().describe('How many of this weight'),
+});
+
+const placeField = z.string().optional().describe('HOME or GYM: whose weights the loads are rounded to. Default: HOME once home weights exist, else GYM');
 
 const sessionShape = {
   day: z.string().optional().describe('YYYY-MM-DD'),
@@ -90,10 +102,16 @@ function buildServer(space: Space): McpServer {
     }
   };
 
-  const submit = (ops: { op: Op; summary: string }[], result: unknown): Text => {
+  const submit = (ops: { op: Op; summary: string }[], result: unknown, after?: () => object): Text => {
     try {
-      space.submit(ops);
-      return ok({ ...(result as object), status: 'pending', note: 'Applied on the phone at its next sync.' });
+      const { rounded } = space.submit(ops);
+      return ok({
+        ...(result as object),
+        status: 'pending',
+        note: 'Applied on the phone at its next sync.',
+        ...(rounded.length ? { loadsRounded: rounded } : {}),
+        ...(after ? after() : {}),
+      });
     } catch (e) {
       if (e instanceof OpError) return err(e.message);
       throw e;
@@ -219,8 +237,23 @@ function buildServer(space: Space): McpServer {
 
   server.registerTool(
     'get_equipment',
-    { title: 'My equipment', description: 'The equipment the owner has, and every value the app knows.', annotations: READ },
-    () => withView((v) => ({ equipment: v.equipment, allOptions: v.snapshot.vocab.equipment })),
+    {
+      title: 'My equipment',
+      description: 'The equipment the owner has (kinds, and every kind the app knows), their weights at home and at the gym, and every load those weights make.',
+      annotations: READ,
+    },
+    () => withView((v) => ({
+      equipment: v.equipment,
+      allOptions: v.snapshot.vocab.equipment,
+      ...(v.weights
+        ? {
+          weights: v.weights,
+          possibleLoads: { home: possibleLoads(v.weights.home), gym: possibleLoads(v.weights.gym) },
+          about: 'A missing section means the fixed steps (barbell, machine, cable 2.5 kg; dumbbell, kettlebell 1 kg) and no list. '
+            + 'possibleLoads are per implement: dumbbellPair needs two alike, dumbbellSingle one. Workout loads are rounded to the list of the workout\'s place.',
+        }
+        : { about: 'The phone runs a MyHealth version before 0.14.0: no weights yet.' }),
+    })),
   );
 
   server.registerTool(
@@ -232,6 +265,51 @@ function buildServer(space: Space): McpServer {
       annotations: WRITE,
     },
     (a) => submit([{ op: { type: 'set_equipment', opId: newOpId(), equipment: a.equipment }, summary: `Set equipment: ${a.equipment.join(', ')}` }], {}),
+  );
+
+  server.registerTool(
+    'set_weights',
+    {
+      title: 'Set my weights',
+      description: 'The owner\'s weights at one place (HOME or GYM), so suggested and planned loads are ones they can make. '
+        + 'A section you give replaces that section; sections in remove (or null) go back to the fixed steps; the others stay. '
+        + 'Only with what the owner told you they have. Returns the loads the weights make.',
+      inputSchema: {
+        place: z.string().describe('HOME or GYM'),
+        barbell: z.object({
+          bars: z.array(z.number()).optional().describe('Bar weights in kg, e.g. [20] or [20, 10] with an EZ bar; default one 20 kg bar'),
+          plates: z.array(weightCount).describe('Every barbell plate, e.g. {kg: 5, count: 4} = four 5 kg plates (two a side)'),
+        }).nullable().optional(),
+        dumbbells: z.object({
+          fixed: z.array(weightCount).optional().describe('Fixed dumbbells: {kg: 12, count: 2} = a pair of 12s'),
+          handles: z.array(weightCount).optional().describe('Adjustable handles, empty: {kg: 2, count: 2}'),
+          plates: z.array(weightCount).optional().describe('Every plate for the handles (a pair shares them)'),
+          useBarbellPlates: z.boolean().optional().describe('The handles take the barbell plates (leave plates out)'),
+        }).nullable().optional(),
+        kettlebells: z.array(weightCount).nullable().optional().describe('{kg: 16, count: 2} = two 16 kg kettlebells'),
+        medicineBalls: z.array(weightCount).nullable().optional(),
+        machineStepKg: z.number().nullable().optional().describe('Weight-stack step of the machines, e.g. 5'),
+        cableStepKg: z.number().nullable().optional().describe('Weight-stack step of the cables'),
+        remove: z.array(z.string()).optional().describe(`Sections back to the fixed steps: ${WEIGHT_SECTIONS.join(', ')}`),
+      },
+      annotations: WRITE,
+    },
+    (a) => {
+      const remove = [...(a.remove ?? [])];
+      const op: Record<string, unknown> = { type: 'set_weights', opId: newOpId(), place: a.place };
+      for (const k of WEIGHT_SECTIONS) {
+        if (a[k] === null) remove.push(k);
+        else if (a[k] !== undefined) op[k] = a[k];
+      }
+      if (remove.length) op.remove = remove;
+      const named = WEIGHT_SECTIONS.filter((k) => a[k] != null);
+      const summary = `Set my weights (${String(a.place).toLowerCase()}): ${[...named, ...remove.map((r) => `no ${r}`)].join(', ')}`;
+      return submit([{ op: op as Op, summary }], { place: a.place }, () => {
+        const w = space.view()?.weights;
+        const at = String(a.place).trim().toUpperCase() === 'HOME' ? w?.home : w?.gym;
+        return { weights: at, possibleLoads: possibleLoads(at) };
+      });
+    },
   );
 
   // --- workouts ---------------------------------------------------------------------------------
@@ -264,13 +342,14 @@ function buildServer(space: Space): McpServer {
         kind: z.string().optional().describe('vocab.workoutKinds: FULL, UPPER, LOWER, CORE, CUSTOM, MOBILITY_…'),
         rows: z.array(rowSchema),
         notes: z.string().optional(),
+        place: placeField,
         ...videoShape,
       },
       annotations: WRITE,
     },
     (a) => {
       const aiId = newAiId();
-      return submit([{ op: { type: 'create_workout', opId: newOpId(), aiId, name: a.name, kind: a.kind, rows: a.rows as WorkoutRow[], notes: a.notes, videoUrl: a.videoUrl, videoTitle: a.videoTitle, videoMinutes: a.videoMinutes, sourceText: a.sourceText }, summary: `Create ${a.videoUrl ? 'video ' : ''}workout ${a.name}` }], { id: aiId });
+      return submit([{ op: { type: 'create_workout', opId: newOpId(), aiId, name: a.name, kind: a.kind, rows: a.rows as WorkoutRow[], notes: a.notes, videoUrl: a.videoUrl, videoTitle: a.videoTitle, videoMinutes: a.videoMinutes, sourceText: a.sourceText, place: a.place }, summary: `Create ${a.videoUrl ? 'video ' : ''}workout ${a.name}` }], { id: aiId });
     },
   );
 
@@ -278,11 +357,15 @@ function buildServer(space: Space): McpServer {
     'update_workout',
     {
       title: 'Update workout',
-      description: 'Changes a workout you created (byAi). Fields left out stay; rows, when given, replace all rows. videoUrl "" removes the video link.',
-      inputSchema: { id: z.string(), name: z.string().optional(), kind: z.string().optional(), rows: z.array(rowSchema).optional(), notes: z.string().optional(), ...videoShape },
+      description: 'Changes a workout you created (byAi). Fields left out stay; rows, when given, replace all rows. videoUrl "" removes the video link. '
+        + 'A new place (HOME or GYM) rounds the loads to the weights there.',
+      inputSchema: {
+        id: z.string(), name: z.string().optional(), kind: z.string().optional(), rows: z.array(rowSchema).optional(), notes: z.string().optional(),
+        place: z.string().optional().describe('HOME or GYM; left out keeps the workout\'s place'), ...videoShape,
+      },
       annotations: WRITE,
     },
-    (a) => submit([{ op: { type: 'update_workout', opId: newOpId(), ref: a.id, name: a.name, kind: a.kind, rows: a.rows as WorkoutRow[] | undefined, notes: a.notes, videoUrl: a.videoUrl, videoTitle: a.videoTitle, videoMinutes: a.videoMinutes, sourceText: a.sourceText }, summary: `Update workout ${a.id}` }], { id: a.id }),
+    (a) => submit([{ op: { type: 'update_workout', opId: newOpId(), ref: a.id, name: a.name, kind: a.kind, rows: a.rows as WorkoutRow[] | undefined, notes: a.notes, videoUrl: a.videoUrl, videoTitle: a.videoTitle, videoMinutes: a.videoMinutes, sourceText: a.sourceText, place: a.place }, summary: `Update workout ${a.id}` }], { id: a.id }),
   );
 
   server.registerTool(

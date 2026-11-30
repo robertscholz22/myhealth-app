@@ -1,5 +1,7 @@
 package com.myhealth.data.ai
 
+import com.myhealth.domain.engine.strength.EquipmentWeightsCodec
+import com.myhealth.domain.engine.strength.PlaceWeights
 import com.myhealth.domain.model.UserExercise
 import com.myhealth.domain.share.SharePlanner
 import com.myhealth.domain.share.ShareKind
@@ -206,7 +208,8 @@ class AiSyncService(
                                 beforeJson = AiUndo.encode(done.undo), appliedAtMillis = now,
                             ),
                         )
-                        acks += ack(op.opId, true, null)
+                        // P29: loads the phone rounded reach the AI through get_sync_status.
+                        acks += ack(op.opId, true, done.note)
                         applied++
                     }
                 }
@@ -241,7 +244,7 @@ class AiSyncService(
 
     // --- applying ---------------------------------------------------------------------------------
 
-    private class Applied(val state: AiLocalState, val summary: String, val undo: AiUndo)
+    private class Applied(val state: AiLocalState, val summary: String, val undo: AiUndo, val note: String? = null)
 
     private suspend fun apply(step: AiStep, state: AiLocalState, now: Long): Outcome<Applied> {
         fun linked(aiId: String, kind: AiKind, key: String) = state.copy(links = state.links + AiLink(aiId, kind, key, now))
@@ -273,18 +276,32 @@ class AiSyncService(
                     )
                 }
             }
+            is AiStep.PutWeights -> {
+                val profile = content.profile.getProfile()
+                    ?: return Outcome.Err(AppError.Validation("profile", "No profile yet"))
+                content.profile.upsert(profile.copy(equipmentWeightsJson = EquipmentWeightsCodec.encode(step.after))).then {
+                    Applied(
+                        state.copy(weights = step.after),
+                        "My weights (${step.place.name.lowercase()}): ${weightsSummary(step.after.at(step.place))}",
+                        AiUndo.WeightsBefore(profile.equipmentWeightsJson),
+                    )
+                }
+            }
             is AiStep.InsertWorkout -> content.workouts.upsertWorkout(step.workout).then { id ->
                 link(step.aiId, AiKind.WORKOUT, id.toString(), now)
                 val saved = content.workouts.getById(id) ?: step.workout.copy(id = id)
                 Applied(
                     linked(step.aiId, AiKind.WORKOUT, id.toString()).copy(workouts = state.workouts + (id to saved)),
-                    (if (step.workout.videoUrl != null) "New video workout: " else "New workout: ") + step.workout.name, AiUndo.Created(AiKind.WORKOUT.name, id.toString()),
+                    (if (step.workout.videoUrl != null) "New video workout: " else "New workout: ") + step.workout.name + rounded(step.rounded),
+                    AiUndo.Created(AiKind.WORKOUT.name, id.toString()),
+                    roundedNote(step.rounded),
                 )
             }
             is AiStep.ReplaceWorkout -> content.workouts.upsertWorkout(step.after).then {
                 Applied(
                     state.copy(workouts = state.workouts + (step.after.id to step.after)),
-                    "Changed workout: ${step.after.name}", AiUndo.WorkoutBefore(WorkoutJson.of(step.before)),
+                    "Changed workout: ${step.after.name}" + rounded(step.rounded), AiUndo.WorkoutBefore(WorkoutJson.of(step.before)),
+                    roundedNote(step.rounded),
                 )
             }
             is AiStep.RemoveWorkout -> content.workouts.deleteWorkout(step.before.id).then {
@@ -368,6 +385,10 @@ class AiSyncService(
             val profile = content.profile.getProfile()
             profile != null && content.profile.upsert(profile.copy(availableEquipmentJson = undo.json)) is Outcome.Ok
         }
+        is AiUndo.WeightsBefore -> {
+            val profile = content.profile.getProfile()
+            profile != null && content.profile.upsert(profile.copy(equipmentWeightsJson = undo.json)) is Outcome.Ok
+        }
         is AiUndo.WorkoutBefore -> content.workouts.upsertWorkout(undo.workout.toModel()) is Outcome.Ok
         is AiUndo.SessionBefore -> {
             val current = content.plan.getSession(undo.session.id)
@@ -390,6 +411,7 @@ class AiSyncService(
             links = dao.getLinks().map { it.toLink() },
             equipment = EquipmentSetCodec.decode(profile?.availableEquipmentJson) ?: Equipment.entries.toSet(),
             sharedIn = sharedInExercises(),
+            weights = EquipmentWeightsCodec.decode(profile?.equipmentWeightsJson),
         )
     }
 
@@ -455,6 +477,7 @@ class AiSyncService(
                 } else {
                     emptyList()
                 },
+                weights = EquipmentWeightsCodec.decode(profile?.equipmentWeightsJson),
             ),
         )
     }
@@ -512,6 +535,7 @@ private fun AiOp.typeName(): String = when (this) {
     is AiOp.CreateExercise -> "create_exercise"
     is AiOp.UpdateExercise -> "update_exercise"
     is AiOp.SetEquipment -> "set_equipment"
+    is AiOp.SetWeights -> "set_weights"
     is AiOp.CreateWorkout -> "create_workout"
     is AiOp.UpdateWorkout -> "update_workout"
     is AiOp.DeleteWorkout -> "delete_workout"
@@ -524,6 +548,7 @@ private fun rejectedSummary(op: AiOp): String = when (op) {
     is AiOp.CreateExercise -> "New exercise: ${op.name}"
     is AiOp.UpdateExercise -> "Change exercise ${op.ref}"
     is AiOp.SetEquipment -> "My equipment"
+    is AiOp.SetWeights -> "My weights (${op.place.lowercase()})"
     is AiOp.CreateWorkout -> "New workout: ${op.name}"
     is AiOp.UpdateWorkout -> "Change workout ${op.ref}"
     is AiOp.DeleteWorkout -> "Delete workout ${op.ref}"
@@ -536,6 +561,35 @@ private fun PlannedSession.label(): String =
     "${sessionType.name.lowercase().replace('_', ' ')} on ${LocalDate.fromEpochDays(day.toInt())}"
 
 private fun Equipment.label(): String = name.lowercase().replace('_', ' ')
+
+/** " (loads rounded to my weights: Goblet squat 13 → 12 kg)" for the change log, "" when nothing moved. */
+private fun rounded(lines: List<String>): String =
+    if (lines.isEmpty()) "" else " (loads rounded to my weights: ${lines.joinToString()})"
+
+/** What the AI reads in get_sync_status when the phone moved a load. */
+private fun roundedNote(lines: List<String>): String? =
+    lines.takeIf { it.isNotEmpty() }?.let { "Applied; loads rounded to the owner's weights: ${it.joinToString()}." }
+
+/** "barbell (1 bar, 12 plates), kettlebells 8/12/16 kg, machines every 5 kg" — or "fixed steps". */
+private fun weightsSummary(p: PlaceWeights): String {
+    val kg = AiOpPlanner::kgText
+    val parts = listOfNotNull(
+        p.barbell?.let { b -> "barbell (${b.bars.size.coerceAtLeast(1)} bar${if (b.bars.size > 1) "s" else ""}, ${b.plates.sumOf { it.count }} plates)" },
+        p.dumbbells?.let { d ->
+            val bits = listOfNotNull(
+                d.fixed.takeIf { it.isNotEmpty() }?.let { f -> f.joinToString("/") { kg(it.kg) } + " kg fixed" },
+                d.handles.takeIf { it.isNotEmpty() }?.let { h -> "${h.sumOf { it.count }} handles" },
+                if (d.useBarbellPlates) "barbell plates" else d.plates.takeIf { it.isNotEmpty() }?.let { pl -> "${pl.sumOf { it.count }} plates" },
+            )
+            "dumbbells (${bits.joinToString()})"
+        },
+        p.kettlebells?.let { k -> "kettlebells " + k.joinToString("/") { kg(it.kg) } + " kg" },
+        p.medicineBalls?.let { m -> "medicine balls " + m.joinToString("/") { kg(it.kg) } + " kg" },
+        p.machineStepKg?.let { "machines every ${kg(it)} kg" },
+        p.cableStepKg?.let { "cables every ${kg(it)} kg" },
+    )
+    return if (parts.isEmpty()) "fixed steps" else parts.joinToString()
+}
 
 private fun AppError.describe(): String = when (this) {
     is AppError.Network -> (cause as? RelayException)?.message ?: if (code != null) "HTTP $code" else "no connection"

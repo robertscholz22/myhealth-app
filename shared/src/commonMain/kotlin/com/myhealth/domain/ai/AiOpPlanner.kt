@@ -1,5 +1,10 @@
 package com.myhealth.domain.ai
 
+import com.myhealth.domain.engine.strength.EquipmentWeights
+import com.myhealth.domain.engine.strength.EquipmentWeightsRules
+import com.myhealth.domain.engine.strength.LoadLadder
+import com.myhealth.domain.engine.strength.LoadLadders
+import com.myhealth.domain.model.TrainingPlace
 import com.myhealth.domain.engine.strength.ExerciseLibrary
 import com.myhealth.domain.engine.strength.UserExerciseIds
 import com.myhealth.domain.engine.strength.video.VideoLink
@@ -31,6 +36,8 @@ data class AiLocalState(
     val equipment: Set<Equipment>,
     /** Exercises a family member shares with me: read-only here, so for the AI too. */
     val sharedIn: Set<String> = emptySet(),
+    /** P29: the owner's weights; workout loads are rounded to them. */
+    val weights: EquipmentWeights = EquipmentWeights(),
 ) {
     private val byAiId = links.associateBy { it.aiId }
     private val aiKeys = links.mapTo(mutableSetOf()) { it.kind to it.localKey }
@@ -46,9 +53,14 @@ sealed interface AiStep {
     data class InsertExercise(val aiId: String, val exercise: UserExercise) : AiStep
     data class ReplaceExercise(val before: UserExercise, val after: UserExercise) : AiStep
     data class PutEquipment(val before: Set<Equipment>, val after: Set<Equipment>) : AiStep
-    /** [workout] has id 0 and rows without ids. */
-    data class InsertWorkout(val aiId: String, val workout: StrengthWorkout) : AiStep
-    data class ReplaceWorkout(val before: StrengthWorkout, val after: StrengthWorkout) : AiStep
+    /** P29: [after] differs from [before] only at [place]. */
+    data class PutWeights(val place: TrainingPlace, val before: EquipmentWeights, val after: EquipmentWeights) : AiStep
+    /**
+     * [workout] has id 0 and rows without ids. [rounded] names every load that was moved to one the
+     * owner's weights can make ("Goblet squat 13 → 12 kg").
+     */
+    data class InsertWorkout(val aiId: String, val workout: StrengthWorkout, val rounded: List<String> = emptyList()) : AiStep
+    data class ReplaceWorkout(val before: StrengthWorkout, val after: StrengthWorkout, val rounded: List<String> = emptyList()) : AiStep
     data class RemoveWorkout(val before: StrengthWorkout) : AiStep
     /** [session] has id 0. */
     data class InsertSession(val aiId: String, val session: PlannedSession) : AiStep
@@ -96,6 +108,7 @@ object AiOpPlanner {
         is AiOp.CreateExercise -> createExercise(op, state, now, random)
         is AiOp.UpdateExercise -> updateExercise(op, state, now)
         is AiOp.SetEquipment -> setEquipment(op, state)
+        is AiOp.SetWeights -> setWeights(op, state)
         is AiOp.CreateWorkout -> createWorkout(op, state, now)
         is AiOp.UpdateWorkout -> updateWorkout(op, state, now)
         is AiOp.DeleteWorkout -> deleteWorkout(op, state)
@@ -172,33 +185,108 @@ object AiOpPlanner {
         return AiDecision.Apply(AiStep.PutEquipment(state.equipment, set))
     }
 
+    /**
+     * P29: one place's weights. Each given section replaces the stored one, [AiOp.SetWeights.remove]
+     * takes sections back to the fixed steps, and the result must pass [EquipmentWeightsRules.problem].
+     */
+    private fun setWeights(op: AiOp.SetWeights, state: AiLocalState): AiDecision {
+        val place = enumOf<TrainingPlace>(op.place) ?: return reject("Unknown place ${op.place}. Use: HOME, GYM.")
+        op.remove.firstOrNull { it !in WEIGHT_SECTIONS }?.let { return reject("Unknown section $it. Use: ${WEIGHT_SECTIONS.joinToString()}.") }
+        val given = buildList {
+            if (op.barbell != null) add("barbell")
+            if (op.dumbbells != null) add("dumbbells")
+            if (op.kettlebells != null) add("kettlebells")
+            if (op.medicineBalls != null) add("medicineBalls")
+            if (op.machineStepKg != null) add("machineStepKg")
+            if (op.cableStepKg != null) add("cableStepKg")
+        }
+        if (given.isEmpty() && op.remove.isEmpty()) return reject("Give at least one section to set, or name sections in remove.")
+        given.firstOrNull { it in op.remove }?.let { return reject("$it is both given and removed.") }
+        op.dumbbells?.let { if (it.fixed.isEmpty() && it.handles.isEmpty()) return reject("dumbbells: give fixed dumbbells or handles, or remove the section.") }
+        if (op.kettlebells?.isEmpty() == true) return reject("kettlebells: give at least one, or remove the section.")
+        if (op.medicineBalls?.isEmpty() == true) return reject("medicineBalls: give at least one, or remove the section.")
+        val before = state.weights.at(place)
+        var edited = before.copy(
+            barbell = op.barbell ?: before.barbell,
+            dumbbells = op.dumbbells ?: before.dumbbells,
+            kettlebells = op.kettlebells ?: before.kettlebells,
+            medicineBalls = op.medicineBalls ?: before.medicineBalls,
+            machineStepKg = op.machineStepKg ?: before.machineStepKg,
+            cableStepKg = op.cableStepKg ?: before.cableStepKg,
+        )
+        for (section in op.remove) {
+            edited = when (section) {
+                "barbell" -> edited.copy(barbell = null)
+                "dumbbells" -> edited.copy(dumbbells = null)
+                "kettlebells" -> edited.copy(kettlebells = null)
+                "medicineBalls" -> edited.copy(medicineBalls = null)
+                "machineStepKg" -> edited.copy(machineStepKg = null)
+                else -> edited.copy(cableStepKg = null)
+            }
+        }
+        EquipmentWeightsRules.problem(edited)?.let { return reject(it) }
+        val after = EquipmentWeightsRules.normalise(edited)
+        if (after == EquipmentWeightsRules.normalise(before)) return reject("These are already the weights at ${place.name.lowercase()}.")
+        return AiDecision.Apply(AiStep.PutWeights(place, state.weights, state.weights.with(place, after)))
+    }
+
     // --- workouts ----------------------------------------------------------------------------------
 
     private fun createWorkout(op: AiOp.CreateWorkout, state: AiLocalState, now: Long): AiDecision {
         newAiId(op.aiId, state)?.let { return it }
         val name = workoutName(op.name) ?: return reject("The workout needs a name of up to $MAX_NAME characters.")
         val kind = enumOf<StrengthWorkoutKind>(op.kind) ?: return reject("Unknown workout kind ${op.kind}. Use: ${StrengthWorkoutKind.entries.joinToString()}.")
+        val place = op.place?.let { enumOf<TrainingPlace>(it) ?: return reject("Unknown place $it. Use: HOME, GYM.") } ?: defaultPlace(state.weights)
         val rows = rows(op.rows, state, workoutId = 0L).getOrElse { return reject(it.message!!) }
         val video = video(op.videoUrl, op.videoTitle, op.videoMinutes, op.sourceText, base = null).getOrElse { return reject(it.message!!) }
+        val (snapped, rounded) = snapLoads(rows, place, state)
         val workout = video.applyTo(
             StrengthWorkout(
-                id = 0L, name = name, kind = kind, notes = text(op.notes), exercises = rows,
-                createdAtMillis = now, updatedAtMillis = now, useInSuggestions = false,
+                id = 0L, name = name, kind = kind, notes = text(op.notes), exercises = snapped,
+                createdAtMillis = now, updatedAtMillis = now, useInSuggestions = false, place = place,
             ),
         )
-        return AiDecision.Apply(AiStep.InsertWorkout(op.aiId, workout))
+        return AiDecision.Apply(AiStep.InsertWorkout(op.aiId, workout, rounded))
     }
 
     private fun updateWorkout(op: AiOp.UpdateWorkout, state: AiLocalState, now: Long): AiDecision {
         val before = aiWorkout(op.ref, state).getOrElse { return reject(it.message!!) }
         val name = op.name?.let { workoutName(it) ?: return reject("The workout needs a name of up to $MAX_NAME characters.") } ?: before.name
         val kind = op.kind?.let { enumOf<StrengthWorkoutKind>(it) ?: return reject("Unknown workout kind $it.") } ?: before.kind
+        val place = op.place?.let { enumOf<TrainingPlace>(it) ?: return reject("Unknown place $it. Use: HOME, GYM.") } ?: before.place
         val rows = op.rows?.let { rows(it, state, before.id).getOrElse { e -> return reject(e.message!!) } } ?: before.exercises
         val video = video(op.videoUrl, op.videoTitle, op.videoMinutes, op.sourceText, base = before).getOrElse { return reject(it.message!!) }
+        // Loads are rounded when the rows or the place change; a rename leaves them as they are.
+        val (snapped, rounded) = if (op.rows != null || op.place != null) snapLoads(rows, place, state) else rows to emptyList()
         val after = video.applyTo(
-            before.copy(name = name, kind = kind, exercises = rows, notes = op.notes?.let(::text) ?: before.notes, updatedAtMillis = now),
+            before.copy(
+                name = name, kind = kind, exercises = snapped, notes = op.notes?.let(::text) ?: before.notes,
+                updatedAtMillis = now, place = place,
+            ),
         )
-        return AiDecision.Apply(AiStep.ReplaceWorkout(before, after))
+        return AiDecision.Apply(AiStep.ReplaceWorkout(before, after, rounded))
+    }
+
+    /**
+     * P29: every load moved to the nearest one the weights at [place] can make (a tie goes to the
+     * heavier one), and one line per move. Exercises without a limit there keep their load.
+     */
+    private fun snapLoads(
+        rows: List<StrengthWorkoutExercise>,
+        place: TrainingPlace,
+        state: AiLocalState,
+    ): Pair<List<StrengthWorkoutExercise>, List<String>> {
+        val rounded = mutableListOf<String>()
+        val snapped = rows.map { row ->
+            val load = row.loadKg?.takeIf { it > 0.0 } ?: return@map row
+            val exercise = state.library.byId(row.exerciseId) ?: return@map row
+            val ladder = LoadLadders.forExercise(state.weights, place, exercise) ?: return@map row
+            val near = ladder.nearest(load)
+            if (LoadLadder.grams(near) == LoadLadder.grams(load)) return@map row
+            rounded += "${exercise.name} ${kgText(load)} → ${kgText(near)} kg"
+            row.copy(loadKg = near)
+        }
+        return snapped to rounded
     }
 
     private fun deleteWorkout(op: AiOp.DeleteWorkout, state: AiLocalState): AiDecision {
@@ -364,6 +452,20 @@ object AiOpPlanner {
         SportType.CYCLING, SportType.CYCLING_INDOOR, SportType.SOCCER_TRAINING, SportType.SOCCER_MATCH,
         SportType.MOBILITY, SportType.SWIM, SportType.WALK, SportType.OTHER,
     )
+
+    /** P29: a new workout is a home workout once home weights exist (the editor's rule). */
+    fun defaultPlace(weights: EquipmentWeights): TrainingPlace =
+        if (weights.home.isEmpty) TrainingPlace.GYM else TrainingPlace.HOME
+
+    /** The sections of [com.myhealth.domain.engine.strength.PlaceWeights], as set_weights names them. */
+    val WEIGHT_SECTIONS: List<String> = listOf("barbell", "dumbbells", "kettlebells", "medicineBalls", "machineStepKg", "cableStepKg")
+
+    /** 12 → "12", 2.5 → "2.5", 1.25 → "1.25": a load as the AI and the change log read it. */
+    fun kgText(kg: Double): String {
+        val g = LoadLadder.grams(kg)
+        val frac = g % 1000
+        return if (frac == 0L) "${g / 1000}" else "${g / 1000}." + frac.toString().padStart(3, '0').trimEnd('0')
+    }
 
     val WORKOUT_TYPES: Set<SessionType> = setOf(SessionType.STRENGTH_FULL, SessionType.STRENGTH_UPPER, SessionType.STRENGTH_LOWER, SessionType.MOBILITY)
 

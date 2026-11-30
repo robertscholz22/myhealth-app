@@ -42,6 +42,11 @@ sealed class AiUndo {
     @SerialName("equipment")
     data class EquipmentBefore(val json: String?) : AiUndo()
 
+    /** P29: `profile.equipmentWeightsJson` before set_weights (null = no weights entered). */
+    @Serializable
+    @SerialName("weights")
+    data class WeightsBefore(val json: String?) : AiUndo()
+
     /** A workout as it was before a change or delete: undo puts it back. */
     @Serializable
     @SerialName("workout")

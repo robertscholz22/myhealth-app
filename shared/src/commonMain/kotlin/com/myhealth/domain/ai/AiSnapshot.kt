@@ -1,5 +1,11 @@
 package com.myhealth.domain.ai
 
+import com.myhealth.domain.engine.strength.EquipmentWeights
+import com.myhealth.domain.engine.strength.EquipmentWeightsRules
+import com.myhealth.domain.engine.strength.LoadLadder
+import com.myhealth.domain.engine.strength.LoadLadders
+import com.myhealth.domain.engine.strength.PlaceWeights
+import com.myhealth.domain.engine.strength.ProgressionDefaults
 import com.myhealth.domain.engine.suggest.SessionCatalog
 import com.myhealth.domain.model.ActivitySummary
 import com.myhealth.domain.model.EventOccurrence
@@ -49,6 +55,13 @@ data class AiSnapshot(
     val cycle: AiCycleDto? = null,
     /** The values each field accepts, so the relay checks ops without its own copy of the enums. */
     val vocab: AiVocab = AiVocab.CURRENT,
+    /** P29: the owner's weights per place; a missing section means the fixed steps. */
+    val weights: EquipmentWeights? = null,
+    /**
+     * P29: `home` / `gym` → kind (`barbell`, `dumbbellPair`, …) → the loads the weights there make,
+     * lightest first, at most [AiSnapshotBuilder.MAX_LISTED_LOADS]. Machines and cables are a step.
+     */
+    val possibleLoads: Map<String, Map<String, List<Double>>>? = null,
 ) {
     fun toJson(): String = JSON.encodeToString(serializer(), this)
 
@@ -103,6 +116,13 @@ data class AiVocab(
                 "maxUrl" to AiOpPlanner.MAX_URL.toDouble(),
                 "maxVideoTitle" to AiOpPlanner.MAX_VIDEO_TITLE.toDouble(),
                 "maxSourceText" to AiOpPlanner.MAX_SOURCE_TEXT.toDouble(),
+                "minWeightKg" to EquipmentWeightsRules.MIN_KG,
+                "maxWeightKg" to EquipmentWeightsRules.MAX_KG,
+                "maxWeightCount" to EquipmentWeightsRules.MAX_COUNT.toDouble(),
+                "maxWeightEntries" to EquipmentWeightsRules.MAX_ENTRIES.toDouble(),
+                "minStepKg" to EquipmentWeightsRules.MIN_STEP_KG,
+                "maxStepKg" to EquipmentWeightsRules.MAX_STEP_KG,
+                "defaultBarKg" to EquipmentWeightsRules.DEFAULT_BAR_KG,
             ),
         )
     }
@@ -125,6 +145,11 @@ data class AiExerciseDto(
     /** update_exercise may change it (`ai` and `mine`). */
     val editable: Boolean = false,
     val notes: String? = null,
+    /**
+     * P29, dumbbell and kettlebell exercises: 2 = a pair, 1 = one implement (goblet squat). The
+     * load is always the weight of one implement.
+     */
+    val implements: Int? = null,
 )
 
 @Serializable
@@ -140,6 +165,8 @@ data class AiWorkoutDto(
     val videoUrl: String? = null,
     val videoTitle: String? = null,
     val videoMinutes: Int? = null,
+    /** P29: HOME or GYM — whose weights the loads are rounded to. */
+    val place: String = "GYM",
 )
 
 @Serializable
@@ -268,12 +295,33 @@ data class AiSnapshotInput(
     val body: AiBodyDto? = null,
     val cycle: CycleStatus? = null,
     val predictedCycles: List<PredictedCycle> = emptyList(),
+    val weights: EquipmentWeights = EquipmentWeights(),
 )
 
 object AiSnapshotBuilder {
 
     const val DAYS_BACK: Int = 28
     const val DAYS_AHEAD: Int = 84
+
+    /** P29: each possible-loads list is cut to its lightest this many (the relay cuts the same). */
+    const val MAX_LISTED_LOADS: Int = 200
+
+    /**
+     * P29: the loads each kind of equipment can make at one place, by the names the AI reads.
+     * Kinds without a limit there are left out; so are machines and cables (a step, no list).
+     */
+    fun possibleLoads(place: PlaceWeights): Map<String, List<Double>> = buildMap {
+        fun put(key: String, equipment: Equipment, implements: Int) {
+            val ladder = LoadLadders.of(place, equipment, implements) as? LoadLadder.Discrete ?: return
+            put(key, ladder.loads.take(MAX_LISTED_LOADS))
+        }
+        put("barbell", Equipment.BARBELL, 1)
+        put("dumbbellPair", Equipment.DUMBBELL, 2)
+        put("dumbbellSingle", Equipment.DUMBBELL, 1)
+        put("kettlebellPair", Equipment.KETTLEBELL, 2)
+        put("kettlebellSingle", Equipment.KETTLEBELL, 1)
+        put("medicineBall", Equipment.MEDICINE_BALL, 1)
+    }
 
     fun build(input: AiSnapshotInput): AiSnapshot {
         val from = input.today - DAYS_BACK
@@ -304,6 +352,8 @@ object AiSnapshotBuilder {
                     byAi = e.id in aiExerciseIds,
                     editable = e.id in input.ownExerciseIds && e.id !in input.sharedInExerciseIds,
                     notes = input.exerciseNotes[e.id],
+                    implements = ProgressionDefaults.implementsFor(e)
+                        .takeIf { ProgressionDefaults.carriesLoad(e) && (e.equipment == Equipment.DUMBBELL || e.equipment == Equipment.KETTLEBELL) },
                 )
             },
             workouts = input.workouts.map { w ->
@@ -314,6 +364,7 @@ object AiSnapshotBuilder {
                     },
                     video = w.videoUrl != null, byAi = (AiKind.WORKOUT to w.id.toString()) in links, notes = w.notes,
                     videoUrl = w.videoUrl, videoTitle = w.videoTitle, videoMinutes = w.durationMin?.takeIf { w.videoUrl != null },
+                    place = w.place.name,
                 )
             },
             goals = input.goals.filter { it.status == GoalStatus.ACTIVE }.sortedBy { it.priority }.map { g ->
@@ -364,6 +415,8 @@ object AiSnapshotBuilder {
             } else {
                 null
             },
+            weights = input.weights,
+            possibleLoads = mapOf("home" to possibleLoads(input.weights.home), "gym" to possibleLoads(input.weights.gym)),
             body = input.body.takeIf { AiDataGroup.BODY in groups },
             cycle = input.cycle?.takeIf { AiDataGroup.CYCLE in groups }?.let { c ->
                 AiCycleDto(

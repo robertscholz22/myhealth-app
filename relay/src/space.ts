@@ -167,14 +167,15 @@ export class Space extends DurableObject<Env> {
    * Checks [ops] in order against the view and queues them all, or none: the first that fails
    * stops the batch with its reason, so the AI can fix it and send the batch again.
    */
-  submit(ops: { op: Op; summary: string }[]): { queued: number } {
+  submit(ops: { op: Op; summary: string }[]): { queued: number; rounded: string[] } {
     const view = this.view() ?? fail('The phone has not synced yet: open the MyHealth app, then try again.');
     const day = new Date().toISOString().slice(0, 10);
     const used = this.sql.exec<{ count: number }>(`SELECT count FROM daily WHERE day = ?`, day).toArray()[0]?.count ?? 0;
     if (used + ops.length > MAX_OPS_PER_DAY) fail(`Daily limit of ${MAX_OPS_PER_DAY} changes reached; try again tomorrow.`);
+    const rounded: string[] = [];
     ops.forEach(({ op }, i) => {
       try {
-        applyOp(view, op);
+        rounded.push(...applyOp(view, op));
       } catch (e) {
         if (e instanceof OpError && ops.length > 1) throw new OpError(`Item ${i + 1}: ${e.message} Nothing was saved.`);
         throw e;
@@ -193,7 +194,7 @@ export class Space extends DurableObject<Env> {
         day, ops.length,
       );
     });
-    return { queued: ops.length };
+    return { queued: ops.length, rounded };
   }
 
   recentOps(limit = 50): OpRecord[] {
