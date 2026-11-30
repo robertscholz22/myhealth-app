@@ -212,4 +212,9 @@ data class ExercisePrescription(
     /** [loadKg] is the weight of **one** dumbbell/kettlebell, not the pair. */
     val perHand: Boolean = false,
     val lastFeedback: Feedback? = null,
+    /**
+     * P29: the stored level is heavier than the place's weights can make (a gym squat of 100 kg
+     * at a home rack that tops out at 62.5), so [loadKg] is the heaviest load possible there.
+     */
+    val capped: Boolean = false,
 )

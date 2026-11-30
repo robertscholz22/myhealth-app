@@ -71,6 +71,13 @@ object ProgressionDefaults {
         "FARMERS_CARRY" to 0.25,
         "LEG_CURL" to 0.25,
         "LEG_EXTENSION" to 0.25,
+        // P29: the dumbbell pairs below were unmarked before and fell to DEFAULT_RATIO; their
+        // load is per hand like every pair's, so each gets a per-hand starting ratio.
+        "LATERAL_RAISE" to 0.05,
+        "REAR_DELT_FLY" to 0.05,
+        "WALKING_LUNGE" to 0.12,
+        "BULGARIAN_SPLIT_SQUAT" to 0.12,
+        "STEP_UP" to 0.12,
     )
 
     /**
@@ -84,6 +91,26 @@ object ProgressionDefaults {
         "BICEPS_CURL",
         "HAMMER_CURL",
         "FARMERS_CARRY",
+        // P29: completed — every dumbbell pair is loaded per hand.
+        "LATERAL_RAISE",
+        "REAR_DELT_FLY",
+        "WALKING_LUNGE",
+        "BULGARIAN_SPLIT_SQUAT",
+        "STEP_UP",
+    )
+
+    /**
+     * P29: the dumbbell / kettlebell / medicine-ball exercises done with **one** implement (a
+     * goblet squat holds one dumbbell, a one-arm row uses one at a time). Every other dumbbell or
+     * kettlebell exercise — own, AI-made and family ones included — needs a pair, which is the
+     * safe choice: a load two identical implements can make, one can make as well.
+     */
+    private val ONE_IMPLEMENT: Set<String> = setOf(
+        "GOBLET_SQUAT",
+        "DUMBBELL_ROW",
+        "SINGLE_LEG_RDL",
+        "KETTLEBELL_SWING",
+        "RUSSIAN_TWIST",
     )
 
     /** The smallest change that can actually be made with each kind of equipment, in kg. */
@@ -133,6 +160,15 @@ object ProgressionDefaults {
      */
     fun carriesLoad(exercise: Exercise): Boolean =
         exercise.equipment != Equipment.BODYWEIGHT && !exercise.isMobility
+
+    /**
+     * P29: how many identical implements [exercise] needs at once — 2 for a dumbbell or
+     * kettlebell pair, 1 for everything else (a bar, a machine, one ball, a goblet squat).
+     */
+    fun implementsFor(exercise: Exercise): Int = when (exercise.equipment) {
+        Equipment.DUMBBELL, Equipment.KETTLEBELL -> if (exercise.id in ONE_IMPLEMENT) 1 else 2
+        else -> 1
+    }
 
     /** The smallest usable load change for [equipment], in kg. */
     fun incrementKg(equipment: Equipment): Double = INCREMENTS.getValue(equipment)

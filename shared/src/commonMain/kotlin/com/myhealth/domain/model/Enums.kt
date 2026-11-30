@@ -273,6 +273,13 @@ enum class Equipment {
     FOAM_ROLLER,
 }
 
+/**
+ * P29 (DB v15): where a strength workout is done. **Home** uses the weights the owner entered
+ * (`profile.equipmentWeightsJson`), **gym** the gym's entry, which is empty — fixed steps, the
+ * pre-P29 behaviour — unless the owner filled it in. Existing workouts migrate to [GYM].
+ */
+enum class TrainingPlace { HOME, GYM }
+
 /** The movement an exercise trains (§3.12.1) — used for filtering and template balance. */
 enum class MovementPattern {
     SQUAT,
