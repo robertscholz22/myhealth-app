@@ -146,8 +146,8 @@ data class AiExerciseDto(
     val editable: Boolean = false,
     val notes: String? = null,
     /**
-     * P29, dumbbell and kettlebell exercises: 2 = a pair, 1 = one implement (goblet squat). The
-     * load is always the weight of one implement.
+     * P29, dumbbell and kettlebell exercises: 2 = a dumbbell pair, 1 = one implement (goblet
+     * squat, every kettlebell exercise — P29.9). The load is always the weight of one implement.
      */
     val implements: Int? = null,
 )
@@ -311,8 +311,9 @@ object AiSnapshotBuilder {
      * Kinds without a limit there are left out; so are machines and cables (a step, no list).
      */
     fun possibleLoads(place: PlaceWeights): Map<String, List<Double>> = buildMap {
+        // A pair list only names loads the owner has two of; without a pair it is left out (P29.9).
         fun put(key: String, equipment: Equipment, implements: Int) {
-            val ladder = LoadLadders.of(place, equipment, implements) as? LoadLadder.Discrete ?: return
+            val ladder = LoadLadders.of(place, equipment, implements, fallBackToOne = false) as? LoadLadder.Discrete ?: return
             put(key, ladder.loads.take(MAX_LISTED_LOADS))
         }
         put("barbell", Equipment.BARBELL, 1)

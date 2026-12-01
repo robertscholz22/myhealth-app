@@ -1,6 +1,7 @@
 package com.myhealth.domain.engine.strength
 
 import com.google.common.truth.Truth.assertThat
+import com.myhealth.domain.ai.AiSnapshotBuilder
 import com.myhealth.domain.model.Equipment
 import com.myhealth.domain.model.TrainingPlace
 import org.junit.Test
@@ -164,5 +165,31 @@ class LoadLadderTest {
         ExerciseCatalog.ALL.filter { it.equipment == Equipment.DUMBBELL }.forEach {
             assertThat(ProgressionDefaults.isPerHand(it.id) || ProgressionDefaults.implementsFor(it) == 1).isTrue()
         }
+    }
+
+    /** P29.9 (owner, 2026-12-01): "it should not automatically assume they exist pairwise". */
+    @Test
+    fun ll11_kettlebells_are_one_at_a_time_and_a_pair_is_never_assumed() {
+        fun ex(id: String) = checkNotNull(ExerciseCatalog.byId(id)) { id }
+        // An own or AI-made kettlebell exercise uses one kettlebell; an own dumbbell exercise still a pair.
+        assertThat(ProgressionDefaults.implementsFor(ex("KETTLEBELL_SWING").copy(id = "ai-suitcase-carry"))).isEqualTo(1)
+        assertThat(ProgressionDefaults.implementsFor(ex("BICEPS_CURL").copy(id = "ai-curl"))).isEqualTo(2)
+
+        // One bell of each size and one dumbbell handle: no pair list at all, the single lists in full.
+        val singles = PlaceWeights(
+            kettlebells = listOf(WeightCount(12.0, 1), WeightCount(16.0, 1), WeightCount(24.0, 1)),
+            dumbbells = DumbbellWeights(handles = listOf(WeightCount(2.0, 1)), plates = listOf(WeightCount(2.5, 2))),
+        )
+        val loads = AiSnapshotBuilder.possibleLoads(singles)
+        assertThat(loads.keys).containsExactly("dumbbellSingle", "kettlebellSingle")
+        assertThat(loads.getValue("kettlebellSingle")).containsExactly(12.0, 16.0, 24.0).inOrder()
+        assertThat(LoadLadders.of(singles, Equipment.KETTLEBELL, 2, fallBackToOne = false)).isNull()
+        assertThat(LoadLadders.of(singles, Equipment.DUMBBELL, 2, fallBackToOne = false)).isNull()
+        // The engine still falls back for a pair exercise, rather than the fixed steps.
+        assertThat((LoadLadders.of(singles, Equipment.DUMBBELL, 2) as LoadLadder.Discrete).loads).containsExactly(2.0, 7.0)
+
+        // Two of one size: the pair list names only that one.
+        val onePair = singles.copy(kettlebells = listOf(WeightCount(12.0, 1), WeightCount(16.0, 2), WeightCount(24.0, 1)))
+        assertThat(AiSnapshotBuilder.possibleLoads(onePair).getValue("kettlebellPair")).containsExactly(16.0)
     }
 }

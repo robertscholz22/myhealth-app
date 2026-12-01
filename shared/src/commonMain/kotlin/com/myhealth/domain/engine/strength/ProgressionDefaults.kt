@@ -100,10 +100,11 @@ object ProgressionDefaults {
     )
 
     /**
-     * P29: the dumbbell / kettlebell / medicine-ball exercises done with **one** implement (a
-     * goblet squat holds one dumbbell, a one-arm row uses one at a time). Every other dumbbell or
-     * kettlebell exercise — own, AI-made and family ones included — needs a pair, which is the
-     * safe choice: a load two identical implements can make, one can make as well.
+     * P29: the dumbbell exercises done with **one** dumbbell (a goblet squat holds one, a one-arm
+     * row uses one at a time). Every other dumbbell exercise — own, AI-made and family ones
+     * included — needs a pair. Kettlebell exercises always use one kettlebell (P29.9, owner
+     * 2026-12-01: "it should not automatically assume they exist pairwise"); the swing and the
+     * Russian twist stay listed for the record.
      */
     private val ONE_IMPLEMENT: Set<String> = setOf(
         "GOBLET_SQUAT",
@@ -162,11 +163,11 @@ object ProgressionDefaults {
         exercise.equipment != Equipment.BODYWEIGHT && !exercise.isMobility
 
     /**
-     * P29: how many identical implements [exercise] needs at once — 2 for a dumbbell or
-     * kettlebell pair, 1 for everything else (a bar, a machine, one ball, a goblet squat).
+     * P29: how many identical implements [exercise] needs at once — 2 for a dumbbell pair, 1 for
+     * everything else (a bar, a machine, one ball, a goblet squat, any kettlebell exercise).
      */
     fun implementsFor(exercise: Exercise): Int = when (exercise.equipment) {
-        Equipment.DUMBBELL, Equipment.KETTLEBELL -> if (exercise.id in ONE_IMPLEMENT) 1 else 2
+        Equipment.DUMBBELL -> if (exercise.id in ONE_IMPLEMENT) 1 else 2
         else -> 1
     }
 

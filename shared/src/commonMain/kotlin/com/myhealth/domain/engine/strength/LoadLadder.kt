@@ -137,17 +137,25 @@ object LoadLadders {
         return of(weights.at(place), exercise.equipment, ProgressionDefaults.implementsFor(exercise))
     }
 
-    fun of(weights: PlaceWeights, equipment: Equipment, implements: Int): LoadLadder? = when (equipment) {
-        Equipment.BARBELL -> weights.barbell?.let(::barbell)
-        Equipment.DUMBBELL -> weights.dumbbells?.let { d ->
-            val plates = if (d.useBarbellPlates) weights.barbell?.plates.orEmpty() else d.plates
-            dumbbells(d, plates, implements) ?: dumbbells(d, plates, 1)
+    /**
+     * With [fallBackToOne] an exercise that needs more implements than any size has falls back to
+     * one at a time (better than the fixed steps); without it — the AI's pair lists (P29.9) — such
+     * a ladder is `null`, so no pair is claimed that the owner cannot make.
+     */
+    fun of(weights: PlaceWeights, equipment: Equipment, implements: Int, fallBackToOne: Boolean = true): LoadLadder? {
+        val one = fallBackToOne && implements > 1
+        return when (equipment) {
+            Equipment.BARBELL -> weights.barbell?.let(::barbell)
+            Equipment.DUMBBELL -> weights.dumbbells?.let { d ->
+                val plates = if (d.useBarbellPlates) weights.barbell?.plates.orEmpty() else d.plates
+                dumbbells(d, plates, implements) ?: if (one) dumbbells(d, plates, 1) else null
+            }
+            Equipment.KETTLEBELL -> weights.kettlebells?.let { sized(it, implements, LoadBase.KETTLEBELL) ?: if (one) sized(it, 1, LoadBase.KETTLEBELL) else null }
+            Equipment.MEDICINE_BALL -> weights.medicineBalls?.let { sized(it, implements, LoadBase.BALL) ?: if (one) sized(it, 1, LoadBase.BALL) else null }
+            Equipment.MACHINE -> weights.machineStepKg?.let { LoadLadder.Stepped(it) }
+            Equipment.CABLE -> weights.cableStepKg?.let { LoadLadder.Stepped(it) }
+            else -> null
         }
-        Equipment.KETTLEBELL -> weights.kettlebells?.let { sized(it, implements, LoadBase.KETTLEBELL) ?: sized(it, 1, LoadBase.KETTLEBELL) }
-        Equipment.MEDICINE_BALL -> weights.medicineBalls?.let { sized(it, implements, LoadBase.BALL) ?: sized(it, 1, LoadBase.BALL) }
-        Equipment.MACHINE -> weights.machineStepKg?.let { LoadLadder.Stepped(it) }
-        Equipment.CABLE -> weights.cableStepKg?.let { LoadLadder.Stepped(it) }
-        else -> null
     }
 
     private fun barbell(b: BarbellWeights): LoadLadder? {

@@ -26,9 +26,12 @@ const INSTRUCTIONS = `You are planning training in the owner's MyHealth app (And
   (or a list the user pastes), reuse matching exercises from list_exercises, create only the missing ones, and pass
   videoUrl with create_workout so the app links the video.
 - Weights: get_equipment shows the owner's plates, dumbbells and kettlebells at home and at the gym and every load they
-  make. Dumbbell and kettlebell loads are per implement (one dumbbell); an exercise's implements says 2 (a pair) or 1.
+  make. Dumbbell and kettlebell loads are per implement (one dumbbell); a dumbbell exercise's implements says 2 (a
+  pair) or 1, a kettlebell exercise uses one kettlebell. dumbbellPair / kettlebellPair list only loads the owner has two
+  of; without such a list, plan one-implement work, never a pair.
   Give each workout a place (HOME or GYM); its loads are rounded to the weights there and the result names each change.
-- Call set_weights only with what the owner told you they have; never guess their weights.
+- Call set_weights only with what the owner told you they have; never guess their weights. count is how many of that
+  weight they have: one of each unless they say pairs.
 - Strength levels come from the owner's sessions: marking a workout done logs its sets at the workout's loads and reps,
   and what was done plus the feedback (too easy, easy, hard, too hard) sets each exercise's level (strength progress in
   get_training_status) and that workout's next loads and reps. You don't set levels: plan from them, and read a
@@ -254,7 +257,9 @@ function buildServer(space: Space): McpServer {
           weights: v.weights,
           possibleLoads: { home: possibleLoads(v.weights.home), gym: possibleLoads(v.weights.gym) },
           about: 'A missing section means the fixed steps (barbell, machine, cable 2.5 kg; dumbbell, kettlebell 1 kg) and no list. '
-            + 'possibleLoads are per implement: dumbbellPair needs two alike, dumbbellSingle one. Workout loads are rounded to the list of the workout\'s place.',
+            + 'possibleLoads are per implement: dumbbellPair / kettlebellPair need two alike and list only the weights the owner has two of '
+            + '(left out when there is no pair), dumbbellSingle / kettlebellSingle one. A kettlebell exercise uses one kettlebell. '
+            + 'Workout loads are rounded to the list of the workout\'s place.',
         }
         : { about: 'The phone runs a MyHealth version before 0.14.0: no weights yet.' }),
     })),
@@ -290,7 +295,7 @@ function buildServer(space: Space): McpServer {
           plates: z.array(weightCount).optional().describe('Every plate for the handles (a pair shares them)'),
           useBarbellPlates: z.boolean().optional().describe('The handles take the barbell plates (leave plates out)'),
         }).nullable().optional(),
-        kettlebells: z.array(weightCount).nullable().optional().describe('{kg: 16, count: 2} = two 16 kg kettlebells'),
+        kettlebells: z.array(weightCount).nullable().optional().describe('{kg: 16, count: 1} = one 16 kg kettlebell; count 2 only when the owner has two of that weight'),
         medicineBalls: z.array(weightCount).nullable().optional(),
         machineStepKg: z.number().nullable().optional().describe('Weight-stack step of the machines, e.g. 5'),
         cableStepKg: z.number().nullable().optional().describe('Weight-stack step of the cables'),

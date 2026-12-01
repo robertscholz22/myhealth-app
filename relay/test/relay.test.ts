@@ -246,6 +246,22 @@ describe('my weights (P29)', () => {
     expect(implementsById).toMatchObject({ GOBLET_SQUAT: 1, BICEPS_CURL: 2 });
   });
 
+  it('never assumes a pair: one bell of each size lists no pair, a kettlebell exercise uses one (P29.9)', async () => {
+    const singles = {
+      kettlebells: [{ kg: 12, count: 1 }, { kg: 16, count: 1 }, { kg: 24, count: 1 }],
+      dumbbells: { handles: [{ kg: 2, count: 1 }], plates: [{ kg: 2.5, count: 2 }] },
+    };
+    const loads = possibleLoads(singles);
+    expect(Object.keys(loads).sort()).toEqual(['dumbbellSingle', 'kettlebellSingle']);
+    expect(loads.kettlebellSingle).toEqual([12, 16, 24]);
+    expect(possibleLoads({ kettlebells: [{ kg: 12, count: 1 }, { kg: 16, count: 2 }, { kg: 24, count: 1 }] }).kettlebellPair).toEqual([16]);
+
+    const s = await connected();
+    const ex = await tool(s.accessToken, 'create_exercise', { name: 'Suitcase carry', primary: ['OBLIQUES', 'FOREARMS'], equipment: 'kettlebell', pattern: 'CARRY' });
+    const listed = await tool(s.accessToken, 'list_exercises', { equipment: 'kettlebell' });
+    expect(listed.exercises.find((e: any) => e.id === ex.id)?.implements).toBe(1);
+  });
+
   it('set_weights replaces sections at one place and returns the new loads', async () => {
     const s = await connected();
     const r = await tool(s.accessToken, 'set_weights', {

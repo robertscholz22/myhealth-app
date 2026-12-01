@@ -3298,6 +3298,15 @@ profile behaves exactly as 0.13.
   past it, as at the top of the weights, up to twice the range's top (push-ups 8–12 → up to 24, core
   10–20 → 40). A bodyweight hold still stops at 60 s. Easy feedback never gives fewer reps or seconds
   than were logged (30 swings with the heaviest bell stay 30, not 24). Done.
+- **P29.9 No pair is assumed (owner request, 2026-12-01: "the app automatically assumes pairs for
+  kettlebells. I have one per weight").** A kettlebell exercise uses one kettlebell — own, AI-made and
+  family ones included (before: a pair unless listed as one implement); dumbbell exercises still need
+  a pair unless listed. The AI's `kettlebellPair` / `dumbbellPair` lists name only loads the owner
+  has two of and are left out without a pair (before: they fell back to the single loads under the
+  pair name), and My weights' "In pairs" line says "nothing yet" then. The engine still falls back to
+  one at a time for a pair exercise, rather than the fixed steps. Relay mirror (`ladderOf`, `pairFor`,
+  `implementsOf`), INSTRUCTIONS, `get_equipment`'s note and set_weights' example ("count 1 = one
+  kettlebell") updated; needs a relay redeploy. Done.
 
 ## 6. Verification strategy
 

@@ -264,7 +264,8 @@ private fun DumbbellCard(place: PlaceWeights, onEdit: ((PlaceWeights) -> PlaceWe
                 }
             }
         }
-        PossibleLine(Res.string.weights_pairs_format, LoadLadders.of(place, Equipment.DUMBBELL, 2))
+        // Only pairs the owner can make (P29.9): "In pairs: nothing yet" rather than single loads.
+        PossibleLine(Res.string.weights_pairs_format, LoadLadders.of(place, Equipment.DUMBBELL, 2, fallBackToOne = false))
         PossibleLine(Res.string.weights_single_format, LoadLadders.of(place, Equipment.DUMBBELL, 1))
     }
 }

@@ -1464,6 +1464,19 @@ feedback moved the level. Decisions: "workout follows you", "reps, then weight".
   time: … Push-up 3 × 14 …", the card "Push-up 3 × 14". PASS (ST20). Instrumented tests not rerun
   (engine-only change; P29.7's 40/40 run stands).
 
+### P29.9 — no pair is assumed (2026-12-01)
+- Owner, after entering one kettlebell of each size: the app assumed pairs. Cause: every kettlebell
+  exercise but the swing (and every own/AI one) counted as a pair, and the AI's `kettlebellPair` list
+  fell back to the single bells under the pair name.
+- Unit tests: `LoadLadderTest` ll11 (an AI kettlebell exercise uses 1, an own dumbbell one 2; one bell
+  of each size and one handle → only `dumbbellSingle` / `kettlebellSingle`; strict pair ladders null,
+  the engine's fallback kept; a 16 kg pair → `kettlebellPair` [16]). 1474 unit tests, 0 failures;
+  `compileKotlinIosSimulatorArm64` OK. Relay vitest 26/26 (new: no pair list without a pair; an AI
+  "Suitcase carry" with a kettlebell lists implements 1); the shared fixture is unchanged.
+- Emulator (offline, then snapshot `p29_before_e2e` loaded again and the build reinstalled): My
+  weights › Home › Dumbbells, a 10 kg pair → "In pairs: 10 kg"; Pieces 1 → "In pairs: nothing yet",
+  "One at a time: 10 kg". PASS (ST21).
+
 ### Release 0.14.0 (214)
 - iOS run 46480425548 (p29 branch, simulator only): attempt 1 failed in the family-join test because
   the CI Firestore emulator did not answer the items list within 10 s (NSURLError -1001, P29 does not

@@ -25,8 +25,12 @@ export function isEmpty(p: PlaceWeights | undefined): boolean {
     p.machineStepKg == null && p.cableStepKg == null);
 }
 
-/** Kotlin `LoadLadders.of`: `undefined` = no limit (the fixed steps). */
-export function ladderOf(p: PlaceWeights, equipment: string, implementsNeeded: number): Ladder | undefined {
+/**
+ * Kotlin `LoadLadders.of`: `undefined` = no limit (the fixed steps). With `fallBackToOne` an exercise that needs more
+ * implements than any size has falls back to one at a time; without it (the pair lists, P29.9) there is no ladder.
+ */
+export function ladderOf(p: PlaceWeights, equipment: string, implementsNeeded: number, fallBackToOne = true): Ladder | undefined {
+  const one = fallBackToOne && implementsNeeded > 1;
   switch (equipment) {
     case 'BARBELL':
       return p.barbell ? discrete(barbell(p.barbell.bars ?? [], p.barbell.plates ?? [])) : undefined;
@@ -34,12 +38,12 @@ export function ladderOf(p: PlaceWeights, equipment: string, implementsNeeded: n
       const d = p.dumbbells;
       if (!d) return undefined;
       const plates = d.useBarbellPlates ? (p.barbell?.plates ?? []) : (d.plates ?? []);
-      return discrete(dumbbells(d, plates, implementsNeeded)) ?? discrete(dumbbells(d, plates, 1));
+      return discrete(dumbbells(d, plates, implementsNeeded)) ?? (one ? discrete(dumbbells(d, plates, 1)) : undefined);
     }
     case 'KETTLEBELL':
-      return p.kettlebells ? (discrete(sized(p.kettlebells, implementsNeeded)) ?? discrete(sized(p.kettlebells, 1))) : undefined;
+      return p.kettlebells ? (discrete(sized(p.kettlebells, implementsNeeded)) ?? (one ? discrete(sized(p.kettlebells, 1)) : undefined)) : undefined;
     case 'MEDICINE_BALL':
-      return p.medicineBalls ? (discrete(sized(p.medicineBalls, implementsNeeded)) ?? discrete(sized(p.medicineBalls, 1))) : undefined;
+      return p.medicineBalls ? (discrete(sized(p.medicineBalls, implementsNeeded)) ?? (one ? discrete(sized(p.medicineBalls, 1)) : undefined)) : undefined;
     case 'MACHINE':
       return p.machineStepKg != null ? { stepG: Math.max(grams(p.machineStepKg), 1) } : undefined;
     case 'CABLE':
@@ -69,8 +73,9 @@ export function nearest(ladder: Ladder, value: number): number {
 export function possibleLoads(p: PlaceWeights | undefined): Record<string, number[]> {
   const out: Record<string, number[]> = {};
   if (!p) return out;
+  // A pair list only names loads the owner has two of; without a pair it is left out (P29.9).
   const put = (key: string, equipment: string, n: number) => {
-    const l = ladderOf(p, equipment, n);
+    const l = ladderOf(p, equipment, n, false);
     if (l && 'loads' in l) out[key] = l.loads.slice(0, MAX_LISTED_LOADS).map(kg);
   };
   put('barbell', 'BARBELL', 1);

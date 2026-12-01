@@ -217,15 +217,20 @@ function placeOf(view: View, given: string | undefined, current?: string): strin
   return current ?? (isEmpty(view.weights.home) ? 'GYM' : 'HOME');
 }
 
-/** Kotlin `ProgressionDefaults.implementsFor` for an own or AI exercise: dumbbells and kettlebells come in pairs. */
+/**
+ * Kotlin `ProgressionDefaults.implementsFor` for an own or AI exercise: dumbbells come in pairs, a kettlebell exercise
+ * uses one kettlebell (P29.9).
+ */
 function pairFor(equipment: string, pattern: string): number | undefined {
-  return (equipment === 'DUMBBELL' || equipment === 'KETTLEBELL') && pattern !== 'MOBILITY' ? 2 : undefined;
+  if (pattern === 'MOBILITY') return undefined;
+  return equipment === 'DUMBBELL' ? 2 : equipment === 'KETTLEBELL' ? 1 : undefined;
 }
 
 /** How many implements one set uses, or undefined when the exercise carries no load (Kotlin `carriesLoad`). */
 export function implementsOf(e: ExerciseDto): number | undefined {
   if (e.equipment === 'BODYWEIGHT' || e.pattern === 'MOBILITY') return undefined;
-  if (e.equipment === 'DUMBBELL' || e.equipment === 'KETTLEBELL') return e.implements ?? 2;
+  if (e.equipment === 'DUMBBELL') return e.implements ?? 2;
+  if (e.equipment === 'KETTLEBELL') return 1; // also when an older phone still says 2 (P29.9)
   return 1;
 }
 
