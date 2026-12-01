@@ -4,18 +4,23 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.common.truth.Truth.assertThat
+import com.myhealth.data.db.entity.PlannedSessionEntity
 import com.myhealth.data.repository.RoomStrengthRepository
 import com.myhealth.domain.engine.strength.BarbellWeights
 import com.myhealth.domain.engine.strength.EquipmentWeights
 import com.myhealth.domain.engine.strength.PlaceWeights
 import com.myhealth.domain.engine.strength.WeightCount
 import com.myhealth.domain.model.Feedback
+import com.myhealth.domain.model.Intensity
+import com.myhealth.domain.model.SessionType
+import com.myhealth.domain.model.SportType
 import com.myhealth.domain.model.StrengthSetLog
 import com.myhealth.domain.model.StrengthWorkout
 import com.myhealth.domain.model.StrengthWorkoutExercise
 import com.myhealth.domain.model.StrengthWorkoutKind
 import com.myhealth.domain.model.TrainingPlace
 import com.myhealth.domain.util.Outcome
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Before
@@ -111,6 +116,49 @@ class StrengthFollowRoomTest {
         assertThat(followed.loadKg).isEqualTo(67.5)
         assertThat(followed.reps).isEqualTo(10)
         assertThat(checkNotNull(repo.getById(gym)).exercises.single().loadKg).isEqualTo(100.0)
+    }
+
+    @Test
+    fun rf04_ticked_sets_are_kept_one_by_one_and_finish_sets_the_levels_once() = runTest {
+        // P30: the session screen writes each tick at once; Finish applies the levels.
+        val id = save(workout("AI home strength"))
+        val session = db.planDao().upsertSession(
+            PlannedSessionEntity(
+                day = DAY, sportType = SportType.STRENGTH, sessionType = SessionType.STRENGTH_FULL, intensity = Intensity.MODERATE,
+                createdAtMillis = 1L, updatedAtMillis = 1L, workoutId = id,
+            ),
+        )
+        fun tick(exerciseId: String, slot: Int, kg: Double, reps: Int) = StrengthSetLog(
+            id = 0L, day = DAY, plannedSessionId = session, exerciseId = exerciseId, setIndex = slot, reps = reps, loadKg = kg,
+            completedAtMillis = clock.millis(),
+        )
+        val first = (repo.upsertSetLog(tick("BARBELL_BACK_SQUAT", 0, 60.0, 5)) as Outcome.Ok).value
+        val second = (repo.upsertSetLog(tick("BARBELL_BACK_SQUAT", 1, 60.0, 5)) as Outcome.Ok).value
+        repo.upsertSetLog(tick("BARBELL_BACK_SQUAT", 1, 60.0, 4).copy(id = second))
+        assertThat(repo.observeSetLogsOfPlannedSession(session).first().map { it.id to it.reps })
+            .containsExactly(first to 5, second to 4).inOrder()
+
+        repo.deleteSetLog(second)
+        repo.setSessionFeedback(session, "BARBELL_BACK_SQUAT", Feedback.TOO_HARD)
+        assertThat(repo.observeSetLogsOfPlannedSession(session).first().map { it.feedback }).containsExactly(Feedback.TOO_HARD)
+        // Nothing changes before Finish.
+        assertThat(repo.getProgress("BARBELL_BACK_SQUAT")).isNull()
+
+        val extra = listOf(tick("BARBELL_BACK_SQUAT", 1, 60.0, 5), tick("BARBELL_BACK_SQUAT", 2, 60.0, 5)) +
+            (0 until 3).map { tick("KETTLEBELL_SWING", it, 16.0, 10) }
+        val feedback = mapOf("BARBELL_BACK_SQUAT" to Feedback.TOO_HARD, "KETTLEBELL_SWING" to Feedback.TOO_EASY)
+        val levels = (repo.finishSession(session, extra, feedback, TrainingPlace.HOME, id) as Outcome.Ok).value
+
+        assertThat(levels.getValue("BARBELL_BACK_SQUAT").loadKg).isEqualTo(57.5)
+        assertThat(levels.getValue("KETTLEBELL_SWING").reps).isEqualTo(12)
+        assertThat(repo.getSetLogsOfPlannedSession(session).map { it.feedback }.distinct()).containsExactly(Feedback.TOO_HARD, Feedback.TOO_EASY)
+        assertThat(checkNotNull(repo.getById(id)).exercises.map { Triple(it.sets, it.reps, it.loadKg) })
+            .containsExactly(Triple(3, 5, 57.5), Triple(3, 12, 16.0), Triple(2, 12, null)).inOrder()
+
+        // Reopened and finished again: the same sets give the same levels, nothing is added.
+        val again = (repo.finishSession(session, emptyList(), feedback, TrainingPlace.HOME, id) as Outcome.Ok).value
+        assertThat(again.mapValues { it.value.loadKg to it.value.reps }).isEqualTo(levels.mapValues { it.value.loadKg to it.value.reps })
+        assertThat(repo.getSetLogsOfPlannedSession(session)).hasSize(6)
     }
 
     private suspend fun save(workout: StrengthWorkout): Long = (repo.upsertWorkout(workout) as Outcome.Ok).value

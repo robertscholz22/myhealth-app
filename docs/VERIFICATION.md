@@ -1506,3 +1506,56 @@ feedback moved the level. Decisions: "workout follows you", "reps, then weight".
 - iOS run 46611670260 (tag v0.14.1, `testflight=true`, `share_extension=false`): simulator UI tests
   green; build 215 (0.14.1) signed and uploaded to TestFlight. The main push run 46609094678
   (simulator only) green too. PASS
+
+### P30 — session screen (2026-12-01)
+Owner, using an AI-planned strength session for the first time: tapping it in the calendar did
+nothing; no exercise order, sets, reps, weights or ticks. Decisions: feedback after each exercise,
+rest timer + screen stays on, supersets as notes for now; during the test: the rest timer and its
+vibration can be switched off.
+- Unit tests: `SessionSetsTest` ss01–ss11 (slots for an exercise twice; old shared-index logs fill
+  the free slots, the rest become extra rows; planned numbers from the row, the level fills a missing
+  load (the old slui04); carry-over only to the card's later unticked sets; rest 90 s by default, none
+  after a warm-up without rest; Finish with nothing ticked logs every set rated Hard, after ticking
+  only the ticks with the ratings given, nothing to log only marks done; load steps on the place's
+  weights; "Next time" names the row's number of sets and leaves out an exercise that is in the
+  workout twice), `SetLogUiStateTest` (the 3 `nextTimeDetails` tests left). `tools/verify.sh`: 1483
+  unit tests, 0 failures, lint, release build, VERIFY OK.
+- Instrumented (`tools/connected.sh emulator-5554`): 41/41, new `StrengthFollowRoomTest` rf04 (ticks
+  upserted and deleted one by one and observed per session, the rating on the rows, Finish sets the
+  levels once and the workout follows, finishing again gives the same levels).
+- Emulator (debug build, airplane mode on; snapshot `p29_before_e2e` loaded afterwards and the build
+  reinstalled), on the owner's AI upper-body workout synced earlier (warm-ups without rest, push-ups
+  twice, supersets as notes, 31 sets):
+  - Calendar › Week › tap the session → the screen with title and date, lock, menu, intensity, target
+    line, "Planned with AI", Why, the workout's name, place and minutes, notes with Show more, the
+    cards in order with their notes and level-filled loads, "0 of 31 sets". PASS (ST22, CA12)
+  - Tick a set → "Rest 1:14" bar with +15 s / Skip, "1 of 31 sets", `dumpsys window` KEEP_SCREEN_ON;
+    at zero `dumpsys vibrator_manager` logs a 600 ms vibration from the app. PASS (ST23)
+  - Edit set 2 (one rep fewer, one load step up) → ticked with those numbers, sets 3–4 take them.
+    PASS (ST24)
+  - The warm-up push-up ticked: no rating there; C1's tick-all → "How did it feel?" under C1 only;
+    Too easy stored on all four push-up rows. Found and fixed: the chosen button could not be seen on
+    a finished card (its tonal fill on the cyan secondary container) → a finished card uses the green
+    primary container and the chosen button is solid green; the edit dialog's ± buttons green too.
+    PASS (ST25)
+  - `am force-stop`, open again → ticks and the rating still there. PASS (ST26)
+  - Finish → only the overhead press asked (Hard preselected), "Log the 25 sets not ticked" off →
+    Save → its level and the workout row followed (sets kept), the push-up rows untouched (in the
+    workout twice), session done. Found and fixed: "Next time" counted the ticked sets ("2 × …" for a
+    4-set row) and named the push-ups at a level their rows do not take → `nextTimeRows`, now
+    "Next time: Overhead press 4 × …". Read-only view ("Not done", "Felt: Too easy", Reopen); Reopen →
+    Finish → Save → the same levels. PASS (ST27)
+  - Training ⋮ › Mark done on another workout session → the screen with the Finish sheet, "Log the
+    29 sets not ticked" on → Save → 29 logs, ratings Hard and the one Easy, that row followed. Day
+    detail (month › day): tap → the screen; ⋮ › Mark done → sheet with all 31. Today: after Reopen,
+    Done → the sheet. PASS (ST8, DD3, TR6, TD5)
+  - Video session (Training card tap): rows without ticks, Watch video, no rest switches in its menu,
+    Mark done → effort sheet → "Completed · Linked", Open the recording → the activity. A test interval
+    run written into the emulator DB (warm-up, 5 × 1 km with recovery, cool-down): every step, zone
+    chip, Mark done; ⋮ › Delete → confirm → back to Today, gone. PASS (ST28)
+  - The owner's note during the test (rest timer and vibration must be switchable) → Settings ›
+    Workout sessions and the session's ⋮. Vibration off: a 60 s rest ran out with no vibration
+    logged; timer off: a tick ("2 of 31") started no rest and the vibration switch was greyed; on
+    again: "Rest 1:13". PASS (ST29, SE9)
+- Note: Calendar and Training keep their own back stacks — a tab shows the session screen again
+  when it was left open there (standard bottom navigation).

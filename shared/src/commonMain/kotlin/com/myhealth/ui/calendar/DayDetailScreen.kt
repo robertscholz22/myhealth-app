@@ -47,6 +47,8 @@ data class DayDetailNavActions(
     val onEditSession: (Long) -> Unit,
     val onOpenActivity: (Long) -> Unit,
     val onOpenNutrition: (Long) -> Unit,
+    /** P30: a planned session's screen; `finish` opens its Finish sheet at once (Mark done of a workout). */
+    val onOpenSession: (id: Long, finish: Boolean) -> Unit = { _, _ -> },
 )
 
 @Composable
@@ -161,6 +163,7 @@ private fun DayDetailContent(
                     sessions = state.data.planned,
                     onSetStatus = onSetSessionStatus,
                     onEdit = nav.onEditSession,
+                    onOpen = nav.onOpenSession,
                 )
             }
             item("activities") {

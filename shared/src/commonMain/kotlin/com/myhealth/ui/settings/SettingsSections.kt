@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -103,6 +104,29 @@ internal fun AppPreferencesSection(settings: AppSettings, onSettingsChange: (App
             value = settings.offUserAgentContact,
             onValueChange = { onSettingsChange(settings.copy(offUserAgentContact = it)) },
             label = stringResource(Res.string.settings_off_contact_label),
+        )
+    }
+}
+
+/**
+ * P30: the session screen's rest timer and its vibration — on by default, either can be turned
+ * off (owner's request, 2026-12-01). The vibration switch is greyed out while the timer is off.
+ */
+@Composable
+internal fun WorkoutSessionSection(settings: AppSettings, onSettingsChange: (AppSettings) -> Unit) {
+    SectionCard(title = stringResource(Res.string.settings_section_sessions)) {
+        SwitchRow(
+            label = stringResource(Res.string.settings_rest_timer_label),
+            checked = settings.restTimerEnabled,
+            onCheckedChange = { onSettingsChange(settings.copy(restTimerEnabled = it)) },
+            switchTestTag = "settings_rest_timer_switch",
+        )
+        SwitchRow(
+            label = stringResource(Res.string.settings_rest_vibrate_label),
+            checked = settings.restTimerEnabled && settings.restTimerVibrates,
+            onCheckedChange = { onSettingsChange(settings.copy(restTimerVibrates = it)) },
+            switchTestTag = "settings_rest_vibrate_switch",
+            enabled = settings.restTimerEnabled,
         )
     }
 }
@@ -337,16 +361,22 @@ private fun SwitchRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     switchTestTag: String? = null,
+    enabled: Boolean = true,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, modifier = Modifier.weight(1f))
+        Text(
+            label,
+            modifier = Modifier.weight(1f),
+            color = if (enabled) Color.Unspecified else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+        )
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
+            enabled = enabled,
             modifier = switchTestTag?.let { Modifier.testTag(it) } ?: Modifier,
         )
     }

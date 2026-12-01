@@ -1,8 +1,5 @@
 package com.myhealth.ui.training
 
-import com.myhealth.domain.engine.strength.LoadLadder
-import com.myhealth.domain.model.TrainingPlace
-import com.myhealth.domain.engine.strength.ExerciseRegistry
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.myhealth.data.time.today
@@ -10,13 +7,9 @@ import com.myhealth.domain.engine.strength.ExerciseCatalog
 import com.myhealth.domain.engine.suggest.GoalRules
 import com.myhealth.domain.engine.suggest.Periodization
 import com.myhealth.domain.model.CalendarDay
-import com.myhealth.domain.model.ExercisePrescription
-import com.myhealth.domain.model.Feedback
 import com.myhealth.domain.model.Goal
 import com.myhealth.domain.model.GoalStatus
-import com.myhealth.domain.model.PlannedSession
 import com.myhealth.domain.model.PlannedStatus
-import com.myhealth.domain.model.StrengthWorkout
 import com.myhealth.domain.model.SuggestionBatch
 import com.myhealth.domain.model.SuggestionStatus
 import com.myhealth.domain.model.TrainingPhase
@@ -27,14 +20,10 @@ import com.myhealth.domain.repository.PlanRepository
 import com.myhealth.domain.repository.SettingsRepository
 import com.myhealth.domain.repository.StrengthRepository
 import com.myhealth.domain.repository.VideoSessions
-import com.myhealth.domain.engine.strength.video.VideoEffort
 import com.myhealth.domain.repository.SuggestionRepository
 import com.myhealth.domain.util.Outcome
 import com.myhealth.resources.*
 import com.myhealth.ui.common.UiMessage
-import com.myhealth.ui.strength.SetLogRow
-import com.myhealth.ui.strength.nextTimeDetails
-import com.myhealth.ui.strength.toStrengthSetLog
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -66,11 +55,6 @@ private data class TrainingAction(
     val message: UiMessage? = null,
     val reviewReady: Boolean = false,
     val selectedDay: Long? = null,
-    /** The open [SetLogSheet]'s prescriptions (P16.2), from the most recent [prepareSetLog] call —
-     * `emptyMap()` until it resolves, in which case the sheet falls back to each row's own numbers. */
-    val setLogPrescriptions: Map<String, ExercisePrescription> = emptyMap(),
-    /** P29: the loads each exercise can use at the workout's place, for the sheet's loading hint. */
-    val setLogLadders: Map<String, LoadLadder> = emptyMap(),
 )
 
 /**
@@ -94,9 +78,6 @@ class TrainingViewModel(
     private val goalRepo: GoalRepository,
     private val settingsRepo: SettingsRepository,
     private val strengthRepo: StrengthRepository,
-    /** `AppGraph.currentBodyWeightKg` (P16.2) — what `strengthRepo.prescriptionFor` estimates an
-     * unlogged exercise's load from, for [prepareSetLog]. */
-    private val bodyWeightKg: suspend () -> Double,
     private val clock: PlatformClock,
     /** P26.5: estimates for video workouts done without the watch. */
     private val videoSessions: VideoSessions? = null,
@@ -164,8 +145,6 @@ class TrainingViewModel(
             message = act.message,
             reviewReady = act.reviewReady,
             workoutsById = workouts.associateBy { it.id },
-            setLogPrescriptions = act.setLogPrescriptions,
-            setLogLadders = act.setLogLadders,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), TrainingUiState())
 
@@ -214,61 +193,6 @@ class TrainingViewModel(
     fun markDone(sessionId: Long) = run(UiMessage.of(Res.string.training_session_marked_done)) {
         planRepo.setSessionStatus(sessionId, PlannedStatus.COMPLETED)
     }
-
-    /**
-     * Resolves today's prescription for every exercise of [workout] (P16.2) so the [SetLogSheet]
-     * about to open can pre-fill its rows from it, rather than from the workout's own stored
-     * numbers. Overwrites whatever a previous open left in [TrainingAction.setLogPrescriptions].
-     */
-    fun prepareSetLog(workout: StrengthWorkout) {
-        viewModelScope.launch {
-            val weight = bodyWeightKg()
-            val exercises = workout.exercises.map { it.exerciseId }.distinct().mapNotNull { ExerciseRegistry.byId(it) }
-            val prescriptions = exercises.associate { it.id to strengthRepo.prescriptionFor(it, weight, workout.place) }
-            val ladders = exercises.mapNotNull { e -> strengthRepo.ladderFor(e, workout.place)?.let { e.id to it } }.toMap()
-            action.update { it.copy(setLogPrescriptions = prescriptions, setLogLadders = ladders) }
-        }
-    }
-
-    /**
-     * "Mark done" on a `STRENGTH_*` session with a workout, once the [SetLogSheet] rows and
-     * per-exercise [feedback] are confirmed (P14.7, P16.2): writes the set logs — [rows] already
-     * excludes anything skipped — through `saveSetLogs`, which sets every exercise with a feedback
-     * to a level from what was logged and lets the session's workout follow it (P29.7), then marks
-     * the session done exactly like [markDone].
-     * The snackbar becomes "Next time: …" when at least one exercise actually advanced, else the
-     * plain "marked done" message (no rows logged, or nothing had a feedback).
-     */
-    fun completeStrengthSession(
-        session: PlannedSession,
-        rows: List<SetLogRow>,
-        feedback: Map<String, Feedback>,
-        place: TrainingPlace? = null,
-    ) {
-        viewModelScope.launch {
-            var message = UiMessage.of(Res.string.training_session_marked_done)
-            if (rows.isNotEmpty()) {
-                val now = clock.millis()
-                val logs = rows.map { it.toStrengthSetLog(session.day, session.id, now, feedback[it.exerciseId]) }
-                val newStates = when (val outcome = strengthRepo.saveSetLogs(logs, place, session.workoutId)) {
-                    is Outcome.Ok -> outcome.value
-                    is Outcome.Err -> emptyMap()
-                }
-                if (newStates.isNotEmpty()) {
-                    message = UiMessage.of(Res.string.training_next_time_format, nextTimeDetails(rows, newStates))
-                }
-            }
-            planRepo.setSessionStatus(session.id, PlannedStatus.COMPLETED)
-            action.update { it.copy(message = message, setLogPrescriptions = emptyMap(), setLogLadders = emptyMap()) }
-        }
-    }
-
-    /** P26.5: "Mark done" on a video workout — an estimate unless a recording is linked. */
-    fun markVideoDone(sessionId: Long, durationMin: Int, effort: VideoEffort) =
-        run(UiMessage.of(Res.string.training_session_marked_done)) {
-            videoSessions?.markDone(sessionId, durationMin, effort)
-                ?: planRepo.setSessionStatus(sessionId, PlannedStatus.COMPLETED)
-        }
 
     fun skip(sessionId: Long) = run(UiMessage.of(Res.string.training_session_skipped)) {
         videoSessions?.releaseEstimate(sessionId)

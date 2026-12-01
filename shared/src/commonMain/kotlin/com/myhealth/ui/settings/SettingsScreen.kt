@@ -122,6 +122,7 @@ private fun SettingsContent(
             item { Text(stringResource(Res.string.settings_no_profile)) }
         }
         item { AppPreferencesSection(settings = state.settings, onSettingsChange = onSettingsChange) }
+        item { WorkoutSessionSection(settings = state.settings, onSettingsChange = onSettingsChange) }
         item {
             AdvancedSection(
                 settings = state.settings,

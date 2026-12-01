@@ -115,4 +115,8 @@ data class AppSettings(
      * suggest" on the Cycle screen). Stored as the *excluded* kinds, so a kind added later is on.
      */
     val periodSessionKinds: Set<PeriodSessionKind> = PeriodSessionKind.ALL,
+    /** P30: ticking a set on the session screen starts the rest countdown (Settings › Workout sessions). */
+    val restTimerEnabled: Boolean = true,
+    /** P30: the phone vibrates when that rest is over; only matters while [restTimerEnabled]. */
+    val restTimerVibrates: Boolean = true,
 )

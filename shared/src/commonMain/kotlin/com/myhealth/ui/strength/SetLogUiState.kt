@@ -1,15 +1,11 @@
 package com.myhealth.ui.strength
 
-import com.myhealth.domain.engine.strength.ExerciseRegistry
-import com.myhealth.domain.engine.strength.ExerciseCatalog
 import com.myhealth.domain.engine.strength.ProgressionDefaults
 import com.myhealth.domain.model.ExercisePrescription
 import com.myhealth.domain.model.ExerciseProgress
-import com.myhealth.domain.model.Feedback
-import com.myhealth.domain.model.StrengthSetLog
-import com.myhealth.domain.model.StrengthWorkout
 
-/** One editable set of [SetLogSheet] — a row of `StrengthWorkoutExercise` expanded per set. */
+/** One logged set as the "Next time: …" snackbar counts and names it (P30: the session screen's
+ * logs; before that the set-log sheet's rows). */
 data class SetLogRow(
     val exerciseId: String,
     val exerciseName: String,
@@ -19,59 +15,6 @@ data class SetLogRow(
     val loadKg: Double?,
     val skipped: Boolean = false,
 )
-
-/**
- * One [SetLogRow] per set of every row in [workout] — what [SetLogSheet] starts from.
- *
- * P29.7 (owner's decision): the workout's own numbers, i.e. what the AI or the owner set for it
- * (§4.2 "Mark done", P14.7). [prescriptions] (the exercise's level, P16.2) only fills a load the
- * row does not have, such as a substituted exercise in a built-in workout; a row marked bodyweight
- * stays without one.
- */
-fun setLogRowsFor(
-    workout: StrengthWorkout,
-    prescriptions: Map<String, ExercisePrescription> = emptyMap(),
-): List<SetLogRow> = workout.exercises.flatMap { row ->
-    val name = ExerciseRegistry.byId(row.exerciseId)?.name ?: row.exerciseId
-    val prescription = prescriptions[row.exerciseId]
-    (0 until row.sets).map { setIndex ->
-        SetLogRow(
-            exerciseId = row.exerciseId,
-            exerciseName = name,
-            setIndex = setIndex,
-            reps = row.reps ?: prescription?.reps.takeIf { row.seconds == null },
-            seconds = row.seconds ?: prescription?.seconds.takeIf { row.reps == null },
-            loadKg = if (row.isBodyweight) row.loadKg else row.loadKg ?: prescription?.loadKg,
-        )
-    }
-}
-
-/** [row] as the [StrengthSetLog] the repository stores, once the caller supplies the header the
- * flat table needs (§2.2.7): the day, the planned session it completes, a write timestamp, and the
- * per-exercise [feedback] chosen in the sheet's segmented buttons (P16.2). */
-fun SetLogRow.toStrengthSetLog(
-    day: Long,
-    plannedSessionId: Long,
-    completedAtMillis: Long,
-    feedback: Feedback?,
-): StrengthSetLog = StrengthSetLog(
-    id = 0L,
-    day = day,
-    plannedSessionId = plannedSessionId,
-    exerciseId = exerciseId,
-    setIndex = setIndex,
-    reps = reps,
-    seconds = seconds,
-    loadKg = loadKg,
-    completedAtMillis = completedAtMillis,
-    feedback = feedback,
-)
-
-/** The distinct exercises of [rows], in first-appearance order, each defaulted to [Feedback.HARD]
- * — what the sheet's per-exercise segmented-button row starts from (PLAN §P16 "load progression":
- * "four segmented buttons, default `HARD`", `slui01`). */
-fun defaultFeedbackByExercise(rows: List<SetLogRow>): Map<String, Feedback> =
-    rows.distinctBy { it.exerciseId }.associate { it.exerciseId to Feedback.HARD }
 
 /**
  * "Bench press 3 × 9 @ 50 kg; Squat 3 × 6 @ 42.5 kg" (`slui03`) — the detail half of the "Next

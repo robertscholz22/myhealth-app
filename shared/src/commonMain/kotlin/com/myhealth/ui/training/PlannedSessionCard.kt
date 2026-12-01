@@ -60,6 +60,8 @@ data class PlannedSessionActions(
     val onSkip: (Long) -> Unit = {},
     val onReopen: (Long) -> Unit = {},
     val onDelete: (Long) -> Unit = {},
+    /** P30: a tap on the card opens the session screen. */
+    val onOpen: ((Long) -> Unit)? = null,
 )
 
 /**
@@ -90,8 +92,11 @@ fun PlannedSessionCard(
     /** P28: the AI planned or last changed this session. */
     plannedWithAi: Boolean = false,
 ) {
+    val open = actions.onOpen
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (open != null) Modifier.clickable { open(session.id) }.testTag("planned_card_${session.id}") else Modifier),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {

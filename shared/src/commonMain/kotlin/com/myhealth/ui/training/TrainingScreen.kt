@@ -51,8 +51,6 @@ import com.myhealth.domain.model.TrainingPhase
 import com.myhealth.ui.common.EmptyState
 import com.myhealth.ui.common.CARD_CORNER_RADIUS
 import com.myhealth.ui.common.SCREEN_PADDING
-import com.myhealth.ui.strength.SetLogSheet
-import com.myhealth.ui.strength.VideoDoneSheet
 import com.myhealth.ui.common.SectionCard
 import com.myhealth.ui.theme.MyHealthTheme
 
@@ -64,6 +62,8 @@ data class TrainingNavActions(
     val onOpenActivity: (Long) -> Unit = {},
     /** `(eventId, day)`: the event editor, for a match / training / race row. */
     val onEditEvent: (Long, Long) -> Unit = { _, _ -> },
+    /** P30: a session's screen; `finish` opens its Finish sheet at once (Mark done of a workout). */
+    val onOpenSession: (id: Long, finish: Boolean) -> Unit = { _, _ -> },
 )
 
 /**
@@ -82,15 +82,12 @@ fun TrainingScreen(nav: TrainingNavActions, modifier: Modifier = Modifier) {
             goalRepo = graph.goalRepo,
             settingsRepo = graph.settings,
             strengthRepo = graph.strengthRepo,
-            bodyWeightKg = graph.currentBodyWeightKg,
             clock = graph.clock,
             videoSessions = graph.videoSessions,
         )
     }
     val state by vm.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
-    var setLogSession by remember { mutableStateOf<PlannedSession?>(null) }
-    var videoDoneSession by remember { mutableStateOf<PlannedSession?>(null) }
 
     LaunchedEffect(state.message) {
         state.message?.let {
@@ -127,16 +124,14 @@ fun TrainingScreen(nav: TrainingNavActions, modifier: Modifier = Modifier) {
                 onToggleLock = { session -> vm.setLocked(session.id, !session.locked) },
                 onEdit = nav.onEditSession,
                 onMarkDone = { id ->
-                    onMarkDoneRequested(
-                        state = state,
-                        sessionId = id,
-                        markDone = vm::markDone,
-                        openVideoDone = { session -> videoDoneSession = session },
-                    ) { session -> setLogSession = session }
+                    // P30: a workout's sets (or a video's minutes) are logged on its session screen.
+                    val session = state.week.days.flatMap { it.planned }.firstOrNull { it.id == id }
+                    if (session?.workoutId != null) nav.onOpenSession(id, true) else vm.markDone(id)
                 },
                 onSkip = vm::skip,
                 onReopen = vm::reopen,
                 onDelete = confirmDelete,
+                onOpen = { id -> nav.onOpenSession(id, false) },
             ),
             nav = nav,
             onPreviousWeek = vm::showPreviousWeek,
@@ -145,62 +140,6 @@ fun TrainingScreen(nav: TrainingNavActions, modifier: Modifier = Modifier) {
             onGenerate = vm::generateSuggestions,
             modifier = Modifier.fillMaxSize().padding(innerPadding),
         )
-    }
-
-    videoDoneSession?.let { session ->
-        val workout = session.workoutId?.let { state.workoutsById[it] }
-        if (workout == null) {
-            videoDoneSession = null
-        } else {
-            VideoDoneSheet(
-                name = workout.name,
-                defaultMinutes = workout.estimatedMinutes,
-                hasRecording = session.linkedActivityId != null,
-                onDone = { minutes, effort ->
-                    vm.markVideoDone(session.id, minutes, effort)
-                    videoDoneSession = null
-                },
-                onDismiss = { videoDoneSession = null },
-            )
-        }
-    }
-
-    setLogSession?.let { session ->
-        val workout = session.workoutId?.let { state.workoutsById[it] }
-        if (workout == null) {
-            setLogSession = null
-        } else {
-            LaunchedEffect(workout.id) { vm.prepareSetLog(workout) }
-            SetLogSheet(
-                workout = workout,
-                prescriptions = state.setLogPrescriptions,
-                ladders = state.setLogLadders,
-                onSave = { rows, feedback ->
-                    vm.completeStrengthSession(session, rows, feedback, workout.place)
-                    setLogSession = null
-                },
-                onSkip = { vm.markDone(session.id); setLogSession = null },
-                onDismiss = { setLogSession = null },
-            )
-        }
-    }
-}
-
-/** "Mark done" opens the optional [SetLogSheet] only when the session carries a workout that has
- * actually loaded yet (P14.7); otherwise it behaves exactly as before. */
-private fun onMarkDoneRequested(
-    state: TrainingUiState,
-    sessionId: Long,
-    markDone: (Long) -> Unit,
-    openVideoDone: (PlannedSession) -> Unit = {},
-    openSetLog: (PlannedSession) -> Unit,
-) {
-    val session = state.week.days.flatMap { it.planned }.firstOrNull { it.id == sessionId }
-    val workout = session?.workoutId?.let { state.workoutsById[it] }
-    when {
-        session == null || workout == null -> markDone(sessionId)
-        workout.isVideo -> openVideoDone(session) // P26.5: no set log for a video, an estimate instead
-        else -> openSetLog(session)
     }
 }
 

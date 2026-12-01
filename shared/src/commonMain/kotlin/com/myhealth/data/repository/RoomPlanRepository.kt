@@ -49,6 +49,9 @@ class RoomPlanRepository(
     override suspend fun getPlan(id: Long): TrainingPlan? =
         withContext(ioDispatcher) { planDao.getById(id)?.toDomain() }
 
+    override fun observeSession(id: Long): Flow<PlannedSession?> =
+        planDao.observeSessionById(id).map { it?.toDomain() }
+
     override suspend fun getSession(id: Long): PlannedSession? =
         withContext(ioDispatcher) { planDao.getSessionById(id)?.toDomain() }
 

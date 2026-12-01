@@ -17,6 +17,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import com.myhealth.resources.*
 import com.myhealth.ui.common.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,6 +62,8 @@ fun AgendaList(
     onOpenDay: (Long) -> Unit,
     onOpenActivity: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    /** P30: a planned session opens its session screen. */
+    onOpenSession: (Long) -> Unit = {},
 ) {
     val events = day?.events.orEmpty()
     val planned = day?.planned.orEmpty()
@@ -87,7 +90,7 @@ fun AgendaList(
                 subtitle = occurrence.type.displayName(),
             )
         }
-        items(planned, key = { "planned-${it.id}" }) { session -> PlannedAgendaRow(session) }
+        items(planned, key = { "planned-${it.id}" }) { session -> PlannedAgendaRow(session, onClick = { onOpenSession(session.id) }) }
         items(activities, key = { "activity-${it.id}" }) { activity ->
             ActivityAgendaRow(activity = activity, onClick = { onOpenActivity(activity.id) })
         }
@@ -116,11 +119,13 @@ private fun AgendaHeader(date: LocalDate, onOpenDay: () -> Unit) {
 }
 
 @Composable
-private fun PlannedAgendaRow(session: PlannedSession) {
+private fun PlannedAgendaRow(session: PlannedSession, onClick: () -> Unit) {
     AgendaRow(
         lead = formatMinuteOfDay(session.startMinuteOfDay) ?: stringResource(Res.string.agenda_planned_lead),
         title = session.sessionType.displayName(),
         subtitle = "${session.sportType.displayName()} · ${session.status.displayName()}",
+        onClick = onClick,
+        testTag = "agenda_planned_${session.id}",
     )
 }
 
@@ -154,9 +159,13 @@ private fun ActivityAgendaRow(activity: ActivitySummary, onClick: () -> Unit) {
 }
 
 @Composable
-private fun AgendaRow(lead: String, title: String, subtitle: String) {
+private fun AgendaRow(lead: String, title: String, subtitle: String, onClick: (() -> Unit)? = null, testTag: String? = null) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(

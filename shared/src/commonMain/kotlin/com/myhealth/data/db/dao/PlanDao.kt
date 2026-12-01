@@ -46,6 +46,10 @@ interface PlanDao {
     @Query("SELECT * FROM planned_session WHERE id = :id")
     suspend fun getSessionById(id: Long): PlannedSessionEntity?
 
+    /** P30: one session, live — the session screen. */
+    @Query("SELECT * FROM planned_session WHERE id = :id")
+    fun observeSessionById(id: Long): Flow<PlannedSessionEntity?>
+
     @Query("DELETE FROM planned_session WHERE id = :id")
     suspend fun deleteSessionById(id: Long)
 

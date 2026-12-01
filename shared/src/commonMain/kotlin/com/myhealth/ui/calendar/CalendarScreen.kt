@@ -50,6 +50,8 @@ fun CalendarScreen(
     onAddEvent: (Long) -> Unit,
     onOpenActivity: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    /** P30: a planned session in the agenda opens its session screen. */
+    onOpenSession: (Long) -> Unit = {},
 ) {
     val vm = rememberDayVmWithSavedState { graph, handle ->
         CalendarViewModel(graph.calendarRepo, graph.cycleRepo, handle, graph.clock)
@@ -66,6 +68,7 @@ fun CalendarScreen(
         onAddEvent = onAddEvent,
         onOpenActivity = onOpenActivity,
         modifier = modifier,
+        onOpenSession = onOpenSession,
     )
 }
 
@@ -81,6 +84,7 @@ private fun CalendarContent(
     onAddEvent: (Long) -> Unit,
     onOpenActivity: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenSession: (Long) -> Unit = {},
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -118,6 +122,7 @@ private fun CalendarContent(
                     onSelectDay = onSelectDay,
                     onOpenDay = onOpenDay,
                     onOpenActivity = onOpenActivity,
+                    onOpenSession = onOpenSession,
                 )
             }
         }
@@ -190,6 +195,7 @@ private fun WeekPager(
     onSelectDay: (Long) -> Unit,
     onOpenDay: (Long) -> Unit,
     onOpenActivity: (Long) -> Unit,
+    onOpenSession: (Long) -> Unit,
 ) {
     val base = remember { weekDays(state.anchorDate).first() }
     val pagerState = rememberPagerState(initialPage = PAGE_CENTER) { PAGE_COUNT }
@@ -226,6 +232,7 @@ private fun WeekPager(
             onOpenDay = onOpenDay,
             onOpenActivity = onOpenActivity,
             modifier = Modifier.fillMaxSize(),
+            onOpenSession = onOpenSession,
         )
     }
 }

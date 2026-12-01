@@ -46,6 +46,8 @@ class DataStoreSettingsRepository(private val dataStore: DataStore<Preferences>)
         periodSessionKinds = this[SettingsKeys.PERIOD_EXCLUDED_KINDS].orEmpty().let { off ->
             PeriodSessionKind.ALL.filterTo(mutableSetOf()) { it.name !in off }
         },
+        restTimerEnabled = this[SettingsKeys.REST_TIMER_ENABLED] ?: defaults.restTimerEnabled,
+        restTimerVibrates = this[SettingsKeys.REST_TIMER_VIBRATES] ?: defaults.restTimerVibrates,
     )
 
     override suspend fun update(transform: (AppSettings) -> AppSettings) {
@@ -68,6 +70,8 @@ class DataStoreSettingsRepository(private val dataStore: DataStore<Preferences>)
             prefs[SettingsKeys.CALENDAR_IMPORT] = next.calendarImportJson
             prefs[SettingsKeys.PERIOD_EXCLUDED_KINDS] =
                 (PeriodSessionKind.ALL - next.periodSessionKinds).mapTo(mutableSetOf()) { it.name }
+            prefs[SettingsKeys.REST_TIMER_ENABLED] = next.restTimerEnabled
+            prefs[SettingsKeys.REST_TIMER_VIBRATES] = next.restTimerVibrates
         }
     }
 

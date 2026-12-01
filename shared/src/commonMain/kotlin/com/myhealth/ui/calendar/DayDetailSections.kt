@@ -25,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import com.myhealth.resources.*
 import com.myhealth.ui.common.mathRound
 import com.myhealth.ui.common.stringResource
@@ -148,6 +149,7 @@ internal fun PlannedSection(
     sessions: List<PlannedSession>,
     onSetStatus: (Long, PlannedStatus) -> Unit,
     onEdit: (Long) -> Unit,
+    onOpen: (id: Long, finish: Boolean) -> Unit = { _, _ -> },
 ) {
     SectionCard(title = stringResource(Res.string.daydetail_section_planned)) {
         if (sessions.isEmpty()) {
@@ -155,7 +157,10 @@ internal fun PlannedSection(
             return@SectionCard
         }
         sessions.forEach { session ->
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().clickable { onOpen(session.id, false) }.testTag("daydetail_planned_${session.id}"),
+            ) {
                 SportIcon(session.sportType.group, modifier = Modifier.padding(end = 12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(text = session.sessionType.displayName(), style = MaterialTheme.typography.bodyLarge)
@@ -168,7 +173,8 @@ internal fun PlannedSection(
                 OverflowMenu(
                     listOf(
                         stringResource(Res.string.daydetail_action_mark_done) to {
-                            onSetStatus(session.id, PlannedStatus.COMPLETED)
+                            // P30: a workout's sets are logged on its session screen.
+                            if (session.workoutId != null) onOpen(session.id, true) else onSetStatus(session.id, PlannedStatus.COMPLETED)
                         },
                         stringResource(Res.string.daydetail_action_skip) to {
                             onSetStatus(session.id, PlannedStatus.SKIPPED)

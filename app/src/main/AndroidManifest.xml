@@ -19,6 +19,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Calendar import: read-only, asked for only when the owner sets it up. -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <!-- P30: a short buzz when the rest between two sets is over (a normal permission). -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <!--

@@ -35,8 +35,6 @@ import com.myhealth.domain.repository.NutritionRepository
 import com.myhealth.domain.repository.PlanRepository
 import com.myhealth.domain.repository.ProfileRepository
 import com.myhealth.domain.repository.StrengthRepository
-import com.myhealth.domain.repository.VideoSessions
-import com.myhealth.domain.engine.strength.video.VideoEffort
 import com.myhealth.domain.model.StrengthWorkout
 import com.myhealth.domain.repository.SuggestionRepository
 import com.myhealth.domain.repository.SyncStateRepository
@@ -135,8 +133,6 @@ class TodayViewModel(
     private val strengthRepo: StrengthRepository,
     clock: PlatformClock,
     private val settingsRepo: SettingsRepository? = null,
-    /** P26.5: estimates for video workouts done without the watch. */
-    private val videoSessions: VideoSessions? = null,
 ) : ViewModel() {
 
     private val today = clock.today().toEpochDays()
@@ -319,14 +315,6 @@ class TodayViewModel(
     /** "Done" on the plan card (§4.2 Today, section 2). */
     fun markPlannedDone(sessionId: Long) {
         viewModelScope.launch { planRepo.setSessionStatus(sessionId, PlannedStatus.COMPLETED) }
-    }
-
-    /** P26.5: "Mark done" on a video workout — an estimate unless a recording is linked. */
-    fun markVideoDone(sessionId: Long, durationMin: Int, effort: VideoEffort) {
-        viewModelScope.launch {
-            videoSessions?.markDone(sessionId, durationMin, effort)
-                ?: planRepo.setSessionStatus(sessionId, PlannedStatus.COMPLETED)
-        }
     }
 
     /** Accepting a suggestion (P3.7): links it (upgrading a `SOCCER_MATCH` event's activity sport

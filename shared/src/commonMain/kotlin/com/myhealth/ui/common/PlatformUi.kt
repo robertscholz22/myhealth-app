@@ -72,3 +72,11 @@ expect suspend fun loadHalfSizeImage(path: String): ImageBitmap?
 /** P27: remembers the system share sheet for plain text (it offers Copy, messengers, mail…). */
 @Composable
 expect fun rememberTextSharer(): (text: String) -> Unit
+
+/** P30: keeps the screen from dimming and locking while it is in the composition (a session in progress). */
+@Composable
+expect fun KeepScreenOn()
+
+/** P30: remembers a short vibration (the rest between two sets is over). Does nothing where there is no vibrator. */
+@Composable
+expect fun rememberVibrate(): () -> Unit

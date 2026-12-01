@@ -34,7 +34,7 @@ the Result column below is still the 0.9.5 run of session 30.
 | TD2 | Sync from Today | Tap Sync now | Sync runs; new Health Connect data appears; a failure shows "Sync failed: …" | PASS |
 | TD3 | Open sections | Tap the nutrition card, the plan card, the load card, an activity, Day detail | Each opens its screen (diary, Training/review, Load, activity detail, Day detail) | PASS (POLISH-23) |
 | TD4 | Suggested activity links | With an activity on a day with a matching event, accept or dismiss the suggested link | Accept links the activity to the event; dismiss hides the suggestion | PART — POLISH-25, POLISH-26, POLISH-48 |
-| TD5 | Plan card actions | Today's planned session → Done / Review | Done marks it done; Review opens the suggestion review | PART — Done works; Review not shown in the tested state |
+| TD5 | Plan card actions | Today's planned session → tap / Done / Review | Tap opens the session screen; Done marks it done (a session with a workout opens the session screen's Finish sheet); Review opens the suggestion review | PART — tap and Done work (P30); Review not shown in the tested state |
 | TD6 | Recovery and cycle cards | Read the recovery card; tap the cycle card | Score with confidence or a clear empty state; cycle card opens Cycle | PASS |
 | TD7 | Day rollover | Leave the app in memory past midnight, reopen | Today shows the new day: diary total, plan, cycle day | FAIL — BUG-30 |
 
@@ -52,6 +52,7 @@ the Result column below is still the 0.9.5 run of session 30.
 | CA8 | All-day event | New event → All day on → Save | Shown as "All day", no start time | PASS |
 | CA9 | Race event | Type race → target distance (and empty distance) → Save | Saved with distance; empty distance blocked with a visible error | PART — POLISH-31 |
 | CA10 | Repeat every N weeks | Weekly, repeat every 2 weeks, no end date | Occurrences every second week, open-ended | PASS |
+| CA12 | Open a planned session | Week agenda → tap a planned session | The session screen (ST22) | PASS (P30) |
 | CA11 | Add from a selected day | Select a day → New event; tap an activity in the day's agenda | Date is prefilled with the selected day; activity opens its detail | PASS |
 
 ## 4. Day detail
@@ -60,7 +61,7 @@ the Result column below is still the 0.9.5 run of session 30.
 |---|---|---|---|---|
 | DD1 | Read a day | Calendar → a day | Events, planned sessions, activities, meals, sleep, targets vs intake, load; previous/next day | PASS |
 | DD2 | Link an activity to an event | Event → Link activity → pick → (Manage link → Unlink) | "Activity linked." / "Activity unlinked."; the activity shows the linked event | PASS |
-| DD3 | Mark a planned session done / skipped | Planned session → Mark done / Skip | Status changes, "Session marked …" | PASS |
+| DD3 | Open / mark a planned session | Tap the planned session; ⋮ → Mark done / Skip | Tap opens the session screen; Mark done on a session with a workout opens it with the Finish sheet, otherwise "Session marked …" | PASS (P30) |
 | DD4 | Open from the day | Tap a meal, an activity, an event | Opens diary for that day, activity detail, event edit | PART — POLISH-45, POLISH-58 |
 | DD5 | Sleep and cycle on a day | Open a day with synced sleep; with cycle tracking on | Sleep stages and score; cycle phase (predicted marked as such) | PASS |
 
@@ -73,7 +74,7 @@ the Result column below is still the 0.9.5 run of session 30.
 | TR3 | Regenerate | Training → Regenerate (also after a calendar change: "Calendar changed — regenerate") | New proposal replaces the earlier suggested sessions; locked and hand-planned sessions stay | FAIL — BUG-24 |
 | TR4 | Add a session by hand | + Session → sport, type, intensity, duration, distance, start time, lock → Save | Session on its day, shown as locked when locked | PASS |
 | TR5 | Edit / delete a session | Session → Edit → change → Save; Delete | Change saved; "Session deleted." | PASS (POLISH-50, POLISH-49) |
-| TR6 | Done / skip / reopen | Session → Mark done, Skip, Reopen | Status changes with a message | PASS |
+| TR6 | Done / skip / reopen | Session card → tap; ⋮ → Mark done, Skip, Reopen | Tap opens the session screen; Mark done on a session with a workout opens its Finish sheet; status changes with a message | PASS (P30) |
 | TR7 | Lock / unlock | Session → lock toggle | "Session locked." / "Session unlocked."; regenerate keeps it | PASS |
 | TR8 | Browse weeks | Previous week / Next week | Planned vs target vs actual per week; phase badge only from a covering batch | PASS (POLISH-41) |
 | TR9 | Session steps | An interval / structured session → Show steps / Hide steps | Warm-up, repeats with recovery, cool-down with targets | PART — in a recovery week the interval run has no steps by design (POLISH-62); not reachable in a build week on this data |
@@ -92,7 +93,7 @@ the Result column below is still the 0.9.5 run of session 30.
 | ST5 | Workout validation | Save without name / a row without sets / reps and seconds both set | Field errors, no save | PART — POLISH-28 |
 | ST6 | Duplicate / delete a workout | More actions → Duplicate; Delete | Copy appears; deleted workout gone, planned sessions keep their record | PART — POLISH-30 |
 | ST7 | Plan a workout for a day | More actions → Plan for a day… | "Workout planned."; session on that day in Training | PASS (POLISH-29) |
-| ST8 | Log sets with feedback | Training → strength session → Mark done → log sets, feedback (too easy … too hard) → Finish; or Skip logging | Session done; next time's load/reps progress ("Next time: …") | PASS (POLISH-51) |
+| ST8 | Log sets with feedback | Open a strength session → tick sets, rate each exercise (too easy … too hard) → Finish → Save; or ⋮ → Mark done → Finish sheet with "Log the N sets not ticked as planned" on → Save | Session done; levels and the workout follow; "Next time: …" | PASS (P30) |
 | ST9 | Use in suggestions | Workouts → toggle "Use in suggestions" off | Workout no longer picked by the suggester | PASS |
 | ST10 | Mobility on rest days | Settings → Mobility on rest days on → generate | Rest days carry a mobility routine chosen from muscle load | PASS |
 | ST11 | My equipment | Settings → Strength → select equipment | Exercises/workouts only use the selection; "Show all equipment" lifts the filter | PART — POLISH-53 |
@@ -101,9 +102,17 @@ the Result column below is still the 0.9.5 run of session 30.
 | ST14 | Mobility session | A planned mobility routine → open, read exercises, Mark done | Routine name and exercises shown; done without set logging or with its own log | PASS |
 | ST15 | My weights | Settings → Strength → My weights → Home: bar and plates (kg × pieces), dumbbells, kettlebells; Gym left off | A "Possible: …" line per kind (e.g. "20–50 kg in 10 kg steps", "8, 12, 16, 24 kg"); the Settings row reads "Home: … · Gym: fixed steps"; 2.5 and 1.25 shown as typed | PASS |
 | ST16 | Workout place | Workout editor → Home / Gym chips; a new workout once home weights exist | New workouts start at Home; the list shows the place; loads follow that place's weights | PASS |
-| ST17 | Loading hint | Mark done on a Home workout → set log | "20 kg bar + each side: 5 + 2.5 + 1.25", "2 kg handle + each side: …", "Next: 16 kg", "Heaviest here"; prefilled loads are ones the weights can make | PASS |
+| ST17 | Loading hint | Open a Home workout's session (before P30: the set log) | "20 kg bar + each side: 5 + 2.5 + 1.25", "2 kg handle + each side: …", "Next: 16 kg", "Heaviest here"; prefilled loads are ones the weights can make | PASS |
 | ST18 | At the top of the weights | Home kettlebells 8 / 12 only; Too easy on the swing twice | "Next time: … 3 × 12 @ 12 kg", then "3 × 14 @ 12 kg": reps past the 8–12 range, no heavier bell invented | PASS |
 | ST19 | The workout follows what I log | An AI workout (squat 3 × 5 @ 60 kg, swing 3 × 10 @ 16, goblet squat 3 × 10 @ 12, push-up 3 × 10, plank 2 × 40 s) → Mark done; squat Too hard, swing Too easy, goblet squat logged with 12 reps and Hard, push-up and plank Easy → Save | The set log starts at the workout's 60 kg × 5 (not the level's estimate). "Next time: Barbell back squat 3 × 5 @ 57.5 kg; Kettlebell swing 3 × 12 @ 16 kg; Goblet squat 3 × 12 @ 12 kg; Push-up 3 × 11; Plank 2 × 45 s"; the card and the next set log show the same; the AI sees those rows and levels. A video workout or a family member's keeps its rows; a gym level above the home weights stays | PASS |
+| ST22 | Open a planned session | Calendar (week agenda; month → day → Day detail), a Training card or Today's row → tap | Session screen: sport, intensity, target line, AI badge, Why, Details, structure steps; workout name, place, minutes, notes (Show more); a card per row in order with figure, "4 × 8 @ 20 kg · rest 75 s", the row's note and its sets | PASS (P30) |
+| ST23 | Tick a set, rest | Tick a set | Ticked, "N of M sets"; "Rest 1:15" with +15 s / Skip counts down and the phone vibrates at zero; the screen stays on | PASS (P30) |
+| ST24 | What I actually did | Tap a set's numbers → reps −1, kg + one step → Done | The set ticks with those numbers; the card's later unticked sets show them | PASS (P30) |
+| ST25 | Feedback per exercise | Tick all sets of an exercise (tick-all) | The card turns green and asks "How did it feel?" — under the exercise's last card only when it is in the workout twice; the choice is stored at once | PASS (P30) |
+| ST26 | Survives a closed app | Force-stop, open the session again | Ticks and ratings still there | PASS (P30) |
+| ST27 | Finish | Finish → only the unrated exercises (Hard preselected) → Save; Reopen → Finish again | "Next time: …" with the workout's own number of sets, an exercise in it twice left out; read-only view ("Not done", "Felt: …") with Reopen; finishing again gives the same levels | PASS (P30) |
+| ST28 | Video and run sessions | Open a video workout's session; a run with intervals | Video: exercises without ticks, Watch video, Mark done → effort sheet → "Completed · Linked", Open the recording; run: every step, zone chip, Mark done; Delete → confirm → back | PASS (P30) |
+| ST29 | Rest timer and vibration switches | Settings › Workout sessions, or the session's ⋮ → Turn off vibration / rest timer | Vibration off: the rest runs out silently; timer off: a tick starts no rest and the vibration switch is greyed; on again: the rest bar is back | PASS (P30) |
 
 ## 7. Goals
 
@@ -319,6 +328,7 @@ Added for 0.13.0 (schema 14); AI12–AI15 for 0.14.0 (schema 15, VERIFICATION se
 | SE5 | App preferences | Theme, wallpaper colours, sync interval, suggestion horizon, treadmill in PRs, Open Food Facts contact | Applied immediately / on next sync | FAIL — BUG-27; POLISH-43 (in part) |
 | SE6 | Maintenance | Remove orphaned import data; Recompute training load | Confirmations and result messages | PASS |
 | SE7 | Garmin direct (experimental) | Toggle and open | Screen explains the experimental client; nothing breaks | PART — POLISH-44 |
+| SE9 | Workout sessions | Rest timer after each set; Vibrate when the rest is over | Used by the session screen at once; vibration greyed while the timer is off | PASS (P30) |
 | SE8 | HR overrides | Resting HR and max HR override → Zones & paces | Zones recomputed from the overrides; cleared → measured values | PART — BUG-27 (override fields) |
 
 ## 20. Across the app

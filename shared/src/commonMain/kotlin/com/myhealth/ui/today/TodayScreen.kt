@@ -21,7 +21,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import com.myhealth.ui.strength.VideoDoneSheet
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.clickable
@@ -71,6 +70,8 @@ fun TodayScreen(
     onOpenBody: () -> Unit = {},
     onOpenSleep: () -> Unit = {},
     onOpenIntegrations: () -> Unit = {},
+    /** P30: a planned session's screen; `finish` opens its Finish sheet at once (Done on a workout). */
+    onOpenSession: (id: Long, finish: Boolean) -> Unit = { _, _ -> },
 ) {
     val vm = rememberDayVm { graph ->
         TodayViewModel(
@@ -90,26 +91,9 @@ fun TodayScreen(
             graph.strengthRepo,
             graph.clock,
             graph.settings,
-            graph.videoSessions,
         )
     }
     val state by vm.state.collectAsStateWithLifecycle()
-    var videoDoneId by remember { mutableStateOf<Long?>(null) }
-    val videoDoneSession = state.plannedToday.firstOrNull { it.id == videoDoneId }
-    val videoDoneWorkout = videoDoneSession?.workoutId?.let { state.videoWorkouts[it] }
-    if (videoDoneSession != null && videoDoneWorkout != null) {
-        VideoDoneSheet(
-            name = videoDoneWorkout.name,
-            defaultMinutes = videoDoneWorkout.estimatedMinutes,
-            hasRecording = videoDoneSession.linkedActivityId != null,
-            onDone = { minutes, effort ->
-                vm.markVideoDone(videoDoneSession.id, minutes, effort)
-                videoDoneId = null
-            },
-            onDismiss = { videoDoneId = null },
-        )
-    }
-
     TodayContent(
         state = state,
         onSyncNow = vm::syncNow,
@@ -120,9 +104,11 @@ fun TodayScreen(
         onAcceptSuggestion = vm::acceptSuggestion,
         onDismissSuggestion = vm::dismissSuggestion,
         onMarkPlannedDone = { id ->
+            // P30: a workout's sets (or a video's minutes) are logged on its session screen.
             val session = state.plannedToday.firstOrNull { it.id == id }
-            if (session?.workoutId?.let { state.videoWorkouts[it] } != null) videoDoneId = id else vm.markPlannedDone(id)
+            if (session?.workoutId != null) onOpenSession(id, true) else vm.markPlannedDone(id)
         },
+        onOpenSession = { id -> onOpenSession(id, false) },
         onOpenTraining = onOpenTraining,
         onReviewSuggestions = onReviewSuggestions,
         onOpenCycle = onOpenCycle,
@@ -152,6 +138,7 @@ internal fun TodayContent(
     onOpenBody: () -> Unit = {},
     onOpenSleep: () -> Unit = {},
     onOpenIntegrations: () -> Unit = {},
+    onOpenSession: (Long) -> Unit = {},
 ) {
     // P8.6 — pull down anywhere on Today to run the same sync as the banner's "Sync now".
     PullToRefreshBox(
@@ -175,6 +162,7 @@ internal fun TodayContent(
             onOpenBody = onOpenBody,
             onOpenSleep = onOpenSleep,
             onOpenIntegrations = onOpenIntegrations,
+            onOpenSession = onOpenSession,
         )
     }
 }
@@ -197,6 +185,7 @@ private fun TodayList(
     onOpenBody: () -> Unit = {},
     onOpenSleep: () -> Unit = {},
     onOpenIntegrations: () -> Unit = {},
+    onOpenSession: (Long) -> Unit = {},
 ) {
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -216,6 +205,7 @@ private fun TodayList(
                 hrZoneModel = state.hrZoneModel,
                 videoWorkouts = state.videoWorkouts,
                 onMarkDone = onMarkPlannedDone,
+                onOpenSession = onOpenSession,
                 onReviewSuggestions = onReviewSuggestions,
                 onOpenTraining = onOpenTraining,
             )

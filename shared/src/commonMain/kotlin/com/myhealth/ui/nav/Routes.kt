@@ -13,6 +13,8 @@ import kotlinx.serialization.Serializable
 @Serializable data object TrainingRoute
 @Serializable data object SuggestionReviewRoute
 @Serializable data class PlannedSessionEditRoute(val id: Long = -1, val epochDay: Long = -1)
+/** P30: one planned session — its details, and its sets to tick off. [finish] opens Finish at once. */
+@Serializable data class PlannedSessionRoute(val id: Long, val finish: Boolean = false)
 @Serializable data object ActivitiesRoute
 @Serializable data class ActivityDetailRoute(val id: Long)
 @Serializable data object NutritionRoute

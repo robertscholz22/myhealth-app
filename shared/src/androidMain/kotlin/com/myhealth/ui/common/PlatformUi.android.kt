@@ -102,3 +102,28 @@ actual fun rememberTextSharer(): (text: String) -> Unit {
         }
     }
 }
+
+@Composable
+actual fun KeepScreenOn() {
+    val view = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.DisposableEffect(view) {
+        view.keepScreenOn = true
+        onDispose { view.keepScreenOn = false }
+    }
+}
+
+@Composable
+actual fun rememberVibrate(): () -> Unit {
+    val context = LocalContext.current
+    return remember(context) {
+        {
+            val manager = context.getSystemService(android.os.VibratorManager::class.java)
+            val vibrator = manager?.defaultVibrator
+            if (vibrator != null && vibrator.hasVibrator()) {
+                vibrator.vibrate(android.os.VibrationEffect.createOneShot(VIBRATE_MILLIS, android.os.VibrationEffect.DEFAULT_AMPLITUDE))
+            }
+        }
+    }
+}
+
+private const val VIBRATE_MILLIS = 600L

@@ -5,6 +5,7 @@ import com.myhealth.domain.model.PlannedStatus
 import com.myhealth.domain.model.TrainingPlan
 import com.myhealth.domain.util.Outcome
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 
 /**
  * `training_plan` + `planned_session` (PLAN §2.2.4, P6.5).
@@ -26,6 +27,9 @@ interface PlanRepository {
     suspend fun getPlan(id: Long): TrainingPlan?
 
     suspend fun getSession(id: Long): PlannedSession?
+
+    /** P30: one session, live (the session screen); `null` once it is deleted. */
+    fun observeSession(id: Long): Flow<PlannedSession?> = flow { emit(getSession(id)) }
 
     suspend fun getSessions(fromDay: Long, toDay: Long): List<PlannedSession>
 

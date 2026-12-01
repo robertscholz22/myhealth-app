@@ -13,6 +13,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.clickable
 import com.myhealth.resources.*
 import com.myhealth.ui.common.mathRound
 import com.myhealth.ui.common.stringResource
@@ -62,6 +64,8 @@ fun TodayPlanCard(
     onReviewSuggestions: () -> Unit,
     onOpenTraining: () -> Unit,
     modifier: Modifier = Modifier,
+    /** P30: a tap on a planned row opens its session screen. */
+    onOpenSession: (Long) -> Unit = {},
 ) {
     SectionCard(
         title = stringResource(Res.string.today_plan_title),
@@ -70,7 +74,7 @@ fun TodayPlanCard(
     ) {
         if (isStale) StaleSuggestionsHint(onRegenerate = onOpenTraining)
         when {
-            planned.isNotEmpty() -> planned.forEach { PlannedRow(it, hrZoneModel, onMarkDone, it.workoutId?.let(videoWorkouts::get)) }
+            planned.isNotEmpty() -> planned.forEach { PlannedRow(it, hrZoneModel, onMarkDone, it.workoutId?.let(videoWorkouts::get), onOpenSession) }
             suggested != null -> SuggestedRow(suggested, hrZoneModel, onReviewSuggestions, suggested.workoutId?.let(videoWorkouts::get))
             else -> {
                 Text(
@@ -91,9 +95,10 @@ private fun PlannedRow(
     hrZoneModel: HrZoneModel?,
     onMarkDone: (Long) -> Unit,
     video: com.myhealth.domain.model.StrengthWorkout? = null,
+    onOpen: (Long) -> Unit = {},
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().clickable { onOpen(session.id) }.testTag("today_planned_${session.id}"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {

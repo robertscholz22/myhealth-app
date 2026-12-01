@@ -3,12 +3,15 @@ package com.myhealth.domain.repository
 import com.myhealth.domain.engine.strength.LoadLadder
 import com.myhealth.domain.model.TrainingPlace
 import com.myhealth.domain.model.Exercise
+import com.myhealth.domain.model.Feedback
 import com.myhealth.domain.model.ExercisePrescription
 import com.myhealth.domain.model.ExerciseProgress
 import com.myhealth.domain.model.StrengthSetLog
 import com.myhealth.domain.model.StrengthWorkout
+import com.myhealth.domain.util.AppError
 import com.myhealth.domain.util.Outcome
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 
 /**
  * The three strength tables (PLAN §2.2.7, P14) behind one interface: workouts with their ordered
@@ -130,4 +133,30 @@ interface StrengthRepository {
         place: TrainingPlace?,
         workoutId: Long?,
     ): Outcome<Map<String, ExerciseProgress>> = saveSetLogs(logs, place)
+
+    // ---- P30: the session screen ticks sets as they are done ---------------------------------
+
+    /** P30: the sets logged in [plannedSessionId] so far, live, by `setIndex`. */
+    fun observeSetLogsOfPlannedSession(plannedSessionId: Long): Flow<List<StrengthSetLog>> = flowOf(emptyList())
+
+    /** P30: one ticked set — a new row when its id is 0, else an edit of that row. Returns its id. */
+    suspend fun upsertSetLog(log: StrengthSetLog): Outcome<Long> = Outcome.Err(AppError.Validation("setLog", "not supported"))
+
+    /** P30: how [exerciseId] felt in [plannedSessionId], written onto every one of its rows there. */
+    suspend fun setSessionFeedback(plannedSessionId: Long, exerciseId: String, feedback: Feedback?): Outcome<Unit> =
+        Outcome.Err(AppError.Validation("feedback", "not supported"))
+
+    /**
+     * P30: "Finish" on the session screen. Adds [extra] (sets logged as planned without a tick),
+     * writes [feedback] onto each exercise's rows, then sets the levels from **all** the sets
+     * logged in [plannedSessionId] and lets [workoutId] follow — what [saveSetLogs] does for a
+     * whole log at once. Finishing again after a reopen recomputes from the same sets.
+     */
+    suspend fun finishSession(
+        plannedSessionId: Long,
+        extra: List<StrengthSetLog>,
+        feedback: Map<String, Feedback>,
+        place: TrainingPlace?,
+        workoutId: Long?,
+    ): Outcome<Map<String, ExerciseProgress>> = Outcome.Err(AppError.Validation("finish", "not supported"))
 }

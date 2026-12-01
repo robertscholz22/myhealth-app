@@ -86,3 +86,19 @@ actual fun rememberTextSharer(): (text: String) -> Unit = remember {
         }
     }
 }
+
+@Composable
+actual fun KeepScreenOn() {
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        platform.UIKit.UIApplication.sharedApplication.idleTimerDisabled = true
+        onDispose { platform.UIKit.UIApplication.sharedApplication.idleTimerDisabled = false }
+    }
+}
+
+@Composable
+actual fun rememberVibrate(): () -> Unit = remember {
+    {
+        val generator = platform.UIKit.UINotificationFeedbackGenerator()
+        generator.notificationOccurred(platform.UIKit.UINotificationFeedbackType.UINotificationFeedbackTypeSuccess)
+    }
+}

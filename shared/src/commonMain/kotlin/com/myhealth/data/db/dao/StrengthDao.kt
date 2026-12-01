@@ -11,6 +11,7 @@ import com.myhealth.data.db.entity.StrengthSetLogEntity
 import com.myhealth.data.db.entity.StrengthWorkoutEntity
 import com.myhealth.data.db.entity.StrengthWorkoutExerciseEntity
 import com.myhealth.data.db.relation.StrengthWorkoutWithExercises
+import com.myhealth.domain.model.Feedback
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -72,8 +73,20 @@ interface StrengthDao {
     fun observeSetLogsByDay(day: Long): Flow<List<StrengthSetLogEntity>>
 
     /** Every set logged against one planned session — the "what did I lift last time" lookup. */
-    @Query("SELECT * FROM strength_set_log WHERE plannedSessionId = :plannedSessionId ORDER BY setIndex ASC")
+    @Query("SELECT * FROM strength_set_log WHERE plannedSessionId = :plannedSessionId ORDER BY setIndex ASC, id ASC")
     suspend fun getSetLogsOfPlannedSession(plannedSessionId: Long): List<StrengthSetLogEntity>
+
+    /** P30: the sets ticked so far on the session screen, live. */
+    @Query("SELECT * FROM strength_set_log WHERE plannedSessionId = :plannedSessionId ORDER BY setIndex ASC, id ASC")
+    fun observeSetLogsOfPlannedSession(plannedSessionId: Long): Flow<List<StrengthSetLogEntity>>
+
+    /** P30: one ticked set — a new row (`id = 0`) or an edit of one. */
+    @Upsert
+    suspend fun upsertSetLog(row: StrengthSetLogEntity): Long
+
+    /** P30: how an exercise felt, written onto each of its rows in the session. */
+    @Query("UPDATE strength_set_log SET feedback = :feedback WHERE plannedSessionId = :plannedSessionId AND exerciseId = :exerciseId")
+    suspend fun setSessionFeedback(plannedSessionId: Long, exerciseId: String, feedback: Feedback?)
 
     @Query("DELETE FROM strength_set_log WHERE id = :id")
     suspend fun deleteSetLog(id: Long)

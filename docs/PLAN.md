@@ -3309,6 +3309,50 @@ profile behaves exactly as 0.13.
   kettlebell") updated. Released 0.14.1 (215) on 2026-12-01, on the owner's phone and in TestFlight (build 215); relay
   redeployed. Done.
 
+## P30 — Session screen: open a planned session, tick off sets (owner request, 2026-12-01 → release 0.15.0, DB stays v15)
+
+The owner used an AI-planned strength session for the first time: tapping it in the calendar did
+nothing, and the calendar preview was all there was — no order, sets, reps or weights, nothing to
+tick. Owner's decisions: **feedback after each exercise**, **rest timer + screen stays on**,
+**supersets stay notes for now**; later the same day: **the rest timer and its vibration can be
+switched off**.
+
+- **P30.1 Logic and storage.** `SessionSets` (pure): one card per workout row, in order; set slots
+  counted per exercise across the whole workout (push-ups as a warm-up and again as C1 → slot 0 and
+  1–3 — the old set log gave both index 0); older logs with shared indexes fill the free slots by
+  (setIndex, id), logs that no longer fit show as extra rows under the exercise's last card; planned
+  numbers come from the row, the level only fills a missing load (P29.7); an edited set carries over
+  to the card's later unticked sets; rest = the row's, else 90 s, 0 = none; `finishPlan` (ticks, or
+  every set as planned; every logged exercise rated, Hard unless chosen); `nextTimeRows`. Repository:
+  `observeSession`, `observeSetLogsOfPlannedSession`, `upsertSetLog`, `setSessionFeedback`,
+  `finishSession` (levels once from all of the session's logs, through the same `advanceLevels` as
+  `saveSetLogs`, so the workout follows as in P29.7). No schema change. Done.
+- **P30.2 Screen.** `PlannedSessionRoute(id, finish)`, shared, so the iPhone has it too. Header:
+  sport, intensity, zone, target line, AI badge, Why (rationale), Details, every structure step, the
+  linked recording. Workout: name, place, minutes, notes (collapsed after 3 lines), Watch video. A
+  card per row: figure (opens the exercise), "4 × 8 @ 20 kg · rest 75 s", the row's note, the plate
+  hint, set rows with a checkbox; tapping the numbers opens "what I actually did" (reps / seconds ±,
+  kg ± one rung of the place's weights, or typed) and saving ticks the set; tick-all per card. A
+  finished card turns green and asks "How did it feel?" under the exercise's last card; the answer is
+  stored at once. Finish: the exercises not rated yet (Hard preselected) and "Log the N sets not
+  ticked as planned" (on when nothing is ticked) → levels, the workout follows, done, "Next time: …"
+  naming the workout as it reads next time (the row's sets; an exercise in it twice is left out, its
+  rows do not follow). Done sessions are read-only ("Not done", "Felt: …") with Reopen; finishing
+  again gives the same levels. A video workout lists its rows without ticks and Mark done opens the
+  P26 effort sheet. Menu: Edit, Edit workout, Skip / Reopen, Delete (confirmed). Done.
+- **P30.3 Gym extras.** After a tick a bar shows "Rest 1:15" with +15 s and Skip; its end is kept
+  in the saved state (rotation, another app); at zero the phone vibrates 600 ms when the app is in
+  front (`VIBRATE` permission; a haptic on iPhone). The screen stays on while a planned strength
+  session is open. Settings › Workout sessions: "Rest timer after each set" and "Vibrate when the
+  rest is over" (greyed while the timer is off), both on by default (DataStore, not in the backup);
+  the session's ⋮ switches the same two. Done.
+- **P30.4 Entry points.** A tap on a planned session in the week agenda, Day detail, the Training
+  board and Today's plan card opens the screen; Mark done / Done on a session with a workout opens it
+  with the Finish sheet. `SetLogSheet` and the Training / Today video sheets are gone. Done.
+- **P30.5 Verification and release.** Unit and instrumented tests, emulator end to end
+  (VERIFICATION P30), iOS CI on the branch; release 0.15.0 (216) and TestFlight when the owner asks.
+- Later: supersets as groups (A1/A2 alternating with one rest), from the notes the AI writes today.
+
 ## 6. Verification strategy
 
 ### 6.1 After every task (the lead runs this)

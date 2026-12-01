@@ -65,6 +65,8 @@ class FakePlanDao : PlanDao {
 
     override suspend fun getSessionById(id: Long): PlannedSessionEntity? = sessions.value[id]
 
+    override fun observeSessionById(id: Long): Flow<PlannedSessionEntity?> = sessions.map { it[id] }
+
     override suspend fun deleteSessionById(id: Long) {
         sessions.value = sessions.value - id
     }

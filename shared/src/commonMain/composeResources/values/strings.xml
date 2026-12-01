@@ -54,6 +54,9 @@
     <string name="settings_title">Settings</string>
     <string name="settings_section_profile">Profile</string>
     <string name="settings_section_app">App preferences</string>
+    <string name="settings_section_sessions">Workout sessions</string>
+    <string name="settings_rest_timer_label">Rest timer after each set</string>
+    <string name="settings_rest_vibrate_label">Vibrate when the rest is over</string>
     <string name="settings_section_advanced">Advanced</string>
     <!-- Health Connect -->
     <string name="hc_rationale_title">MyHealth and Health Connect</string>
@@ -1517,4 +1520,42 @@
     <string name="settings_my_weights_button">My weights</string>
     <string name="settings_my_weights_summary_format">Home: %1$s · Gym: %2$s</string>
     <string name="settings_my_weights_fixed_steps">fixed steps</string>
+
+    <!-- P30: the session screen -->
+    <string name="session_why_title">Why</string>
+    <string name="session_description_title">Details</string>
+    <string name="session_open_recording">Open the recording</string>
+    <string name="session_edit_workout">Edit workout</string>
+    <string name="session_show_more">Show more</string>
+    <string name="session_show_less">Show less</string>
+    <string name="session_card_rest_format"> · rest %1$d s</string>
+    <string name="session_set_format">Set %1$d</string>
+    <string name="session_extra_set">Extra</string>
+    <string name="session_not_done">Not done</string>
+    <string name="session_all_done_desc">All sets done</string>
+    <string name="session_tick_all_desc">Tick all sets</string>
+    <string name="session_feedback_prompt">How did it feel?</string>
+    <string name="session_felt_format">Felt: %1$s</string>
+    <string name="session_progress_format">%1$d of %2$d sets</string>
+    <string name="session_finish">Finish</string>
+    <string name="session_rest_format">Rest %1$s</string>
+    <string name="session_rest_add">+15 s</string>
+    <string name="session_rest_skip">Skip</string>
+    <string name="session_edit_title_format">%1$s · set %2$d</string>
+    <string name="session_edit_reps">Reps</string>
+    <string name="session_edit_seconds">Seconds</string>
+    <string name="session_edit_kg">kg</string>
+    <string name="session_edit_kg_per_hand">kg per hand</string>
+    <string name="session_edit_less_desc">Less %1$s</string>
+    <string name="session_edit_more_desc">More %1$s</string>
+    <string name="session_edit_save">Done</string>
+    <string name="session_finish_title">Finish the session</string>
+    <string name="session_finish_log_unticked_format">Log the %1$d sets not ticked as planned</string>
+    <string name="session_finish_rate_title">How did these feel?</string>
+    <string name="session_finish_nothing_logged">No sets are logged; the session is only marked done.</string>
+    <string name="session_finish_save">Save</string>
+    <string name="session_menu_rest_timer_off">Turn off rest timer</string>
+    <string name="session_menu_rest_timer_on">Turn on rest timer</string>
+    <string name="session_menu_vibrate_off">Turn off vibration</string>
+    <string name="session_menu_vibrate_on">Turn on vibration</string>
 </resources>

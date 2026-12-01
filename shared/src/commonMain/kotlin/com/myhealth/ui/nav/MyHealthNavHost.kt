@@ -64,6 +64,8 @@ import com.myhealth.ui.strength.WorkoutEditScreen
 import com.myhealth.ui.strength.WorkoutsScreen
 import com.myhealth.ui.today.TodayScreen
 import com.myhealth.ui.training.PlannedSessionEditScreen
+import com.myhealth.ui.training.SessionNavActions
+import com.myhealth.ui.training.SessionScreen
 import com.myhealth.ui.training.SuggestionReviewScreen
 import com.myhealth.ui.training.TrainingNavActions
 import com.myhealth.ui.training.TrainingScreen
@@ -146,6 +148,7 @@ fun MyHealthNavHost(
                             onOpenBody = { navController.navigate(BodyRoute) },
                             onOpenSleep = { navController.navigate(SleepRoute) },
                             onOpenIntegrations = { navController.navigate(IntegrationsRoute) },
+                            onOpenSession = { id, finish -> navController.navigate(PlannedSessionRoute(id = id, finish = finish)) },
                         )
                     }
                     composable<CalendarRoute> {
@@ -153,6 +156,7 @@ fun MyHealthNavHost(
                             onOpenDay = { day -> navController.navigate(DayDetailRoute(day)) },
                             onAddEvent = { day -> navController.navigate(EventEditRoute(epochDay = day)) },
                             onOpenActivity = { id -> navController.navigate(ActivityDetailRoute(id)) },
+                            onOpenSession = { id -> navController.navigate(PlannedSessionRoute(id = id)) },
                         )
                     }
                     composable<NutritionRoute> {
@@ -174,6 +178,7 @@ fun MyHealthNavHost(
                                 },
                                 onOpenActivity = { id -> navController.navigate(ActivityDetailRoute(id)) },
                                 onEditEvent = { id, day -> navController.navigate(EventEditRoute(id = id, epochDay = day)) },
+                                onOpenSession = { id, finish -> navController.navigate(PlannedSessionRoute(id = id, finish = finish)) },
                             ),
                         )
                     }
@@ -202,6 +207,7 @@ fun MyHealthNavHost(
                                 onEditSession = { id -> navController.navigate(PlannedSessionEditRoute(id = id)) },
                                 onOpenActivity = { id -> navController.navigate(ActivityDetailRoute(id)) },
                                 onOpenNutrition = { day -> navController.navigate(NutritionDayRoute(day)) },
+                                onOpenSession = { id, finish -> navController.navigate(PlannedSessionRoute(id = id, finish = finish)) },
                             ),
                         )
                     }
@@ -215,6 +221,20 @@ fun MyHealthNavHost(
                     }
                     composable<SuggestionReviewRoute> {
                         SuggestionReviewScreen(onBack = { navController.popBackStack() })
+                    }
+                    composable<PlannedSessionRoute> { entry ->
+                        val route = entry.toRoute<PlannedSessionRoute>()
+                        SessionScreen(
+                            sessionId = route.id,
+                            openFinish = route.finish,
+                            nav = SessionNavActions(
+                                onBack = { navController.popBackStack() },
+                                onEditSession = { id -> navController.navigate(PlannedSessionEditRoute(id = id)) },
+                                onEditWorkout = { id -> navController.navigate(WorkoutEditRoute(id = id)) },
+                                onOpenExercise = { id -> navController.navigate(ExerciseDetailRoute(exerciseId = id)) },
+                                onOpenActivity = { id -> navController.navigate(ActivityDetailRoute(id)) },
+                            ),
+                        )
                     }
                     composable<PlannedSessionEditRoute> { entry ->
                         val route = entry.toRoute<PlannedSessionEditRoute>()
