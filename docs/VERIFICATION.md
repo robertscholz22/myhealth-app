@@ -1503,3 +1503,6 @@ feedback moved the level. Decisions: "workout follows you", "reps, then weight".
 - Real relay after the owner's redeploy (read-only checks): `get_equipment` lists `kettlebellSingle`
   and no `kettlebellPair`, with the new note; `list_exercises` shows the AI's kettlebell "Suitcase
   carry" with implements 1. PASS
+- iOS run 46611670260 (tag v0.14.1, `testflight=true`, `share_extension=false`): simulator UI tests
+  green; build 215 (0.14.1) signed and uploaded to TestFlight. The main push run 46609094678
+  (simulator only) green too. PASS

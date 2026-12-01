@@ -3306,7 +3306,8 @@ profile behaves exactly as 0.13.
   pair name), and My weights' "In pairs" line says "nothing yet" then. The engine still falls back to
   one at a time for a pair exercise, rather than the fixed steps. Relay mirror (`ladderOf`, `pairFor`,
   `implementsOf`), INSTRUCTIONS, `get_equipment`'s note and set_weights' example ("count 1 = one
-  kettlebell") updated. Released 0.14.1 (215) on 2026-12-01, on the owner's phone; relay redeployed. Done.
+  kettlebell") updated. Released 0.14.1 (215) on 2026-12-01, on the owner's phone and in TestFlight (build 215); relay
+  redeployed. Done.
 
 ## 6. Verification strategy
 
