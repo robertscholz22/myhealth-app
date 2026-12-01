@@ -3272,7 +3272,8 @@ profile behaves exactly as 0.13.
   weights and possible loads; an older phone gets a note to update. Done.
 - **P29.6 End to end.** Emulator against `tools/relay-dev.sh` with `mcp-client.mjs` (VERIFICATION
   session 39); instrumented tests; iOS CI. The owner redeploys the relay; Claude sets the real weights
-  from a chat. Release 0.14.0 when the owner asks. In progress.
+  from a chat. Released 0.14.0 (214) on 2026-12-01 and installed on the owner's phone; the relay
+  redeploy and the real Claude test (AI15) are open.
 - **P29.7 What I log sets the level (owner request, 2026-11-30).** Before, the set log prefilled
   from each exercise's level (P16.2), so an AI workout at 60 kg could show the 37.5 kg body-weight
   estimate, and the level moved one feedback step from its stored value whatever was logged. Owner's

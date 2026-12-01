@@ -1463,3 +1463,18 @@ feedback moved the level. Decisions: "workout follows you", "reps, then weight".
   Claude", synced): a new session with Full body A, push-ups logged 3 × 12 with Too easy → "Next
   time: … Push-up 3 × 14 …", the card "Push-up 3 × 14". PASS (ST20). Instrumented tests not rerun
   (engine-only change; P29.7's 40/40 run stands).
+
+### Release 0.14.0 (214)
+- iOS run 46480425548 (p29 branch, simulator only): attempt 1 failed in the family-join test because
+  the CI Firestore emulator did not answer the items list within 10 s (NSURLError -1001, P29 does not
+  touch joining or listing); the rerun of the failed job was green, all 6 UI tests. PASS
+- `tools/verify.sh` on the release commit: 1473 unit tests, lint, release build, VERIFY OK. main
+  fast-forwarded to the P29 branch; tag v0.14.0, GitHub release with MyHealth-0.14.0.apk (sha256
+  63129215…, signer 1e4276d0…, the installed app's).
+- Owner's phone (2026-12-01): JSON backup before the install (schema 14, 3864 rows), the downloaded
+  release asset equal to the build, `install -r` → 0.14.0 (214), app opens, no crash. Backup after:
+  schema 15, the same row counts; differences only `strengthWorkout.place` (all GYM, as planned),
+  `dailyLoad.computedAtMillis` and `aiConfig.lastSyncAtMillis`. Settings › Strength › My weights opens
+  with Home / Gym, every kind "Off: fixed steps". The relay's `phoneSyncedAt` equals the phone's last
+  AI sync (old relay, before the redeploy). PASS
+- Open: the owner redeploys the relay, then AI15 (Claude sets the real weights). TestFlight not asked.
