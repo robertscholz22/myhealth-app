@@ -1491,3 +1491,15 @@ feedback moved the level. Decisions: "workout follows you", "reps, then weight".
   with Home / Gym, every kind "Off: fixed steps". The relay's `phoneSyncedAt` equals the phone's last
   AI sync (old relay, before the redeploy). PASS
 - Open: the owner redeploys the relay, then AI15 (Claude sets the real weights). TestFlight not asked.
+
+### Release 0.14.1 (215)
+- `tools/verify.sh` on the release commit: 1474 unit tests, lint, release build, VERIFY OK. main
+  fast-forwarded; tag v0.14.1, GitHub release with MyHealth-0.14.1.apk (sha256 da30426d…, signer
+  1e4276d0…).
+- Owner's phone (2026-12-01): JSON backup before the install (schema 15, 3866 rows), the downloaded
+  asset equal to the build, `install -r` → 0.14.1 (215), app opens, no crash. Backup after: the same
+  rows; only `aiConfig.lastSyncAtMillis` and `dailyLoad.computedAtMillis` differ. My weights: kettlebells
+  "Possible: 4, 6, 8, 12, 20, 32 kg" (one of each), dumbbell pairs from the two handles. PASS
+- Real relay after the owner's redeploy (read-only checks): `get_equipment` lists `kettlebellSingle`
+  and no `kettlebellPair`, with the new note; `list_exercises` shows the AI's kettlebell "Suitcase
+  carry" with implements 1. PASS
