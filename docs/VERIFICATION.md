@@ -1585,3 +1585,18 @@ rather than reading the note.
   warm-up-only exercises, the working push-up row followed and the warm-up push-up row kept its
   numbers. Editor: the Warm-up switch shows the row's flag; switched off and saved → only that row
   changed. Snapshot loaded again and the build reinstalled. PASS (ST30)
+
+### Release 0.15.0 (216) — 2026-12-01
+- `tools/verify.sh` on the bumped version: 1489 unit tests, 0 failures, lint, release build; the
+  release APK reports versionCode 216 / 0.15.0. Tag `v0.15.0`, GitHub release with
+  `MyHealth-0.15.0.apk` (downloaded asset = local build, sha256 acedf605…; signer 1e4276d0…, the
+  same as the installed app).
+- Owner's Pixel (on request, the only session working while it was attached): JSON backup on the
+  phone (4104 rows, schema 15) → `adb install -r` of the downloaded asset → app opened (database
+  v15 → v16) → second backup: 4104 rows, schema 16; differences only the new `isWarmup` on workout
+  rows (20 true: the five warm-up rows of each of the owner's four AI workouts, none of their
+  working rows, 0 mismatches against the notes), the daily-load timestamps and the AI sync time.
+- AI connector (read only): after the phone's next sync get_workout shows `warmup: true` on the
+  warm-up rows and nothing on the working rows.
+- TestFlight build 216 from the tag: `gh workflow run ios.yml --ref v0.15.0 -f testflight=true
+  -f share_extension=false` (run 46670651934).
