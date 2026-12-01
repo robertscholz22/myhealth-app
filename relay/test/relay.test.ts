@@ -155,6 +155,17 @@ describe('MCP tools', () => {
     expect(sync.pending).toBe(4);
   });
 
+  it('passes a warm-up row on to the phone', async () => {
+    const s = await connected();
+    await tool(s.accessToken, 'create_workout', {
+      name: 'Upper', kind: 'UPPER', place: 'HOME',
+      rows: [{ exerciseId: 'JUMPING_JACK', sets: 1, seconds: 60, restSec: 0, warmup: true }, { exerciseId: 'PUSH_UP', sets: 3, reps: 10 }],
+    });
+    const [op] = await pull(s.spaceToken);
+    expect(op.op.rows[0].warmup).toBe(true);
+    expect(op.op.rows[1].warmup).toBeUndefined();
+  });
+
   it('creates a video workout from a training video and checks its link', async () => {
     const s = await connected();
     const w = await tool(s.accessToken, 'create_workout', {

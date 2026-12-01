@@ -101,6 +101,8 @@ object SharePayloads {
         val restSec: Int? = null,
         val note: String? = null,
         val sourceLine: String? = null,
+        /** P30; not encoded when false, so a workout without warm-ups keeps its payload hash. */
+        val isWarmup: Boolean = false,
     )
 
     @Serializable
@@ -179,7 +181,7 @@ object SharePayloads {
                     },
                     sets = it.sets, reps = it.reps, seconds = it.seconds, loadKg = it.loadKg,
                     isBodyweight = it.isBodyweight, restSec = it.restSec, note = it.note,
-                    sourceLine = it.sourceLine,
+                    sourceLine = it.sourceLine, isWarmup = it.isWarmup,
                 )
             },
         ),
@@ -267,7 +269,7 @@ object SharePayloads {
             StrengthWorkoutExercise(
                 id = 0L, workoutId = id, orderIndex = index, exerciseId = row.exerciseId, sets = row.sets,
                 reps = row.reps, seconds = row.seconds, loadKg = row.loadKg, isBodyweight = row.isBodyweight,
-                restSec = row.restSec, note = row.note, sourceLine = row.sourceLine,
+                restSec = row.restSec, note = row.note, sourceLine = row.sourceLine, isWarmup = row.isWarmup,
             )
         },
         createdAtMillis = nowMillis,

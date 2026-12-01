@@ -68,6 +68,7 @@ fun StrengthWorkoutExerciseEntity.toDomain(): StrengthWorkoutExercise = Strength
     restSec = restSec,
     note = note,
     sourceLine = sourceLine,
+    isWarmup = isWarmup,
 )
 
 /**
@@ -88,6 +89,7 @@ fun StrengthWorkoutExercise.toEntity(workoutId: Long = this.workoutId): Strength
         restSec = restSec,
         note = note,
         sourceLine = sourceLine,
+        isWarmup = isWarmup,
     )
 
 fun StrengthSetLogEntity.toDomain(): StrengthSetLog = StrengthSetLog(
@@ -103,6 +105,7 @@ fun StrengthSetLogEntity.toDomain(): StrengthSetLog = StrengthSetLog(
     rpe = rpe,
     completedAtMillis = completedAtMillis,
     feedback = feedback,
+    isWarmup = isWarmup,
 )
 
 fun StrengthSetLog.toEntity(): StrengthSetLogEntity = StrengthSetLogEntity(
@@ -118,6 +121,7 @@ fun StrengthSetLog.toEntity(): StrengthSetLogEntity = StrengthSetLogEntity(
     rpe = rpe,
     completedAtMillis = completedAtMillis,
     feedback = feedback,
+    isWarmup = isWarmup,
 )
 
 /**

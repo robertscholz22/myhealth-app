@@ -35,7 +35,9 @@ const INSTRUCTIONS = `You are planning training in the owner's MyHealth app (And
 - Strength levels come from the owner's sessions: marking a workout done logs its sets at the workout's loads and reps,
   and what was done plus the feedback (too easy, easy, hard, too hard) sets each exercise's level (strength progress in
   get_training_status) and that workout's next loads and reps. You don't set levels: plan from them, and read a
-  workout again before update_workout, since a session may have changed it.`;
+  workout again before update_workout, since a session may have changed it.
+- Mark warm-up rows with warmup: true (rows keep it only when you pass it again in update_workout). Warm-ups are
+  ticked off but never rated, never set a level and never change; put them first.`;
 
 type Text = { content: { type: 'text'; text: string }[]; isError?: boolean };
 
@@ -65,6 +67,7 @@ const rowSchema = z.object({
   restSec: z.number().int().optional(),
   note: z.string().optional(),
   sourceLine: z.string().optional().describe('For a video workout: the line of the video text this row came from, e.g. "0:45 Glute bridge x15"'),
+  warmup: z.boolean().optional().describe('true for a warm-up row: the owner ticks its sets, but it is never rated, never sets a level and keeps its numbers'),
 });
 
 const videoShape = {

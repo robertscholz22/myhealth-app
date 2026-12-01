@@ -212,7 +212,7 @@ class SessionViewModel(
             if (logged != null) {
                 strengthRepo.deleteSetLog(logged.id)
             } else {
-                strengthRepo.upsertSetLog(newLog(set, set.planned))
+                strengthRepo.upsertSetLog(newLog(card, set, set.planned))
                 startRest(card)
             }
         }
@@ -224,7 +224,7 @@ class SessionViewModel(
         val open = card.sets.filterNot { it.ticked }
         if (open.isEmpty()) return
         viewModelScope.launch {
-            open.forEach { strengthRepo.upsertSetLog(newLog(it, it.planned)) }
+            open.forEach { strengthRepo.upsertSetLog(newLog(card, it, it.planned)) }
             startRest(card)
         }
     }
@@ -240,7 +240,7 @@ class SessionViewModel(
             if (logged != null) {
                 strengthRepo.upsertSetLog(logged.copy(reps = numbers.reps, seconds = numbers.seconds, loadKg = numbers.loadKg))
             } else {
-                strengthRepo.upsertSetLog(newLog(set, numbers))
+                strengthRepo.upsertSetLog(newLog(card, set, numbers))
                 startRest(card)
             }
         }
@@ -258,9 +258,10 @@ class SessionViewModel(
         viewModelScope.launch { strengthRepo.setSessionFeedback(sessionId, exerciseId, feedback) }
     }
 
-    private fun newLog(set: SessionSet, numbers: SetNumbers): StrengthSetLog {
+    /** A tick of [set] on [card]: a warm-up set carries the flag and never a rating. */
+    private fun newLog(card: SessionCard, set: SessionSet, numbers: SetNumbers): StrengthSetLog {
         val session = checkNotNull(_state.value.session)
-        val rated = sessionRatings(_state.value.cards)[set.exerciseId]
+        val rated = if (card.isWarmup) null else sessionRatings(_state.value.cards)[set.exerciseId]
         return StrengthSetLog(
             id = 0L,
             day = session.day,
@@ -272,6 +273,7 @@ class SessionViewModel(
             loadKg = numbers.loadKg,
             completedAtMillis = clock.millis(),
             feedback = rated,
+            isWarmup = card.isWarmup,
         )
     }
 

@@ -1559,3 +1559,29 @@ vibration can be switched off.
     again: "Rest 1:13". PASS (ST29, SE9)
 - Note: Calendar and Training keep their own back stacks — a tab shows the session screen again
   when it was left open there (standard bottom navigation).
+
+### P30.6 — warm-ups are not rated (2026-12-01)
+Owner, after the session-screen test: warm-ups should not be rated at all; a real per-row switch
+rather than reading the note.
+- DB v16: `isWarmup` on workout rows and logged sets; the migration marks rows whose note starts
+  with a warm-up word. Unit: `MigrationSqlTest` (exported v16 SQL, the statements, the chain 1–16),
+  `SessionSetsTest` ss12 (warm-up cards never rate, Finish asks only about working exercises, its
+  extra sets keep the flag, a rating on a warm-up set does not count) and ss13 ("Next time" leaves
+  warm-ups out and names the working push-ups), `SessionProgressTest` wf05 (a warm-up row keeps its
+  numbers and is not a second row), `WorkoutEditUiStateTest` swui07, `SharePayloadsTest` sh09 (a
+  workout without warm-ups keeps its payload), `AiOpPlannerTest` op30, `AiSnapshotBuilderTest` sn05;
+  relay vitest "passes a warm-up row on to the phone" (27/27). `tools/verify.sh`: 1489 unit tests,
+  0 failures, VERIFY OK.
+- Instrumented (`tools/connected.sh emulator-5554`): 43/43 — `migration_15_to_16_marks_noted_warm_ups`
+  (real SQLite: four warm-up spellings marked, a superset note and no note not, an old log stays a
+  working set) and `StrengthFollowRoomTest` rf05 (a warm-up set keeps no rating, the level and the
+  followed row come from the working sets, the history leaves the warm-up out).
+- Emulator (snapshot `p29_before_e2e`, airplane mode on, build installed over v15): the migration
+  marked exactly the five warm-up rows of each of the owner's two AI workouts and none of their
+  working rows. Session: warm-up cards read "Warm-up · …"; ticking them turned them green with no
+  rating (rest 0 → no rest bar; the warm-up push-up's own rest ran); the working push-ups asked
+  "How did it feel?" → Easy; Finish asked about nothing else → Save. Database: five warm-up logs
+  flagged without feedback, the push-up level from the working sets only, no level for the
+  warm-up-only exercises, the working push-up row followed and the warm-up push-up row kept its
+  numbers. Editor: the Warm-up switch shows the row's flag; switched off and saved → only that row
+  changed. Snapshot loaded again and the build reinstalled. PASS (ST30)

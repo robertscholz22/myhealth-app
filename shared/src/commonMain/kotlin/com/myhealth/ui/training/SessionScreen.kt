@@ -491,7 +491,7 @@ private fun ExerciseCard(
                     )
                 }
                 card.extraLogs.forEach { log -> ExtraSetRow(log, canTick, onRemove = { onRemoveExtra(log) }) }
-                if (card.isLastOfExercise) {
+                if (card.ratesExercise) {
                     when {
                         canTick && done -> FeedbackButtons(rating, onRate)
                         !canTick && rating != null -> Text(
@@ -514,7 +514,9 @@ private fun cardSummary(card: SessionCard): String {
     val planned = card.sets.firstOrNull()?.planned ?: SetNumbers(card.row.reps, card.row.seconds, card.row.loadKg)
     val label = prescriptionLabel(card.row.sets, planned.asPrescription(card.exerciseId))
     val rest = card.row.restSec?.takeIf { it > 0 }
-    return if (rest == null) label else label + stringResource(Res.string.session_card_rest_format, rest)
+    val withRest = if (rest == null) label else label + stringResource(Res.string.session_card_rest_format, rest)
+    // P30: a warm-up says so — it is ticked but never rated.
+    return if (card.isWarmup) stringResource(Res.string.session_card_warmup_format, withRest) else withRest
 }
 
 private fun SetNumbers.asPrescription(exerciseId: String) = ExercisePrescription(

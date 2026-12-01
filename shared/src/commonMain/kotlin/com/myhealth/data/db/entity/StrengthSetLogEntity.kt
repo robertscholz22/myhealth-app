@@ -1,5 +1,6 @@
 package com.myhealth.data.db.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -56,4 +57,7 @@ data class StrengthSetLogEntity(
      * record; the repository applies it to `exercise_progress` once per exercise and save.
      */
     val feedback: Feedback? = null,
+    /** P30 (DB v16): a set of a warm-up row — kept with the session, left out of levels and history. */
+    @ColumnInfo(defaultValue = "0")
+    val isWarmup: Boolean = false,
 )

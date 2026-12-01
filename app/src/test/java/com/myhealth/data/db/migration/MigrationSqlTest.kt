@@ -222,15 +222,31 @@ class MigrationSqlTest {
         assertThat(schemaFile(14).readText()).doesNotContain("equipmentWeightsJson")
     }
 
+    /** P30: the warm-up flag on workout rows and logged sets; rows noted as warm-ups become ones. */
     @Test
-    fun the_exported_schema_is_version_fifteen_and_the_older_ones_are_untouched() {
-        val latest = Json.parseToJsonElement(schemaFile(15).readText()).jsonObject.getValue("database")
-        assertThat(latest.jsonObject.getValue("version").jsonPrimitive.content).isEqualTo("15")
+    fun migration_15_to_16_adds_the_warm_up_flags() {
+        val v16 = exportedEntities(16)
+        val sql = flattenedMigrationSource()
+        assertThat(createSqlOf(v16, "strength_workout_exercise")).contains("`isWarmup` INTEGER NOT NULL DEFAULT 0")
+        assertThat(createSqlOf(v16, "strength_set_log")).contains("`isWarmup` INTEGER NOT NULL DEFAULT 0")
+        listOf(
+            "ALTER TABLE `strength_workout_exercise` ADD COLUMN `isWarmup` INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE `strength_set_log` ADD COLUMN `isWarmup` INTEGER NOT NULL DEFAULT 0",
+            "UPDATE `strength_workout_exercise` SET `isWarmup` = 1 WHERE `note` LIKE 'warm-up%' ",
+        ).forEach { assertThat(sql).contains(it) }
+        assertThat(schemaFile(15).readText()).doesNotContain("isWarmup")
+    }
+
+    @Test
+    fun the_exported_schema_is_version_sixteen_and_the_older_ones_are_untouched() {
+        val latest = Json.parseToJsonElement(schemaFile(16).readText()).jsonObject.getValue("database")
+        assertThat(latest.jsonObject.getValue("version").jsonPrimitive.content).isEqualTo("16")
+        assertThat(schemaFile(15).readText()).doesNotContain("isWarmup")
         assertThat(schemaFile(14).readText()).doesNotContain("`place`")
         assertThat(schemaFile(13).readText()).doesNotContain("ai_link")
         assertThat(schemaFile(12).readText()).doesNotContain("share_link")
         assertThat(schemaFile(11).readText()).doesNotContain("user_exercise")
-        (1..14).forEach { assertThat(schemaFile(it).isFile).isTrue() }
+        (1..15).forEach { assertThat(schemaFile(it).isFile).isTrue() }
         // `strength_*` exists only from v6 on: v5 must not have grown a table retroactively.
         assertThat(schemaFile(5).readText()).doesNotContain("strength_workout")
         // … and `exercise_progress` only from v7 on.
@@ -265,8 +281,8 @@ class MigrationSqlTest {
         entities.getValue(table).indices
 
     @Test
-    fun p20_2_the_steps_chain_1_to_15_and_each_platform_migration_runs_exactly_their_sql() {
-        assertThat(Migrations.STEPS.map { it.from to it.to }).isEqualTo((1..14).map { it to it + 1 })
+    fun p20_2_the_steps_chain_1_to_16_and_each_platform_migration_runs_exactly_their_sql() {
+        assertThat(Migrations.STEPS.map { it.from to it.to }).isEqualTo((1..15).map { it to it + 1 })
         val source = flattenedMigrationSource()
         Migrations.STEPS.flatMap { it.statements }.forEach { assertThat(source).contains(it) }
 

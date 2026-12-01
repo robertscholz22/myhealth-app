@@ -85,6 +85,16 @@ class SharePayloadsTest {
     }
 
     @Test
+    fun sh09_a_warm_up_row_travels_and_a_workout_without_one_keeps_its_payload() {
+        val plain = F.workout()
+        val json = SharePayloads.workout(plain) { "s-$it" }
+        assertFalse(json.contains("isWarmup"))
+        val warm = plain.copy(exercises = plain.exercises.mapIndexed { i, r -> r.copy(isWarmup = i == 0) })
+        val back = SharePayloads.decodeWorkout(SharePayloads.workout(warm) { "s-$it" })!!.toWorkout(3L)
+        assertEquals(listOf(true, false), back.exercises.map { it.isWarmup })
+    }
+
+    @Test
     fun sh06_dependencies_list_what_must_be_on_the_device_first() {
         val meal = F.mealItem("m", listOf("a", "b", "a"))
         assertEquals(listOf("a", "b"), SharePayloads.dependencies(meal))

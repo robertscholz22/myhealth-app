@@ -176,6 +176,6 @@ data class BackupFile(
          * P29 raises it to **15** (`profile.equipmentWeightsJson`, `strength_workout.place`; an
          * older file decodes with no weights and every workout at the gym).
          */
-        const val CURRENT_SCHEMA_VERSION: Int = 15
+        const val CURRENT_SCHEMA_VERSION: Int = 16
     }
 }

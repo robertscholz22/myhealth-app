@@ -361,7 +361,7 @@ object AiSnapshotBuilder {
                 AiWorkoutDto(
                     id = AiIds.workout(w.id), name = w.name, kind = w.kind.name, minutes = w.estimatedMinutes,
                     rows = w.exercises.sortedBy { it.orderIndex }.map { r ->
-                        AiWorkoutRow(r.exerciseId, r.sets, r.reps, r.seconds, r.loadKg, r.restSec, r.note, r.sourceLine)
+                        AiWorkoutRow(r.exerciseId, r.sets, r.reps, r.seconds, r.loadKg, r.restSec, r.note, r.sourceLine, warmup = r.isWarmup.takeIf { it })
                     },
                     video = w.videoUrl != null, byAi = (AiKind.WORKOUT to w.id.toString()) in links, notes = w.notes,
                     videoUrl = w.videoUrl, videoTitle = w.videoTitle, videoMinutes = w.durationMin?.takeIf { w.videoUrl != null },

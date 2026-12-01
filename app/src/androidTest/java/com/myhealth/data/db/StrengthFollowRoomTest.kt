@@ -161,6 +161,41 @@ class StrengthFollowRoomTest {
         assertThat(repo.getSetLogsOfPlannedSession(session)).hasSize(6)
     }
 
+    @Test
+    fun rf05_warm_up_sets_are_kept_but_never_rated_and_never_set_a_level() = runTest {
+        // P30 (DB v16): push-ups as a warm-up (20 easy reps) and as working sets (3 × 10).
+        val id = save(
+            workout("Upper").copy(
+                exercises = listOf(row("PUSH_UP", 1, 20, null).copy(isWarmup = true), row("PUSH_UP", 3, 10, null).copy(orderIndex = 1)),
+            ),
+        )
+        assertThat(checkNotNull(repo.getById(id)).exercises.map { it.isWarmup }).containsExactly(true, false).inOrder()
+        val session = db.planDao().upsertSession(
+            PlannedSessionEntity(
+                day = DAY, sportType = SportType.STRENGTH, sessionType = SessionType.STRENGTH_UPPER, intensity = Intensity.MODERATE,
+                createdAtMillis = 1L, updatedAtMillis = 1L, workoutId = id,
+            ),
+        )
+        fun tick(slot: Int, reps: Int, warmup: Boolean) = StrengthSetLog(
+            id = 0L, day = DAY, plannedSessionId = session, exerciseId = "PUSH_UP", setIndex = slot, reps = reps,
+            completedAtMillis = clock.millis(), isWarmup = warmup,
+        )
+        repo.upsertSetLog(tick(0, 20, warmup = true))
+        (1..3).forEach { repo.upsertSetLog(tick(it, 10, warmup = false)) }
+        repo.setSessionFeedback(session, "PUSH_UP", Feedback.EASY)
+        assertThat(repo.getSetLogsOfPlannedSession(session).map { it.isWarmup to it.feedback })
+            .containsExactly(true to null, false to Feedback.EASY, false to Feedback.EASY, false to Feedback.EASY)
+
+        val levels = (repo.finishSession(session, emptyList(), emptyMap(), TrainingPlace.HOME, id) as Outcome.Ok).value
+
+        // The level comes from the working sets (10 + 1), not the warm-up's 20.
+        assertThat(levels.getValue("PUSH_UP").reps).isEqualTo(11)
+        assertThat(checkNotNull(repo.getById(id)).exercises.map { it.reps to it.isWarmup })
+            .containsExactly(20 to true, 11 to false).inOrder()
+        // The exercise's history leaves the warm-up out.
+        assertThat(repo.getRecentSetLogs("PUSH_UP", 10).map { it.reps }).containsExactly(10, 10, 10)
+    }
+
     private suspend fun save(workout: StrengthWorkout): Long = (repo.upsertWorkout(workout) as Outcome.Ok).value
 
     private fun workout(name: String) = StrengthWorkout(

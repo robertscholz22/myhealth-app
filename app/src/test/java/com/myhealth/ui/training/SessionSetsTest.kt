@@ -200,6 +200,50 @@ class SessionSetsTest {
         assertThat(nextTimeDetails(rows, states)).isEqualTo("Overhead press 4 × 7 @ 20 kg")
     }
 
+    /** The same workout with its first two rows marked as warm-ups (P30, DB v16). */
+    private val warm = workout.copy(exercises = workout.exercises.mapIndexed { i, r -> r.copy(isWarmup = i < 2) })
+
+    @Test
+    fun ss12_warm_ups_are_ticked_but_never_rated() {
+        val cards = sessionCards(warm, emptyList())
+        assertThat(cards.map { it.ratesExercise }).containsExactly(false, false, true, true, true).inOrder()
+        assertThat(cards.map { it.isLastOfExercise }).containsExactly(true, false, true, true, true).inOrder()
+        assertThat(sessionProgress(cards)).isEqualTo(0 to 12)
+        assertThat(unratedExercises(cards, logUnticked = true).map { it.exerciseId })
+            .containsExactly("OVERHEAD_PRESS", "PUSH_UP", "REAR_DELT_FLY").inOrder()
+
+        val plan = finishPlan(cards, mapOf("OVERHEAD_PRESS" to Feedback.TOO_EASY), logUnticked = true, day = DAY, plannedSessionId = 3L, nowMillis = 9L)
+
+        assertThat(plan.extra).hasSize(12)
+        assertThat(plan.extra.filter { it.isWarmup }.map { it.exerciseId to it.setIndex })
+            .containsExactly("JUMPING_JACK" to 0, "PUSH_UP" to 0).inOrder()
+        assertThat(plan.feedback).containsExactly(
+            "OVERHEAD_PRESS", Feedback.TOO_EASY, "PUSH_UP", Feedback.HARD, "REAR_DELT_FLY", Feedback.HARD,
+        )
+
+        // Only the warm-ups ticked: nothing to rate, nothing rated; a rating on a warm-up set does not count.
+        val warmUps = listOf(
+            log("JUMPING_JACK", 0, id = 1, feedback = Feedback.EASY, warmup = true),
+            log("PUSH_UP", 0, reps = 8, id = 2, warmup = true),
+        )
+        val ticked = sessionCards(warm, warmUps)
+        assertThat(ticked[0].allTicked && ticked[1].allTicked).isTrue()
+        assertThat(sessionRatings(ticked)).isEmpty()
+        assertThat(unratedExercises(ticked, logUnticked = false)).isEmpty()
+        assertThat(finishPlan(ticked, emptyMap(), logUnticked = false, day = DAY, plannedSessionId = 3L, nowMillis = 9L))
+            .isEqualTo(FinishPlan(emptyList(), emptyMap()))
+    }
+
+    @Test
+    fun ss13_next_time_leaves_out_warm_ups_and_names_the_working_push_ups() {
+        val rows = nextTimeRows(sessionCards(warm, emptyList()))
+
+        assertThat(rows.groupingBy { it.exerciseId }.eachCount())
+            .containsExactly("OVERHEAD_PRESS", 4, "PUSH_UP", 3, "REAR_DELT_FLY", 3)
+        val states = mapOf("PUSH_UP" to ExerciseProgress("PUSH_UP", reps = 14, isEstimated = false, updatedDay = DAY))
+        assertThat(nextTimeDetails(rows, states)).isEqualTo("Push-up 3 × 14")
+    }
+
     private fun row(
         order: Int,
         id: String,
@@ -215,11 +259,18 @@ class SessionSetsTest {
         loadKg = kg, isBodyweight = bodyweight, restSec = rest, note = note,
     )
 
-    private fun log(exerciseId: String, setIndex: Int, reps: Int? = null, kg: Double? = null, id: Long, feedback: Feedback? = null) =
-        StrengthSetLog(
-            id = id, day = DAY, plannedSessionId = 3L, exerciseId = exerciseId, setIndex = setIndex, reps = reps, loadKg = kg,
-            completedAtMillis = 1L, feedback = feedback,
-        )
+    private fun log(
+        exerciseId: String,
+        setIndex: Int,
+        reps: Int? = null,
+        kg: Double? = null,
+        id: Long,
+        feedback: Feedback? = null,
+        warmup: Boolean = false,
+    ) = StrengthSetLog(
+        id = id, day = DAY, plannedSessionId = 3L, exerciseId = exerciseId, setIndex = setIndex, reps = reps, loadKg = kg,
+        completedAtMillis = 1L, feedback = feedback, isWarmup = warmup,
+    )
 
     private companion object {
         const val DAY = 20_788L

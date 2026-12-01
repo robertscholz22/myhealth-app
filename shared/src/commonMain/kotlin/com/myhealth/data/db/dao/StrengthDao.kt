@@ -84,8 +84,11 @@ interface StrengthDao {
     @Upsert
     suspend fun upsertSetLog(row: StrengthSetLogEntity): Long
 
-    /** P30: how an exercise felt, written onto each of its rows in the session. */
-    @Query("UPDATE strength_set_log SET feedback = :feedback WHERE plannedSessionId = :plannedSessionId AND exerciseId = :exerciseId")
+    /** P30: how an exercise felt, written onto each of its working (not warm-up) rows in the session. */
+    @Query(
+        "UPDATE strength_set_log SET feedback = :feedback " +
+            "WHERE plannedSessionId = :plannedSessionId AND exerciseId = :exerciseId AND isWarmup = 0",
+    )
     suspend fun setSessionFeedback(plannedSessionId: Long, exerciseId: String, feedback: Feedback?)
 
     @Query("DELETE FROM strength_set_log WHERE id = :id")
@@ -111,7 +114,7 @@ interface StrengthDao {
 
     /** The last sessions logged for one exercise — what the Progression card lists (P16.2). */
     @Query(
-        "SELECT * FROM strength_set_log WHERE exerciseId = :exerciseId " +
+        "SELECT * FROM strength_set_log WHERE exerciseId = :exerciseId AND isWarmup = 0 " +
             "ORDER BY day DESC, setIndex ASC LIMIT :limit",
     )
     suspend fun getRecentSetLogs(exerciseId: String, limit: Int): List<StrengthSetLogEntity>

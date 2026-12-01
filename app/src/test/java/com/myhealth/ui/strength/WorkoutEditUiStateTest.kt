@@ -81,6 +81,17 @@ class WorkoutEditUiStateTest {
     }
 
     @Test
+    fun swui07_the_warm_up_switch_round_trips() {
+        val workout = StrengthTemplates.UPPER_A.let { w ->
+            w.copy(exercises = w.exercises.mapIndexed { i, r -> r.copy(isWarmup = i == 0) })
+        }
+        val draft = workoutEditDraftOf(workout)
+        assertThat(draft.exercises.map { it.isWarmup }.take(2)).containsExactly(true, false).inOrder()
+        val saved = draft.toStrengthWorkout(java.time.Clock.fixed(java.time.Instant.ofEpochMilli(5L), java.time.ZoneOffset.UTC))
+        assertThat(saved.exercises.map { it.isWarmup }).isEqualTo(workout.exercises.map { it.isWarmup })
+    }
+
+    @Test
     fun swui06_blank_name_is_rejected() {
         val blank = WorkoutEditDraft(name = "   ", exercises = listOf(WorkoutExerciseDraft("A", reps = 10)))
         val validation = validateWorkoutDraft(blank)

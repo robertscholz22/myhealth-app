@@ -113,6 +113,7 @@ the Result column below is still the 0.9.5 run of session 30.
 | ST27 | Finish | Finish → only the unrated exercises (Hard preselected) → Save; Reopen → Finish again | "Next time: …" with the workout's own number of sets, an exercise in it twice left out; read-only view ("Not done", "Felt: …") with Reopen; finishing again gives the same levels | PASS (P30) |
 | ST28 | Video and run sessions | Open a video workout's session; a run with intervals | Video: exercises without ticks, Watch video, Mark done → effort sheet → "Completed · Linked", Open the recording; run: every step, zone chip, Mark done; Delete → confirm → back | PASS (P30) |
 | ST29 | Rest timer and vibration switches | Settings › Workout sessions, or the session's ⋮ → Turn off vibration / rest timer | Vibration off: the rest runs out silently; timer off: a tick starts no rest and the vibration switch is greyed; on again: the rest bar is back | PASS (P30) |
+| ST30 | Warm-ups are not rated | A workout with warm-up rows (editor: Warm-up switch; AI: `warmup: true`; older rows noted as warm-ups are marked by the v16 migration) → open its session, tick the warm-ups, then a working exercise's sets → Finish | Warm-up cards say "Warm-up · …", turn green without "How did it feel?"; Finish does not ask about them; their sets are stored as warm-ups and set no level; the exercise's working row follows even when the same exercise is also a warm-up; the warm-up row keeps its numbers | PASS (P30.6) |
 
 ## 7. Goals
 

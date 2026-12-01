@@ -358,6 +358,20 @@ object Migrations {
     }
 
     /**
+     * P30: warm-up rows and warm-up sets. Existing rows whose note starts with "warm-up" (also
+     * "warm up", "warmup", or the German "Aufwärm…" an AI planner writes) become warm-ups, so a
+     * workout planned before the switch existed is right at once. `LIKE` ignores ASCII case.
+     */
+    private val MIGRATION_15_16 = MigrationStep(15, 16) { db ->
+        db.execSQL("ALTER TABLE `strength_workout_exercise` ADD COLUMN `isWarmup` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `strength_set_log` ADD COLUMN `isWarmup` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL(
+            "UPDATE `strength_workout_exercise` SET `isWarmup` = 1 WHERE `note` LIKE 'warm-up%' " +
+                "OR `note` LIKE 'warm up%' OR `note` LIKE 'warmup%' OR `note` LIKE 'aufwärm%'",
+        )
+    }
+
+    /**
      * Every migration, oldest first. `.addMigrations(*ALL)` is the only call site, in each
      * platform's database builder, so adding a migration never changes it.
      */
@@ -381,6 +395,7 @@ object Migrations {
             MIGRATION_12_13,
             MIGRATION_13_14,
             MIGRATION_14_15,
+            MIGRATION_15_16,
         )
 }
 

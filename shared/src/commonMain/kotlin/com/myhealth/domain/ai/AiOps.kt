@@ -171,6 +171,8 @@ data class AiWorkoutRow(
     val note: String? = null,
     /** The line of the video's text this row was taken from, e.g. "0:45 Glute bridge x15". */
     val sourceLine: String? = null,
+    /** P30: `true` for a warm-up row — ticked in the session, never rated, never sets a level. */
+    val warmup: Boolean? = null,
 )
 
 /**

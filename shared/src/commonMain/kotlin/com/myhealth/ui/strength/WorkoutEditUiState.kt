@@ -30,6 +30,8 @@ data class WorkoutExerciseDraft(
     val note: String = "",
     /** P26: the pasted line this row came from (video import); kept so a re-import keeps it. */
     val sourceLine: String? = null,
+    /** P30: a warm-up row — ticked in the session, never rated, never sets a level. */
+    val isWarmup: Boolean = false,
 ) {
     private companion object {
         const val DEFAULT_SETS = 3
@@ -186,6 +188,7 @@ fun WorkoutEditDraft.toStrengthWorkout(clock: PlatformClock): StrengthWorkout {
                 restSec = row.restSec,
                 note = row.note.trim().takeIf { it.isNotEmpty() },
                 sourceLine = row.sourceLine,
+                isWarmup = row.isWarmup,
             )
         },
         createdAtMillis = if (id == 0L) now else createdAtMillis,
@@ -230,6 +233,7 @@ fun workoutEditDraftOf(workout: StrengthWorkout): WorkoutEditDraft = WorkoutEdit
             restSec = row.restSec,
             note = row.note.orEmpty(),
             sourceLine = row.sourceLine,
+            isWarmup = row.isWarmup,
         )
     },
     createdAtMillis = workout.createdAtMillis,

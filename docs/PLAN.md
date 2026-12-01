@@ -3309,7 +3309,7 @@ profile behaves exactly as 0.13.
   kettlebell") updated. Released 0.14.1 (215) on 2026-12-01, on the owner's phone and in TestFlight (build 215); relay
   redeployed. Done.
 
-## P30 — Session screen: open a planned session, tick off sets (owner request, 2026-12-01 → release 0.15.0, DB stays v15)
+## P30 — Session screen: open a planned session, tick off sets (owner request, 2026-12-01 → release 0.15.0, DB v16)
 
 The owner used an AI-planned strength session for the first time: tapping it in the calendar did
 nothing, and the calendar preview was all there was — no order, sets, reps or weights, nothing to
@@ -3351,6 +3351,18 @@ switched off**.
   with the Finish sheet. `SetLogSheet` and the Training / Today video sheets are gone. Done.
 - **P30.5 Verification and release.** Unit and instrumented tests, emulator end to end
   (VERIFICATION P30), iOS CI on the branch; release 0.15.0 (216) and TestFlight when the owner asks.
+- **P30.6 Warm-ups are not rated (owner's decision after the first test, 2026-12-01; DB v16).** A
+  workout row has a **Warm-up** switch (editor: "Ticked in the session, never rated, no level
+  change"). Its sets are ticked like any other and its card says "Warm-up · …", but it gets no
+  "How did it feel?", Finish never asks about it, and its logged sets carry the flag
+  (`strength_set_log.isWarmup`): they are left out of the levels, of the per-exercise rating and of
+  the exercise's history. A warm-up row never follows a level, and it does not count as a second
+  row: push-ups as a warm-up and again as working sets now let the working row follow (P29.7 left
+  both rows alone). The AI marks warm-ups with `warmup: true` on create/update_workout and sees it
+  in get_workout (a relay redeploy brings the field and the instruction to the live relay); the family
+  share carries it (not encoded when false, so the payload hash of a workout without warm-ups
+  stays). Migration: rows whose note starts with "warm-up", "warm up", "warmup" or the German
+  "Aufwärm…" become warm-ups, so AI workouts planned earlier are right at once. Done.
 - Later: supersets as groups (A1/A2 alternating with one rest), from the notes the AI writes today.
 
 ## 6. Verification strategy
@@ -3418,6 +3430,9 @@ If a phase ends below its floor, the lead rejects the phase and orders the missi
 | 11 | P25 (event intensity) | `calendar_event.intensity` (`TEXT`, nullable): the expected intensity of a match, soccer training or race; `NULL` means the usual one of its type. | `MIGRATION_10_11`: one `ALTER TABLE … ADD COLUMN`. |
 | 12 | P26.1 (Video workouts, own exercises) | New tables `user_exercise` (`id` **TEXT PRIMARY KEY** `USER_…`, `name`, `primaryMuscles`, `secondaryMuscles`, `equipment`, `pattern`, `isTimed`, `unilateral`, `notes`?, `archived` `DEFAULT 0`, timestamps) and `exercise_alias` (`normalisedName` **TEXT PRIMARY KEY**, `exerciseId`, `createdAtMillis`); `strength_workout.videoUrl` / `videoTitle` / `sourceText` (`TEXT`) + `durationMin` (`INTEGER`), `strength_workout_exercise.sourceLine` (`TEXT`), all nullable. Purely additive. `BackupFile.CURRENT_SCHEMA_VERSION` 11 → **12** | `MIGRATION_11_12` |
 | 13 | P27.1 (Family sharing) | New tables `share_link` (**PRIMARY KEY (`kind`, `localKey`)**, `shareId`? unique, `authorId`?, `authorName`?, `version`?, `sharedAtMillis`?, `payloadHash`?, `remoteGone`, `basedOnShareId`? / `basedOnName`? / `basedOnAuthor`?) and `share_config` (single row `id = 1`: `projectId`, `apiKey`, `joinCode`, `uid`, `refreshToken`, `displayName`, `joinedAtMillis`). Purely additive; the content tables are unchanged. `BackupFile.CURRENT_SCHEMA_VERSION` 12 → **13** | `MIGRATION_12_13` |
+| 14 | P28.2 (AI planning) | New tables `ai_config`, `ai_link` (ai id ↔ local row) and `ai_change` (log with what each change replaced, unique `opId`, index on `batchId`). Purely additive. `BackupFile.CURRENT_SCHEMA_VERSION` 13 → **14** | `MIGRATION_13_14` |
+| 15 | P29.3 (My weights) | `profile.equipmentWeightsJson` (`TEXT`, nullable) and `strength_workout.place` (`TEXT NOT NULL DEFAULT 'GYM'`, so every existing workout keeps the fixed steps). `BackupFile.CURRENT_SCHEMA_VERSION` 14 → **15** | `MIGRATION_14_15` |
+| 16 | P30.6 (Warm-ups) | `strength_workout_exercise.isWarmup` and `strength_set_log.isWarmup` (`INTEGER NOT NULL DEFAULT 0`); then `UPDATE … SET isWarmup = 1` for rows whose note starts with "warm-up" / "warm up" / "warmup" / "aufwärm" (`LIKE`, ASCII case ignored). Logged sets stay working sets. `BackupFile.CURRENT_SCHEMA_VERSION` 15 → **16** | `MIGRATION_15_16` |
 
 ### 6.5 Manual smoke test (phone attached)
 

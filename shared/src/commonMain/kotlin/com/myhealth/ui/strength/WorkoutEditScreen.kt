@@ -355,6 +355,25 @@ private fun ExerciseRowCard(
                 onCheckedChange = { checked -> onChange { r -> r.copy(isBodyweight = checked) } },
             )
         }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(stringResource(Res.string.workout_edit_warmup_label))
+                Text(
+                    text = stringResource(Res.string.workout_edit_warmup_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = row.isWarmup,
+                onCheckedChange = { checked -> onChange { r -> r.copy(isWarmup = checked) } },
+                modifier = Modifier.testTag("row_warmup_switch"),
+            )
+        }
         OutlinedTextField(
             value = row.note,
             onValueChange = { note -> onChange { r -> r.copy(note = note) } },

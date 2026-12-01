@@ -61,7 +61,7 @@ class AiSnapshotBuilderTest {
                 id = 3, name = "Home A", kind = StrengthWorkoutKind.FULL, createdAtMillis = 1L, updatedAtMillis = 1L,
                 exercises = listOf(
                     StrengthWorkoutExercise(2, 3, 1, "PLANK", 3, seconds = 40),
-                    StrengthWorkoutExercise(1, 3, 0, "PUSH_UP", 3, reps = 10),
+                    StrengthWorkoutExercise(1, 3, 0, "PUSH_UP", 3, reps = 10, isWarmup = true),
                 ),
             ),
         ),
@@ -140,6 +140,8 @@ class AiSnapshotBuilderTest {
         val w = AiSnapshotBuilder.build(input(emptySet())).workouts.single()
         assertEquals("w3", w.id)
         assertEquals(listOf("PUSH_UP", "PLANK"), w.rows.map { it.exerciseId })
+        // P30: a warm-up row says so; a working row leaves the field out.
+        assertEquals(listOf(true, null), w.rows.map { it.warmup })
         assertTrue(w.byAi)
         assertTrue(w.minutes > 0)
         assertEquals(listOf("BODYWEIGHT", "DUMBBELL"), AiSnapshotBuilder.build(input(emptySet())).equipment)

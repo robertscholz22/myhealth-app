@@ -17,6 +17,7 @@ import com.myhealth.domain.model.UserExercise
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -241,6 +242,9 @@ class AiOpPlannerTest {
         assertEquals(22, w.estimatedMinutes)
         assertEquals("0:45 Push-ups x10\n2:00 Squats", w.sourceText)
         assertEquals("0:45 Push-ups x10", w.exercises.single().sourceLine)
+        assertFalse(w.exercises.single().isWarmup)
+        val warm = step(AiOp.CreateWorkout("o", "ai-w1", "Upper", rows = listOf(row("PUSH_UP").copy(warmup = true), row("PUSH_UP")))) as AiStep.InsertWorkout
+        assertEquals(listOf(true, false), warm.workout.exercises.map { it.isWarmup })
         // Other sites stay as they are.
         val other = step(AiOp.CreateWorkout("o", "ai-v2", "Yoga", rows = listOf(row("PUSH_UP")), videoUrl = "https://vimeo.com/123")) as AiStep.InsertWorkout
         assertEquals("https://vimeo.com/123", other.workout.videoUrl)

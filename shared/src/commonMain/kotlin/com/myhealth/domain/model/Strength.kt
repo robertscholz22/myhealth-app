@@ -155,6 +155,11 @@ data class StrengthWorkoutExercise(
     val note: String? = null,
     /** P26 (DB v12): the pasted line this row was matched from, on a video workout. */
     val sourceLine: String? = null,
+    /**
+     * P30 (DB v16): a warm-up row. Its sets are ticked in the session like any other, but it is
+     * never rated, never sets a level and never follows one (owner's decision, 2026-12-01).
+     */
+    val isWarmup: Boolean = false,
 )
 
 /**
@@ -179,6 +184,8 @@ data class StrengthSetLog(
      * repository applies it to `exercise_progress` exactly once per exercise and save.
      */
     val feedback: Feedback? = null,
+    /** P30 (DB v16): a set of a warm-up row — stored with the session, left out of levels and history. */
+    val isWarmup: Boolean = false,
 )
 
 /**

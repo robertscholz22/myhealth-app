@@ -43,6 +43,7 @@ export interface WorkoutRow {
   restSec?: number;
   note?: string;
   sourceLine?: string;
+  warmup?: boolean;
 }
 
 export interface WorkoutDto {

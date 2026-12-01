@@ -1,5 +1,6 @@
 package com.myhealth.data.db.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -48,4 +49,7 @@ data class StrengthWorkoutExerciseEntity(
     val note: String? = null,
     /** P26 (DB v12): the pasted line a video workout row was matched from. */
     val sourceLine: String? = null,
+    /** P30 (DB v16): a warm-up row — ticked in the session, never rated, never sets a level. */
+    @ColumnInfo(defaultValue = "0")
+    val isWarmup: Boolean = false,
 )

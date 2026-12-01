@@ -1286,6 +1286,8 @@
     <string name="workout_edit_load_label">Load</string>
     <string name="workout_edit_rest_label">Rest (s)</string>
     <string name="workout_edit_bodyweight_label">Bodyweight</string>
+    <string name="workout_edit_warmup_label">Warm-up</string>
+    <string name="workout_edit_warmup_hint">Ticked in the session, never rated, no level change</string>
     <string name="workout_edit_note_label">Note</string>
     <string name="workout_edit_error_no_exercises">Add at least one exercise.</string>
     <string name="workout_edit_error_reps_or_seconds_missing">Enter a rep count or a hold in seconds.</string>
@@ -1529,6 +1531,7 @@
     <string name="session_show_more">Show more</string>
     <string name="session_show_less">Show less</string>
     <string name="session_card_rest_format"> · rest %1$d s</string>
+    <string name="session_card_warmup_format">Warm-up · %1$s</string>
     <string name="session_set_format">Set %1$d</string>
     <string name="session_extra_set">Extra</string>
     <string name="session_not_done">Not done</string>

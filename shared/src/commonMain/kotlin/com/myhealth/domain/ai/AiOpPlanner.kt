@@ -328,6 +328,7 @@ object AiOpPlanner {
                     isBodyweight = exercise.equipment == Equipment.BODYWEIGHT && row.loadKg == null,
                     restSec = row.restSec, note = text(row.note),
                     sourceLine = row.sourceLine?.trim()?.take(MAX_SOURCE_LINE)?.takeIf { it.isNotEmpty() },
+                    isWarmup = row.warmup == true,
                 )
             },
         )

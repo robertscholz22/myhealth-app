@@ -856,6 +856,47 @@ class MyHealthMigrationTest {
         }
     }
 
+    /** P30: rows whose note starts with a warm-up word become warm-ups; logged sets start as working sets. */
+    @Test
+    fun migration_15_to_16_marks_noted_warm_ups() {
+        migrations.createDatabase(MIGRATION_DB, 15).use { v15 ->
+            v15.execSQL(
+                "INSERT INTO strength_workout (id, name, kind, templateId, isBuiltIn, notes, createdAtMillis, " +
+                    "updatedAtMillis, useInSuggestions, videoUrl, videoTitle, durationMin, sourceText, place) " +
+                    "VALUES (1, 'Upper', 'UPPER', NULL, 0, NULL, 1, 1, 1, NULL, NULL, NULL, NULL, 'HOME')",
+            )
+            listOf("Warm-up: easy pace", "aufwärmen: leicht", "WARMUP", "Warm up", "C1 · superset with C2", null)
+                .forEachIndexed { i, note ->
+                    v15.execSQL(
+                        "INSERT INTO strength_workout_exercise (id, workoutId, orderIndex, exerciseId, sets, reps, seconds, " +
+                            "loadKg, isBodyweight, restSec, note, sourceLine) VALUES (?, 1, ?, 'PUSH_UP', 1, 8, NULL, NULL, 0, 0, ?, NULL)",
+                        arrayOf<Any?>(i + 1, i, note),
+                    )
+                }
+            v15.execSQL(
+                "INSERT INTO strength_set_log (id, day, plannedSessionId, activityId, exerciseId, setIndex, reps, seconds, " +
+                    "loadKg, rpe, completedAtMillis, feedback) VALUES (1, 20000, NULL, NULL, 'PUSH_UP', 0, 8, NULL, NULL, NULL, 1, 'HARD')",
+            )
+        }
+
+        migrations.runMigrationsAndValidate(MIGRATION_DB, 16, true, *Migrations.ALL)
+
+        val migrated = Room.databaseBuilder(
+            ApplicationProvider.getApplicationContext(),
+            MyHealthDatabase::class.java,
+            MIGRATION_DB,
+        ).addMigrations(*Migrations.ALL).build()
+        try {
+            runTest {
+                val rows = checkNotNull(migrated.strengthDao().getById(1L)).exercises.sortedBy { it.orderIndex }
+                assertThat(rows.map { it.isWarmup }).containsExactly(true, true, true, true, false, false).inOrder()
+                assertThat(migrated.strengthDao().getRecentSetLogs("PUSH_UP", 5).map { it.isWarmup }).containsExactly(false)
+            }
+        } finally {
+            migrated.close()
+        }
+    }
+
     private companion object {
         const val MIGRATION_DB = "migration-test.db"
     }

@@ -209,6 +209,23 @@ class SessionProgressTest {
         assertThat(followed.exercises[2].loadKg).isNull()
     }
 
+    @Test
+    fun wf05_a_warm_up_row_keeps_its_numbers_and_does_not_count_as_a_second_row() {
+        val withWarmUp = workout.copy(
+            exercises = listOf(
+                row(1, "PUSH_UP", sets = 1, reps = 8).copy(isWarmup = true),
+                row(2, "KETTLEBELL_SWING", sets = 1, reps = 10, loadKg = 16.0).copy(isWarmup = true),
+                row(3, "PUSH_UP", sets = 3, reps = 10),
+            ),
+        )
+        val levels = mapOf("PUSH_UP" to level("PUSH_UP", null, 14), "KETTLEBELL_SWING" to level("KETTLEBELL_SWING", 24.0, 12))
+
+        val followed = checkNotNull(WorkoutFollow.follow(withWarmUp, levels, ladders::get, NOW))
+
+        assertThat(followed.exercises.take(2)).isEqualTo(withWarmUp.exercises.take(2))
+        assertThat(followed.exercises[2].reps).isEqualTo(14)
+    }
+
     private fun exercise(id: String) = checkNotNull(ExerciseCatalog.byId(id)) { "no $id in the catalog" }
 
     private fun level(id: String, loadKg: Double?, reps: Int) =

@@ -19,6 +19,9 @@ import kotlinx.serialization.Serializable
  * counted down the whole workout. Push-ups as a 1-set warm-up and again as 3 working sets are
  * slots 0 and 1–3. A ticked set is a `strength_set_log` row whose `setIndex` is that slot, so the
  * screen finds its ticks again after the app was closed.
+ *
+ * A warm-up row (`isWarmup`, owner's decision 2026-12-01) is ticked like any other, but its logs
+ * carry the flag, it is never rated and it never sets a level or follows one.
  */
 
 /** What one set asks for or what was done: reps or seconds, and a load (`null` = bodyweight). */
@@ -48,13 +51,17 @@ data class SessionCard(
     val row: StrengthWorkoutExercise,
     val exerciseName: String,
     val sets: List<SessionSet>,
-    /** The exercise's last row in the workout — where its feedback buttons appear. */
+    /** The exercise's last row in the workout — where logs without a slot are shown. */
     val isLastOfExercise: Boolean,
     /** Sets of this exercise logged in the session that the workout no longer has a slot for
      * (it was edited since); shown ticked under the exercise's last card. */
     val extraLogs: List<StrengthSetLog> = emptyList(),
+    /** The exercise's last working (not warm-up) row — where its feedback buttons appear. An
+     * exercise that is only a warm-up has none. */
+    val ratesExercise: Boolean = isLastOfExercise && !row.isWarmup,
 ) {
     val exerciseId: String get() = row.exerciseId
+    val isWarmup: Boolean get() = row.isWarmup
     val allTicked: Boolean get() = sets.all { it.ticked }
 }
 
@@ -115,6 +122,7 @@ fun sessionCards(
         }
     }
     val lastRowOf = rows.withIndex().associate { (index, row) -> row.exerciseId to index }
+    val lastWorkingRowOf = rows.withIndex().filterNot { it.value.isWarmup }.associate { (index, row) -> row.exerciseId to index }
     return slotted.mapIndexed { index, (row, slots) ->
         val planned = plannedNumbers(row, prescriptions[row.exerciseId])
         val last = lastRowOf[row.exerciseId] == index
@@ -133,6 +141,7 @@ fun sessionCards(
             },
             isLastOfExercise = last,
             extraLogs = if (last) leftOver[row.exerciseId].orEmpty() else emptyList(),
+            ratesExercise = lastWorkingRowOf[row.exerciseId] == index,
         )
     }
 }
@@ -159,20 +168,28 @@ fun restSecondsAfter(row: StrengthWorkoutExercise): Int? =
 /** The feedback already given for each exercise in the session (the first rated row decides). */
 fun sessionRatings(cards: List<SessionCard>): Map<String, Feedback> =
     cards.flatMap { c -> c.sets.mapNotNull { it.logged } + c.extraLogs }
+        .filterNot { it.isWarmup }
         .mapNotNull { log -> log.feedback?.let { log.exerciseId to it } }
         .distinctBy { it.first }
         .toMap()
 
+/** The exercises with a working (not warm-up) set logged — or, with [logUnticked], about to be. */
+private fun exercisesWithWorkingSets(cards: List<SessionCard>, logUnticked: Boolean): Set<String> =
+    cards.filter { c ->
+        c.sets.any { it.logged?.isWarmup == false } ||
+            c.extraLogs.any { !it.isWarmup } ||
+            (logUnticked && !c.isWarmup && c.sets.any { !it.ticked })
+    }.map { it.exerciseId }.toSet()
+
 /**
  * The exercises Finish still asks about, in workout order: logged ones without a rating — with
- * [logUnticked] also the ones whose unticked sets are about to be logged as planned.
+ * [logUnticked] also the ones whose unticked sets are about to be logged as planned. Warm-ups are
+ * never asked about.
  */
 fun unratedExercises(cards: List<SessionCard>, logUnticked: Boolean): List<SessionCard> {
     val rated = sessionRatings(cards)
-    val logged = cards.filter { c -> c.sets.any { it.ticked } || c.extraLogs.isNotEmpty() || (logUnticked && c.sets.isNotEmpty()) }
-        .map { it.exerciseId }
-        .toSet()
-    return cards.filter { it.isLastOfExercise && it.exerciseId in logged && it.exerciseId !in rated }
+    val logged = exercisesWithWorkingSets(cards, logUnticked)
+    return cards.filter { it.ratesExercise && it.exerciseId in logged && it.exerciseId !in rated }
 }
 
 /** What Finish writes: the unticked sets as planned (when asked) and a rating per logged exercise. */
@@ -180,9 +197,10 @@ data class FinishPlan(val extra: List<StrengthSetLog>, val feedback: Map<String,
 
 /**
  * Finish on the session screen (P30). With [logUnticked] every unticked set is logged as shown
- * (the after-the-fact case: nothing ticked, everything done as planned). Every exercise that ends
- * up logged gets a rating: the one chosen in the sheet ([chosen]), else the one already given,
- * else Hard — the default the set log always had.
+ * (the after-the-fact case: nothing ticked, everything done as planned); a warm-up set keeps its
+ * flag. Every exercise that ends up with a working set logged gets a rating: the one chosen in the
+ * sheet ([chosen]), else the one already given, else Hard — the default the set log always had.
+ * Warm-ups get none.
  */
 fun finishPlan(
     cards: List<SessionCard>,
@@ -195,7 +213,7 @@ fun finishPlan(
     val extra = if (!logUnticked) {
         emptyList()
     } else {
-        cards.flatMap { c -> c.sets.filterNot { it.ticked } }.map { set ->
+        cards.flatMap { c -> c.sets.filterNot { it.ticked }.map { c to it } }.map { (card, set) ->
             StrengthSetLog(
                 id = 0L,
                 day = day,
@@ -206,28 +224,34 @@ fun finishPlan(
                 seconds = set.planned.seconds,
                 loadKg = set.planned.loadKg,
                 completedAtMillis = nowMillis,
+                isWarmup = card.isWarmup,
             )
         }
     }
     val rated = sessionRatings(cards)
-    val logged = (cards.flatMap { c -> c.sets.mapNotNull { it.logged } + c.extraLogs } + extra).map { it.exerciseId }.distinct()
-    return FinishPlan(extra, logged.associateWith { chosen[it] ?: rated[it] ?: Feedback.HARD })
+    val logged = exercisesWithWorkingSets(cards, logUnticked)
+    return FinishPlan(
+        extra,
+        cards.map { it.exerciseId }.distinct().filter { it in logged }.associateWith { chosen[it] ?: rated[it] ?: Feedback.HARD },
+    )
 }
 
-/** The load one step up: the next one the weights at this place can make (the same at the top),
- * else + [incrementKg]. */
 /**
  * What the "Next time: …" snackbar describes after Finish: the workout as it will read next time.
- * The number of sets is the row's (the workout keeps it, however many were ticked). An exercise
- * that is in the workout twice is left out: its rows do not follow the level (P29.7).
+ * The number of sets is the row's (the workout keeps it, however many were ticked). Warm-ups do
+ * not follow, and an exercise that is in the workout twice as working rows is left out: its rows
+ * do not follow the level (P29.7).
  */
 fun nextTimeRows(cards: List<SessionCard>): List<SetLogRow> {
-    val once = cards.groupingBy { it.exerciseId }.eachCount().filterValues { it == 1 }.keys
-    return cards.filter { it.exerciseId in once }.flatMap { card ->
+    val working = cards.filterNot { it.isWarmup }
+    val once = working.groupingBy { it.exerciseId }.eachCount().filterValues { it == 1 }.keys
+    return working.filter { it.exerciseId in once }.flatMap { card ->
         List(card.row.sets) { i -> SetLogRow(card.exerciseId, card.exerciseName, i, card.row.reps, card.row.seconds, card.row.loadKg) }
     }
 }
 
+/** The load one step up: the next one the weights at this place can make (the same at the top),
+ * else + [incrementKg]. */
 fun loadStepUp(loadKg: Double?, ladder: LoadLadder?, incrementKg: Double): Double {
     val current = loadKg ?: 0.0
     if (ladder == null) return current + incrementKg
