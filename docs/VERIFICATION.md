@@ -1640,3 +1640,11 @@ the load should follow the exercises, weights and reps, and the effort his ratin
     intensity High → 89 AU (effort 8 instead of 6); Save → 89.42 stored, the week's Planned bar
     +89. Full body A's goblet squat 3 → 5 sets → Save → the session 101.52 (+2 × 6.05), its change
     stamp unchanged. PASS (ST33)
+- iOS CI on the branch (run 46899207785): simulator job green.
+
+### Release 0.16.0 (217) — 2026-12-02
+- `tools/verify.sh` on the bumped version: 1514 unit tests, 0 failures, lint, release build; the
+  release APK reports versionCode 217 / 0.16.0. Tag `v0.16.0`, GitHub release with
+  `MyHealth-0.16.0.apk` (downloaded asset = local build, sha256 f713bc27…; signer 1e4276d0…).
+- TestFlight build 217 from the tag: `gh workflow run ios.yml --ref v0.16.0 -f testflight=true
+  -f share_extension=false` (run 46910830839).
