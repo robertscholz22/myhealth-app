@@ -1648,6 +1648,9 @@ the load should follow the exercises, weights and reps, and the effort his ratin
   `MyHealth-0.16.0.apk` (downloaded asset = local build, sha256 f713bc27…; signer 1e4276d0…).
 - TestFlight build 217 from the tag: `gh workflow run ios.yml --ref v0.16.0 -f testflight=true
   -f share_extension=false` (run 46910830839).
+  Uploaded on attempt 1; the simulator job failed there (`testSyncAppleHealth`: HealthKit sheet
+  timeout; `testScanFromPhoto`: barcode result not shown in time) and passed on the rerun of the
+  failed job (attempt 2), with no code change.
 - Owner's Pixel (on request, the only session working while it was attached): signer of the
   downloaded asset = the installed app's (1e4276d0…) → JSON backup on the phone (4157 rows, schema
   16) → `adb install -r` of the downloaded asset → app opened → second backup: 4157 rows, schema 16,
