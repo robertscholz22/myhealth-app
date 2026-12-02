@@ -1648,3 +1648,14 @@ the load should follow the exercises, weights and reps, and the effort his ratin
   `MyHealth-0.16.0.apk` (downloaded asset = local build, sha256 f713bc27…; signer 1e4276d0…).
 - TestFlight build 217 from the tag: `gh workflow run ios.yml --ref v0.16.0 -f testflight=true
   -f share_extension=false` (run 46910830839).
+- Owner's Pixel (on request, the only session working while it was attached): signer of the
+  downloaded asset = the installed app's (1e4276d0…) → JSON backup on the phone (4157 rows, schema
+  16) → `adb install -r` of the downloaded asset → app opened → second backup: 4157 rows, schema 16,
+  no row added or lost. Differences: every strength recording (53, the oldest from 2023) moved from
+  heart rate to `RPE_ESTIMATE`, no other sport touched; the 51 still-planned strength sessions with a
+  workout took their sets' estimate, change stamps unchanged; the daily-load series and the AI sync
+  time. Today's planned lower-body session shows the sets' AU.
+- Gap found on the phone: a session marked done by hand before its recording synced (here the
+  owner's first AI upper-body session, done in 0.14/0.15 with logged sets) stays unlinked, because
+  auto-linking only looks at sessions still PLANNED — so its recording counts effort × minutes, not
+  the sets. Fix offered as 0.16.1.
