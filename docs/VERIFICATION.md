@@ -1658,4 +1658,4 @@ the load should follow the exercises, weights and reps, and the effort his ratin
 - Gap found on the phone: a session marked done by hand before its recording synced (here the
   owner's first AI upper-body session, done in 0.14/0.15 with logged sets) stays unlinked, because
   auto-linking only looks at sessions still PLANNED — so its recording counts effort × minutes, not
-  the sets. Fix offered as 0.16.1.
+  the sets. Fix offered as 0.16.1; the owner declined (2026-12-02), left as is.
