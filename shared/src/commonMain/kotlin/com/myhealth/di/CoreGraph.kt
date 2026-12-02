@@ -25,6 +25,7 @@ import com.myhealth.data.repository.RoomLoadRepository
 import com.myhealth.data.repository.RoomMealRepository
 import com.myhealth.data.repository.RoomNutritionRepository
 import com.myhealth.data.repository.RoomPlanRepository
+import com.myhealth.data.repository.WorkoutLoadEstimator
 import com.myhealth.data.repository.RoomProfileRepository
 import com.myhealth.data.repository.RoomRideBestRepository
 import com.myhealth.data.repository.RoomRunningBestRepository
@@ -138,6 +139,10 @@ abstract class CoreGraph : UiGraph {
         // any stored row that disagrees (zero-seeded rows from ≤ 0.9.0), so a training plan generated
         // right after an update already sees the right CTL. Cheap: one pass over the daily sums.
         syncScheduler.requestLoadRecompute(clock.todayEpochDay())
+
+        // P31: planned strength sessions carry their workout's set-based AU (sessions planned before
+        // 0.16.0 still had the duration estimate). Writes only what changed.
+        appScope.launch { planRepo.refreshWorkoutEstimates() }
 
         // Calendar import: pick up new, moved and cancelled appointments of the chosen calendars.
         appScope.launch { calendarImportService.sync() }
@@ -256,6 +261,8 @@ abstract class CoreGraph : UiGraph {
                 val link = share.getLink(com.myhealth.domain.share.ShareKind.WORKOUT.name, id.toString())?.toDomain()
                 link != null && com.myhealth.domain.share.SharePlanner.isReadOnly(link, share.getConfig()?.uid)
             },
+            // P31: a changed workout re-estimates the planned AU of the sessions that run it.
+            onWorkoutChanged = { id -> planRepo.refreshWorkoutEstimates(id) },
         )
     }
 
@@ -331,6 +338,8 @@ abstract class CoreGraph : UiGraph {
             settingsRepo = settings,
             clock = clock,
             planRepo = planRepo,
+            strengthRepo = strengthRepo,
+            exerciseRepo = userExerciseRepo,
         )
     }
 
@@ -338,7 +347,10 @@ abstract class CoreGraph : UiGraph {
     override val goalRepo: GoalRepository by lazy { RoomGoalRepository(db.goalDao(), clock) }
 
     /** `training_plan` + `planned_session`; enforces the single-`ACTIVE`-plan rule (P3.2). */
-    override val planRepo: PlanRepository by lazy { RoomPlanRepository(db.planDao(), clock) }
+    override val planRepo: PlanRepository by lazy {
+        // P31: a strength session running a workout carries the planned AU of the workout's sets.
+        RoomPlanRepository(db.planDao(), clock, loadEstimator = WorkoutLoadEstimator(strengthRepo, userExerciseRepo))
+    }
 
     /** The `CalendarDay` aggregate of §2.3 plus event/override CRUD and linking (P3.2). */
     override val calendarRepo: CalendarRepository by lazy {

@@ -64,6 +64,20 @@ interface ActivityDao {
 
     /** Earliest `activity_session.day` across all activities, or `null` when there are none
      * (POLISH-13): the load series must never start before this day. */
+    /**
+     * P31: strength sessions before [beforeDay] still scored the way they were before P31 — by
+     * heart rate or power, or by effort although their planned session has logged sets — so one
+     * recompute moves them to their sets once (and repairs a restored older backup). Rescored, they
+     * no longer match: heart rate never scores strength again, and logged sets score as sets.
+     */
+    @Query(
+        "SELECT a.id FROM activity_session a WHERE a.sportType = 'STRENGTH' AND a.day < :beforeDay " +
+            "AND (a.loadMethod IN ('HR_SAMPLES', 'HR_AVERAGE', 'POWER_TSS') " +
+            "OR (a.loadMethod IS NOT 'STRENGTH_SETS' AND EXISTS (SELECT 1 FROM planned_session p " +
+            "JOIN strength_set_log l ON l.plannedSessionId = p.id WHERE p.linkedActivityId = a.id)))",
+    )
+    suspend fun getStrengthIdsToRescore(beforeDay: Long): List<Long>
+
     @Query("SELECT MIN(day) FROM activity_session")
     suspend fun getFirstActivityDay(): Long?
 

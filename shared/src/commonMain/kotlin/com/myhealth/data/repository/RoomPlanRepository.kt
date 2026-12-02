@@ -9,6 +9,7 @@ import com.myhealth.domain.model.PlannedSession
 import com.myhealth.domain.model.PlannedStatus
 import com.myhealth.domain.model.TrainingPlan
 import com.myhealth.domain.repository.PlanRepository
+import com.myhealth.domain.repository.PlannedLoadEstimator
 import com.myhealth.domain.util.Outcome
 import com.myhealth.domain.util.runCatchingApp
 import kotlinx.coroutines.CoroutineDispatcher
@@ -32,6 +33,8 @@ class RoomPlanRepository(
     private val planDao: PlanDao,
     private val clock: PlatformClock,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    /** P31: a session running a workout is estimated from its sets on every write; null = as given. */
+    private val loadEstimator: PlannedLoadEstimator? = null,
 ) : PlanRepository {
 
     override fun observeActivePlan(): Flow<TrainingPlan?> =
@@ -87,7 +90,7 @@ class RoomPlanRepository(
     override suspend fun upsertSession(session: PlannedSession): Outcome<Long> =
         withContext(ioDispatcher) {
             runCatchingApp {
-                val entity = stamped(session)
+                val entity = stamped(estimated(session))
                 val newId = planDao.upsertSession(entity)
                 if (entity.id != 0L) entity.id else newId
             }
@@ -95,7 +98,7 @@ class RoomPlanRepository(
 
     override suspend fun upsertSessions(sessions: List<PlannedSession>): Outcome<Unit> =
         withContext(ioDispatcher) {
-            runCatchingApp { planDao.upsertSessions(sessions.map { stamped(it) }) }
+            runCatchingApp { planDao.upsertSessions(sessions.map { stamped(estimated(it)) }) }
         }
 
     override suspend fun setSessionStatus(id: Long, status: PlannedStatus): Outcome<Unit> =
@@ -111,6 +114,24 @@ class RoomPlanRepository(
 
     override suspend fun deleteSession(id: Long): Outcome<Unit> =
         withContext(ioDispatcher) { runCatchingApp { planDao.deleteSessionById(id) } }
+
+    override suspend fun getSessionLinkedTo(activityId: Long): PlannedSession? =
+        withContext(ioDispatcher) { planDao.getSessionLinkedTo(activityId)?.toDomain() }
+
+    override suspend fun refreshWorkoutEstimates(workoutId: Long?): Outcome<Unit> =
+        withContext(ioDispatcher) {
+            runCatchingApp {
+                val estimator = loadEstimator ?: return@runCatchingApp
+                planDao.getPlannedSessionsWithWorkout(workoutId).forEach { row ->
+                    val au = estimator.estimate(row.toDomain()) ?: return@forEach
+                    if (au != row.estimatedTrimp) planDao.updateEstimatedTrimp(row.id, au)
+                }
+            }
+        }
+
+    /** P31: the session with its planned AU from its workout's sets, when the estimator decides it. */
+    private suspend fun estimated(session: PlannedSession): PlannedSession =
+        loadEstimator?.estimate(session)?.let { session.copy(estimatedTrimp = it) } ?: session
 
     private fun stamped(session: PlannedSession): PlannedSessionEntity {
         val now = clock.millis()

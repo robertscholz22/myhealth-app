@@ -68,8 +68,11 @@ internal class InMemoryStrengthRepository : StrengthRepository {
     override fun observeSetLogsByDay(day: Long): Flow<List<StrengthSetLog>> =
         MutableStateFlow(emptyList())
 
+    /** The set logs [getSetLogsOfPlannedSession] returns, by planned session — seeded by tests. */
+    val plannedLogs: MutableMap<Long, List<StrengthSetLog>> = mutableMapOf()
+
     override suspend fun getSetLogsOfPlannedSession(plannedSessionId: Long): List<StrengthSetLog> =
-        emptyList()
+        plannedLogs[plannedSessionId].orEmpty()
 
     override suspend fun deleteSetLog(id: Long): Outcome<Unit> = Outcome.Ok(Unit)
 

@@ -1600,3 +1600,43 @@ rather than reading the note.
   warm-up rows and nothing on the working rows.
 - TestFlight build 216 from the tag: `gh workflow run ios.yml --ref v0.15.0 -f testflight=true
   -f share_extension=false` (run 46670651934).
+  Uploaded on attempt 2: attempt 1 failed twice over (no hosted macOS runner acquired for one job;
+  the simulator's HealthKit sheet timed out in `testSyncAppleHealth`), both passed on the rerun.
+
+### P31 — strength load from the sets (2026-12-01)
+Owner: a planned strength session got about a third of its planned AU from the watch's heart rate;
+the load should follow the exercises, weights and reps, and the effort his ratings.
+- Unit: `StrengthLoadTest` sl01–sl12 (a set's AU, pattern factors, ratings relative to the plan's
+  effort, the plan's effort from type and intensity, planned vs logged — done as planned and rated
+  Hard = the planned AU, unrated sets against their row (Epley, capped), a typed RPE, slots across
+  rows, a set the workout lost, only strength workouts with rows), `TrimpCalculatorTest` st01–st04
+  (sets beat heart rate, no MISSING_HR with a watch, typed RPE > plan effort > sport default, sets
+  ignored outside strength), `StrengthLoadRecomputeTest` (the real recompute with fakes: a watch
+  recording of a planned session counts its sets, without sets the plan's effort × minutes, without a
+  plan the strength default, an older strength session scored by heart rate is rescored once while
+  runs stay, Finish without a watch counts the sets, a recording synced after Finish replaces the
+  stand-in and keeps the AU, a planned session carries its workout's AU, a workout edit re-estimates
+  only still-planned sessions), `SessionSetsTest` p31 (the stand-in's minutes). Relay vitest 27/27,
+  `tsc` clean. `tools/verify.sh`: 1514 unit tests, 0 failures, lint, release build, VERIFY OK.
+- Instrumented (`tools/connected.sh emulator-5554`): 45/45, new `StrengthLoadRoomTest` sl01 (stored
+  set AU, a workout edit re-estimates the open session without changing its stamp, a done one stays)
+  and sl02 (the linked-session lookup; the rescore query finds strength scored by heart rate and one
+  scored by effort although its session has logged sets — not one without sets, not a run, not one
+  scored from sets).
+- Emulator (snapshot `p29_before_e2e`, airplane mode on, debug build installed over 0.13.0; snapshot
+  loaded again and the build reinstalled afterwards):
+  - App start: the planned strength sessions running a workout took their sets' AU (the owner's AI
+    upper- and lower-body sessions both dropped from the duration estimate), their change stamps
+    unchanged; the two video-workout sessions kept theirs. The seeder's three strength recordings
+    without a planned session moved from heart rate to `RPE_ESTIMATE` (strength default × minutes).
+  - Today's AI session → Finish → all sets as planned, Hard → Save: "Completed · Linked", Open the
+    recording → a Manual stand-in of the planned minutes with "TRIMP … (from your sets)" equal to the
+    planned AU; RPE 8 on it → the working sets at 8, the warm-ups unchanged, still "from your sets"
+    (the screen shows the new value once the background recompute is done). PASS (ST31)
+  - The next day's session finished the same way, then the seeder wrote a 60-minute strength
+    recording with heart rate 105–145 → Sync now → the session is linked to the recording, the
+    stand-in deleted, and the recording scored `STRENGTH_SETS` with the stand-in's AU. PASS (ST32)
+  - New session: Strength, Full body A → "Estimated load 67 AU" (by hand from its six rows: 67.07);
+    intensity High → 89 AU (effort 8 instead of 6); Save → 89.42 stored, the week's Planned bar
+    +89. Full body A's goblet squat 3 → 5 sets → Save → the session 101.52 (+2 × 6.05), its change
+    stamp unchanged. PASS (ST33)

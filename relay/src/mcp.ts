@@ -14,6 +14,9 @@ const INSTRUCTIONS = `You are planning training in the owner's MyHealth app (And
 - Start with get_overview, then get_calendar for the weeks you plan.
 - The app measures load in AU (session RPE x minutes x 0.3, close to TRIMP). Fitness = 42-day average load (CTL),
   fatigue = 7-day (ATL); ACWR = acute:chronic ratio, keep it about 0.8-1.3 and raise weekly load by at most ~10%.
+- A strength session that runs a workout gets its load from the workout's sets, not its duration: each set counts
+  0.3 x effort x (work + rest) minutes, squats, hinges and lunges more, isolation and core less, warm-ups little. A
+  done strength session counts its logged sets and how they felt, not heart rate. More sets or longer rests = more AU.
 - Calendar events (matches, team training, imported calendars) and locked or done sessions are fixed: plan around them.
 - You may create exercises, workouts and planned sessions; change or delete workouts you created and planned sessions
   marked changeable. Never touch the owner's own workouts: create new ones instead.

@@ -28,6 +28,8 @@ class TrimpCalculatorTest {
         avgPowerW: Int? = null,
         normalizedPowerW: Int? = null,
         ftp: FtpEstimate? = null,
+        strengthSetsAu: Double? = null,
+        plannedRpe: Double? = null,
     ) = TrimpInput(
         sportType = sportType,
         durationSec = durationSec,
@@ -39,6 +41,8 @@ class TrimpCalculatorTest {
         avgPowerW = avgPowerW,
         normalizedPowerW = normalizedPowerW,
         ftp = ftp,
+        strengthSetsAu = strengthSetsAu,
+        plannedRpe = plannedRpe,
     )
 
     private fun ftp(watts: Int = 300, source: FtpSource = FtpSource.STREAM_20MIN) =
@@ -280,5 +284,49 @@ class TrimpCalculatorTest {
         val result = TrimpCalculator.compute(input(durationSec = 0, avgHr = 150))
 
         assertThat(result.trimp).isEqualTo(0.0)
+    }
+
+    // --- P31: strength ---------------------------------------------------------------------------
+
+    @Test
+    fun st01_strength_sets_beat_heart_rate() {
+        val hrStreams = streams(IntArray(120) { it * 30 }, List(120) { 120 })
+        val result = TrimpCalculator.compute(
+            input(sportType = SportType.STRENGTH, avgHr = 110, streams = hrStreams, strengthSetsAu = 76.5),
+        )
+        assertThat(result.method).isEqualTo(LoadMethod.STRENGTH_SETS)
+        assertThat(result.trimp).isEqualTo(76.5)
+        assertThat(result.warnings.map { it.code }).doesNotContain(EngineWarningCode.MISSING_HR)
+    }
+
+    @Test
+    fun st02_strength_without_sets_is_effort_times_minutes_even_with_heart_rate() {
+        // 50 min with a watch, no logged sets: the plan's effort 7 × 50 min, not the HR TRIMP.
+        val result = TrimpCalculator.compute(
+            input(sportType = SportType.STRENGTH, durationSec = 3000, avgHr = 110, plannedRpe = 7.0),
+        )
+        assertThat(result.method).isEqualTo(LoadMethod.RPE_ESTIMATE)
+        assertThat(result.trimp).isWithin(1e-9).of(0.30 * 7.0 * 50.0)
+        // A watch was worn: nothing is missing.
+        assertThat(result.warnings.map { it.code }).doesNotContain(EngineWarningCode.MISSING_HR)
+        assertThat(result.warnings.map { it.code }).contains(EngineWarningCode.ESTIMATED_LOAD)
+    }
+
+    @Test
+    fun st03_a_typed_rpe_beats_the_planned_effort_which_beats_the_sport_default() {
+        val typed = TrimpCalculator.compute(input(sportType = SportType.STRENGTH, durationSec = 3000, rpe = 9, plannedRpe = 7.0))
+        val planned = TrimpCalculator.compute(input(sportType = SportType.STRENGTH, durationSec = 3000, plannedRpe = 7.0))
+        val default = TrimpCalculator.compute(input(sportType = SportType.STRENGTH, durationSec = 3000))
+        assertThat(typed.trimp).isWithin(1e-9).of(0.30 * 9 * 50.0)
+        assertThat(planned.trimp).isWithin(1e-9).of(0.30 * 7 * 50.0)
+        assertThat(default.trimp).isWithin(1e-9).of(0.30 * 6 * 50.0)
+        // Without a watch the RPE rung still says HR is missing.
+        assertThat(default.warnings.map { it.code }).contains(EngineWarningCode.MISSING_HR)
+    }
+
+    @Test
+    fun st04_sets_au_is_ignored_outside_strength() {
+        val result = TrimpCalculator.compute(input(sportType = SportType.RUN_OUTDOOR, avgHr = 150, strengthSetsAu = 10.0))
+        assertThat(result.method).isEqualTo(LoadMethod.HR_AVERAGE)
     }
 }

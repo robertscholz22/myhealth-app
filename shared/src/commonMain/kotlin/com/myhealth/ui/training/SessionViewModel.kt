@@ -356,14 +356,24 @@ class SessionViewModel(
         skipRest()
         viewModelScope.launch {
             val plan = finishPlan(s.cards, chosen, logUnticked, session.day, sessionId, clock.millis())
-            var message = UiMessage.of(Res.string.training_session_marked_done)
+            var success = UiMessage.of(Res.string.training_session_marked_done)
             if (plan.feedback.isNotEmpty()) {
                 val outcome = strengthRepo.finishSession(sessionId, plan.extra, plan.feedback, s.workout?.place, session.workoutId)
                 val newStates = (outcome as? Outcome.Ok)?.value.orEmpty()
                 val details = nextTimeDetails(nextTimeRows(s.cards), newStates)
-                if (details.isNotEmpty()) message = UiMessage.of(Res.string.training_next_time_format, details)
+                if (details.isNotEmpty()) success = UiMessage.of(Res.string.training_next_time_format, details)
             }
-            setStatus(PlannedStatus.COMPLETED, message)
+            val sets = videoSessions?.takeIf { s.hasSets }
+            if (sets == null) {
+                setStatus(PlannedStatus.COMPLETED, success)
+            } else {
+                // P31: the logged sets are the session's load — an estimate activity without a
+                // recording, and a recompute either way.
+                val planned = session.targetDurationMin ?: s.workout?.estimatedMinutes ?: DEFAULT_SESSION_MINUTES
+                val outcome = sets.markSetsDone(sessionId, sessionMinutes(s.cards, planned))
+                if (outcome is Outcome.Ok) syncScheduler.requestTargetRecompute()
+                message(outcome, success)
+            }
         }
     }
 
@@ -445,6 +455,9 @@ class SessionViewModel(
         const val REST_EXTRA_SEC = 15
         const val REST_TICK_MILLIS = 250L
         const val REST_BUZZ_WINDOW_MILLIS = 5_000L
+
+        /** The estimate's length when neither the session nor its workout names one. */
+        const val DEFAULT_SESSION_MINUTES = 45
 
         fun decodeOverrides(json: String?): Map<String, SetNumbers> =
             json?.let { runCatching { Json.decodeFromString<Map<String, SetNumbers>>(it) }.getOrNull() }.orEmpty()

@@ -1,5 +1,7 @@
 package com.myhealth.ui.training
 
+import com.myhealth.domain.engine.load.StrengthLoad
+import com.myhealth.domain.engine.strength.ExerciseRegistry
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.myhealth.data.time.today
@@ -52,6 +54,19 @@ data class PlannedSessionEditUiState(
     val workouts: List<StrengthWorkout> = emptyList(),
 ) {
     val sessionTypes: List<SessionType> get() = sessionTypesFor(draft.sportType)
+
+    /**
+     * The planned AU the editor shows: for a strength session running a workout, its sets (P31),
+     * as the repository stores it on save; otherwise the duration estimate.
+     */
+    val estimatedTrimp: Double?
+        get() = StrengthLoad.plannedFor(
+            draft.sportType,
+            draft.sessionType,
+            draft.intensity,
+            workouts.firstOrNull { it.id == draft.workoutId },
+            ExerciseRegistry::byId,
+        ) ?: draft.estimatedTrimp
 }
 
 /**

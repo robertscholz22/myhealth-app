@@ -85,4 +85,19 @@ interface PlanDao {
 
     @Query("UPDATE planned_session SET status = :status, updatedAtMillis = :updatedAtMillis WHERE id = :id")
     suspend fun updateSessionStatus(id: Long, status: PlannedStatus, updatedAtMillis: Long)
+
+    /** P31: the session a recording completed (its strength sets decide the recording's load). */
+    @Query("SELECT * FROM planned_session WHERE linkedActivityId = :activityId ORDER BY id ASC LIMIT 1")
+    suspend fun getSessionLinkedTo(activityId: Long): PlannedSessionEntity?
+
+    /** P31: still-planned sessions that run a workout — [workoutId], or any when it is null. */
+    @Query(
+        "SELECT * FROM planned_session WHERE status = 'PLANNED' AND workoutId IS NOT NULL " +
+            "AND (:workoutId IS NULL OR workoutId = :workoutId)",
+    )
+    suspend fun getPlannedSessionsWithWorkout(workoutId: Long?): List<PlannedSessionEntity>
+
+    /** P31: a derived value, so `updatedAtMillis` stays — the session itself did not change. */
+    @Query("UPDATE planned_session SET estimatedTrimp = :estimatedTrimp WHERE id = :id")
+    suspend fun updateEstimatedTrimp(id: Long, estimatedTrimp: Double?)
 }

@@ -15,17 +15,21 @@ import com.myhealth.domain.engine.load.HrBounds
 import com.myhealth.domain.engine.load.LoadSeriesEngine
 import com.myhealth.domain.engine.load.RecoveryEngine
 import com.myhealth.domain.engine.load.RecoveryInput
+import com.myhealth.domain.engine.load.StrengthLoad
 import com.myhealth.domain.engine.load.TrimpCalculator
 import com.myhealth.domain.engine.load.TrimpDefaults
 import com.myhealth.domain.engine.plan.PlannedAutoCompleter
 import com.myhealth.domain.engine.running.RunningBestEngine
+import com.myhealth.domain.engine.strength.ExerciseCatalog
 import com.myhealth.domain.model.ActivitySession
 import com.myhealth.domain.model.DailyHealthSummary
 import com.myhealth.domain.model.DailyLoad
+import com.myhealth.domain.model.Exercise
 import com.myhealth.domain.model.PlannedStatus
 import com.myhealth.domain.model.Profile
 import com.myhealth.domain.model.SleepRecord
 import com.myhealth.domain.model.SportGroup
+import com.myhealth.domain.model.SportType
 import com.myhealth.domain.repository.ActivityRepository
 import com.myhealth.domain.repository.HealthRepository
 import com.myhealth.domain.repository.LoadRepository
@@ -34,6 +38,8 @@ import com.myhealth.domain.repository.ProfileRepository
 import com.myhealth.domain.repository.RideBestRepository
 import com.myhealth.domain.repository.RunningBestRepository
 import com.myhealth.domain.repository.SettingsRepository
+import com.myhealth.domain.repository.StrengthRepository
+import com.myhealth.domain.repository.UserExerciseRepository
 import com.myhealth.domain.util.Outcome
 import com.myhealth.domain.engine.strength.video.VideoDone
 import com.myhealth.domain.util.epochDayDate
@@ -64,6 +70,10 @@ import kotlinx.datetime.TimeZone
  *    [ActivityRepository.setTrimp] only when the value or method actually changed (this is what
  *    makes a rerun idempotent and cheap); refresh `running_best` for every `RUN` activity via
  *    [RunningBestEngine.computeRows] + [RunningBestRepository.replaceForActivity].
+ *    P31: recordings are linked to their planned sessions (P6.8 auto-completion) **before** this
+ *    step, and a strength recording is scored from the sets its session holds
+ *    ([StrengthLoad.logged]); strength sessions before the window still scored as before P31 are
+ *    rescored once ([ActivityDao.getStrengthIdsToRescore]).
  * 4. Rebuild the day series from [ActivityDao.sumTrimpPerDay] (the just-written ground truth) via
  *    [LoadSeriesEngine.computeDetailed], then layer [RecoveryEngine] on top per day using sleep,
  *    resting HR and HRV history, and write the result via [LoadRepository.upsertAll].
@@ -91,6 +101,10 @@ class LoadRecomputeService(
     /** P6.8: `null` disables planned-session auto-completion (the load tests do not need it). */
     private val planRepo: PlanRepository? = null,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    /** P31: the logged sets a strength recording's session holds; `null` scores strength without them. */
+    private val strengthRepo: StrengthRepository? = null,
+    /** P31: the owner's exercises next to the catalog (movement pattern of a set); `null` = catalog only. */
+    private val exerciseRepo: UserExerciseRepository? = null,
 ) {
 
     suspend fun recompute(fromDay: Long): Outcome<Unit> = withContext(ioDispatcher) {
@@ -101,6 +115,9 @@ class LoadRecomputeService(
         val profile = profileRepo.getProfile() ?: return
         val today = clock.todayEpochDay()
         replaceEstimates(today)
+        // P31: link recordings to their sessions first — a strength recording's load comes from
+        // the sets its session holds, so it must know its session before it is scored.
+        autoCompletePlanned(today)
 
         // POLISH-13: the series (and the cached `daily_load` rows) must never start before the
         // first activity. No activities at all means no series and no cached rows.
@@ -131,8 +148,14 @@ class LoadRecomputeService(
         refreshRideBests(sessions)
         val ftp = resolveFtp(profile, allSessions, today)
 
+        val exercises = exerciseLookup(sessions)
         for (session in sessions) {
-            recomputeOne(session, profile, bounds, includeTreadmill, ftp)
+            recomputeOne(session, profile, bounds, includeTreadmill, ftp, exercises)
+        }
+        // P31: strength sessions before the window still scored as before P31 move to their sets once.
+        activityDao.getStrengthIdsToRescore(windowStart).forEach { id ->
+            val old = activityRepo.getById(id) ?: return@forEach
+            recomputeOne(old, profile, bounds, includeTreadmill, ftp, exercises ?: exerciseLookup(listOf(old)))
         }
 
         val trimpByDay = activityDao.sumTrimpPerDay(firstActivityDay, today).first().associate { it.day to it.trimp }
@@ -155,7 +178,6 @@ class LoadRecomputeService(
         }
         loadRepo.upsertAll(rows)
         loadRepo.deleteBefore(firstActivityDay)
-        autoCompletePlanned(today)
     }
 
     /**
@@ -238,14 +260,42 @@ class LoadRecomputeService(
         return FtpEstimator.estimateFromSessions(profile.ftpWattsManual, bests, rides, today)
     }
 
+    /** The exercise lookup for P31's strength scoring — loaded only when a strength session is among [sessions]. */
+    private suspend fun exerciseLookup(sessions: List<ActivitySession>): ((String) -> Exercise?)? {
+        if (sessions.none { it.sportType == SportType.STRENGTH }) return null
+        val library = exerciseRepo?.getLibrary() ?: return ExerciseCatalog::byId
+        return library::byId
+    }
+
+    /**
+     * P31: a strength recording's logged-set AU and its plan's effort, from the session it is
+     * linked to. No linked session: neither (the RPE rung's sport default decides).
+     */
+    private suspend fun strengthInputs(
+        activity: ActivitySession,
+        exercises: ((String) -> Exercise?)?,
+    ): Pair<Double?, Double?> {
+        if (activity.sportType != SportType.STRENGTH) return null to null
+        val planned = planRepo?.getSessionLinkedTo(activity.id) ?: return null to null
+        val base = StrengthLoad.baseEffort(planned)
+        val repo = strengthRepo ?: return null to base
+        val logs = repo.getSetLogsOfPlannedSession(planned.id)
+        if (logs.isEmpty()) return null to base
+        val workout = planned.workoutId?.let { repo.getById(it) }
+        val au = StrengthLoad.logged(logs, workout, exercises ?: ExerciseCatalog::byId, base, sessionRpe = activity.rpe)
+        return au to base
+    }
+
     private suspend fun recomputeOne(
         session: ActivitySession,
         profile: Profile,
         bounds: HrBounds,
         includeTreadmill: Boolean,
         ftp: FtpEstimate?,
+        exercises: ((String) -> Exercise?)?,
     ) {
-        val result = TrimpCalculator.computeForSession(session, profile.sex, bounds, ftp)
+        val (setsAu, plannedRpe) = strengthInputs(session, exercises)
+        val result = TrimpCalculator.computeForSession(session, profile.sex, bounds, ftp, setsAu, plannedRpe)
         if (session.trimp != result.trimp || session.loadMethod != result.method) {
             activityRepo.setTrimp(session.id, result.trimp, result.method)
         }

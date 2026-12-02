@@ -301,7 +301,7 @@ private fun TargetsCard(
         state.errors[PlannedSessionField.PACE]?.let {
             Text(text = it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         }
-        draft.estimatedTrimp?.let { trimp ->
+        state.estimatedTrimp?.let { trimp ->
             Text(
                 text = stringResource(Res.string.session_estimated_load, mathRound(trimp)),
                 style = MaterialTheme.typography.bodySmall,

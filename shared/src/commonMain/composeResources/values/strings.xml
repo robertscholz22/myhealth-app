@@ -407,6 +407,7 @@
     <string name="activity_detail_load_method_rpe_estimate">RPE estimate</string>
     <string name="activity_detail_load_method_duration_only">duration only</string>
     <string name="activity_detail_load_method_power_tss">from power (TSS)</string>
+    <string name="activity_detail_load_method_strength_sets">from your sets</string>
     <!-- Power card (ui/activities/ActivityDetailScreen.kt, P12.4) -->
     <string name="activity_detail_power_title">Power</string>
     <string name="activity_detail_avg_power_label">Avg power</string>

@@ -66,6 +66,8 @@ class RoomStrengthRepository(
      * the owner's logs. */
     private val workoutIsTheirs: suspend (Long) -> Boolean = { false },
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    /** P31: called with a workout's id after its rows changed — its planned sessions re-estimate their AU. */
+    private val onWorkoutChanged: suspend (Long) -> Unit = {},
 ) : StrengthRepository {
 
     override fun observeAll(): Flow<List<StrengthWorkout>> =
@@ -94,6 +96,7 @@ class RoomStrengthRepository(
                         },
                     )
                 }
+                onWorkoutChanged(id)
                 id
             }
         }
@@ -226,6 +229,7 @@ class RoomStrengthRepository(
         dao.upsertExercises(
             followed.exercises.mapIndexed { index, row -> row.copy(id = 0L, orderIndex = index).toEntity(workoutId = workoutId) },
         )
+        onWorkoutChanged(workoutId)
     }
 
     override fun observeSetLogsByDay(day: Long): Flow<List<StrengthSetLog>> =

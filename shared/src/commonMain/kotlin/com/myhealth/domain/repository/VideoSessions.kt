@@ -16,4 +16,11 @@ interface VideoSessions {
 
     /** Removes the estimate a session carries before it is reopened, skipped or deleted. */
     suspend fun releaseEstimate(sessionId: Long)
+
+    /**
+     * P31: completes a strength or mobility session finished on the session screen. Without a
+     * linked recording it gets an estimate activity of [durationMin] (its load comes from the
+     * logged sets); either way the load is recomputed, since the sets just changed.
+     */
+    suspend fun markSetsDone(sessionId: Long, durationMin: Int): Outcome<Unit>
 }

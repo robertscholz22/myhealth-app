@@ -51,4 +51,13 @@ interface PlanRepository {
     suspend fun linkActivity(sessionId: Long, activityId: Long?): Outcome<Unit>
 
     suspend fun deleteSession(id: Long): Outcome<Unit>
+
+    /** P31: the session [activityId] is linked to, if any. */
+    suspend fun getSessionLinkedTo(activityId: Long): PlannedSession? = null
+
+    /**
+     * P31: re-estimates the planned AU of the still-planned sessions running [workoutId] (all
+     * workouts when null) from their workout's sets — after the workout changed.
+     */
+    suspend fun refreshWorkoutEstimates(workoutId: Long? = null): Outcome<Unit> = Outcome.Ok(Unit)
 }

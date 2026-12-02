@@ -40,13 +40,15 @@ object VideoDone {
     /**
      * The estimate activity for a session on [day]. Today it ends now; on an earlier day it
      * starts at noon. Nothing but duration, effort and title — the recompute fills in the load.
+     * [effort] is null for a strength session finished on the session screen (P31): its load comes
+     * from the logged sets, so the activity carries no effort of its own.
      */
     fun estimateActivity(
         title: String,
         kind: StrengthWorkoutKind,
         day: Long,
         durationMin: Int,
-        effort: VideoEffort,
+        effort: VideoEffort?,
         nowMillis: Long,
         today: Long,
         zone: TimeZone,
@@ -81,7 +83,7 @@ object VideoDone {
             elevationGainM = null,
             trimp = null,
             loadMethod = null,
-            rpe = effort.rpe,
+            rpe = effort?.rpe,
             note = null,
             primarySource = ActivitySource.MANUAL,
             mergedSources = listOf(ActivitySource.MANUAL),

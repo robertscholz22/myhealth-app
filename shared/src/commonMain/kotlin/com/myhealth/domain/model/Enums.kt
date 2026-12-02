@@ -157,6 +157,9 @@ enum class LoadMethod {
 
     /** P12: TSS from cycling power and an FTP estimate (§3.2, appended to keep the ordinals). */
     POWER_TSS,
+
+    /** P31: a strength session's logged sets — session-RPE per set (`StrengthLoad`). */
+    STRENGTH_SETS,
 }
 
 /**

@@ -272,6 +272,7 @@ private fun LoadMethod.label(): String = when (this) {
     LoadMethod.RPE_ESTIMATE -> stringResource(Res.string.activity_detail_load_method_rpe_estimate)
     LoadMethod.DURATION_ONLY -> stringResource(Res.string.activity_detail_load_method_duration_only)
     LoadMethod.POWER_TSS -> stringResource(Res.string.activity_detail_load_method_power_tss)
+    LoadMethod.STRENGTH_SETS -> stringResource(Res.string.activity_detail_load_method_strength_sets)
 }
 
 @Composable
@@ -352,7 +353,8 @@ private fun LapsCard(laps: List<Lap>) {
 /**
  * RPE entry (§4.2 Activity detail, P5.9): a 1–10 segmented row that saves on tap, plus the TRIMP
  * method label so the athlete can see whether an RPE entry actually changed how the load was
- * computed (`RPE_ESTIMATE` only wins the method ladder when there is no HR data at all, §3.2.2).
+ * computed (`RPE_ESTIMATE` only wins the method ladder when there is no HR data at all, §3.2.2 —
+ * except for strength, where heart rate never counts and a typed RPE replaces the sets' efforts, P31).
  */
 @Composable
 private fun RpeCard(rpe: Int?, loadMethod: LoadMethod?, onSaveRpe: (Int) -> Unit) {

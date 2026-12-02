@@ -24,7 +24,9 @@ import kotlinx.coroutines.flow.first
 /**
  * Done / undone for sessions without a watch recording (P26.5). "Done" on a session that already
  * has a linked recording only completes it; otherwise a `MANUAL` estimate activity
- * ([VideoDone.estimateActivity]) is created, linked and the load recomputed. Reopening, skipping or
+ * ([VideoDone.estimateActivity]) is created, linked and the load recomputed. P31: a strength or
+ * mobility session finished on the session screen ([markSetsDone]) gets the same estimate,
+ * without an effort — its load comes from the logged sets. Reopening, skipping or
  * deleting such a session first removes its estimate ([releaseEstimate]), so nothing double counts.
  */
 class VideoSessionService(
@@ -35,7 +37,13 @@ class VideoSessionService(
     private val clock: PlatformClock,
 ) : VideoSessions {
 
-    override suspend fun markDone(sessionId: Long, durationMin: Int, effort: VideoEffort): Outcome<Unit> {
+    override suspend fun markDone(sessionId: Long, durationMin: Int, effort: VideoEffort): Outcome<Unit> =
+        complete(sessionId, durationMin, effort)
+
+    override suspend fun markSetsDone(sessionId: Long, durationMin: Int): Outcome<Unit> =
+        complete(sessionId, durationMin, effort = null)
+
+    private suspend fun complete(sessionId: Long, durationMin: Int, effort: VideoEffort?): Outcome<Unit> {
         val session = planRepo.getSession(sessionId) ?: return notFound()
         if (session.linkedActivityId == null) {
             val workout = session.workoutId?.let { strengthRepo.getById(it) }

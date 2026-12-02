@@ -29,6 +29,10 @@ data class TrimpInput(
     val normalizedPowerW: Int? = null,
     /** The FTP the `POWER_TSS` rung divides by; `null` disables that rung entirely (P12.2). */
     val ftp: FtpEstimate? = null,
+    /** P31: the AU of a strength session's logged sets ([StrengthLoad.logged]); `null` = none logged. */
+    val strengthSetsAu: Double? = null,
+    /** P31: the effort the linked plan asked for — the RPE rung's value before the sport default. */
+    val plannedRpe: Double? = null,
 )
 
 /** [TrimpCalculator] output: the AU value, which rung of the ladder produced it, and why. */
@@ -74,6 +78,12 @@ data class TrimpResult(
  * reproduces the "other 5.0" number anyway. Both estimated RPE rungs add
  * [EngineWarningCode.ESTIMATED_LOAD]; both also add [EngineWarningCode.MISSING_HR].
  *
+ * **Strength (P31)** skips the heart-rate and power rungs: a watch's heart rate badly under-reads
+ * lifting (rests drop it, and Banister weights moderate heart rates very little). A strength
+ * session counts its logged sets ([LoadMethod.STRENGTH_SETS], see [StrengthLoad]); without logged
+ * sets it falls to the RPE rung — the effort typed on the activity, else the linked plan's
+ * ([TrimpInput.plannedRpe]), else the sport default — times the recorded minutes.
+ *
  * The result is clamped to `[0, 600]` AU; a clamped value adds [EngineWarningCode.IMPLAUSIBLE_VALUE].
  */
 object TrimpCalculator {
@@ -88,7 +98,13 @@ object TrimpCalculator {
         val streams = input.streams
 
         val tss = powerTss(input)
+        val strength = input.sportType == SportType.STRENGTH
+        val hasHr = input.avgHr != null || (streams != null && usableHrSampleCount(streams) > 0)
         val (raw, method) = when {
+            strength && input.strengthSetsAu != null -> input.strengthSetsAu to LoadMethod.STRENGTH_SETS
+
+            strength -> rpeRung(input, minutes, hasHr, warnings)
+
             streams != null && usableHrSampleCount(streams) >= D.MIN_HR_SAMPLES ->
                 fromSamples(streams, input.bounds, y) to LoadMethod.HR_SAMPLES
 
@@ -106,22 +122,7 @@ object TrimpCalculator {
                 tss * D.TSS_TO_TRIMP to LoadMethod.POWER_TSS
             }
 
-            else -> {
-                warnings += EngineWarning(
-                    EngineWarningCode.MISSING_HR,
-                    "No HR stream and no average HR for this ${input.sportType} session.",
-                )
-                val rpe = effectiveRpe(input, warnings)
-                if (rpe != null) {
-                    D.RPE_TO_TRIMP * rpe * minutes to LoadMethod.RPE_ESTIMATE
-                } else {
-                    warnings += EngineWarning(
-                        EngineWarningCode.ESTIMATED_LOAD,
-                        "Neither HR nor RPE nor a sport default; assuming RPE ${D.FALLBACK_RPE}.",
-                    )
-                    D.RPE_TO_TRIMP * D.FALLBACK_RPE * minutes to LoadMethod.DURATION_ONLY
-                }
-            }
+            else -> rpeRung(input, minutes, hasHr, warnings)
         }
 
         val trimp = raw.coerceIn(D.TRIMP_MIN, D.TRIMP_MAX)
@@ -134,6 +135,31 @@ object TrimpCalculator {
         return TrimpResult(trimp = trimp, method = method, warnings = warnings + input.bounds.warnings)
     }
 
+    /** The RPE rungs: `0.30 × rpe × minutes`, or `DURATION_ONLY` when not even a sport default exists. */
+    private fun rpeRung(
+        input: TrimpInput,
+        minutes: Double,
+        hasHr: Boolean,
+        warnings: MutableList<EngineWarning>,
+    ): Pair<Double, LoadMethod> {
+        if (!hasHr) {
+            warnings += EngineWarning(
+                EngineWarningCode.MISSING_HR,
+                "No HR stream and no average HR for this ${input.sportType} session.",
+            )
+        }
+        val rpe = effectiveRpe(input, warnings)
+        return if (rpe != null) {
+            D.RPE_TO_TRIMP * rpe * minutes to LoadMethod.RPE_ESTIMATE
+        } else {
+            warnings += EngineWarning(
+                EngineWarningCode.ESTIMATED_LOAD,
+                "Neither HR nor RPE nor a sport default; assuming RPE ${D.FALLBACK_RPE}.",
+            )
+            D.RPE_TO_TRIMP * D.FALLBACK_RPE * minutes to LoadMethod.DURATION_ONLY
+        }
+    }
+
     /** Convenience for the recompute pipeline (P5.5): the same ladder, read off a loaded session. */
     fun computeForSession(
         session: ActivitySession,
@@ -141,6 +167,9 @@ object TrimpCalculator {
         bounds: HrBounds,
         /** The FTP the run resolved once (P12.2); `null` disables the `POWER_TSS` rung. */
         ftp: FtpEstimate? = null,
+        /** P31: a strength session's logged-set AU and its plan's effort (see [TrimpInput]). */
+        strengthSetsAu: Double? = null,
+        plannedRpe: Double? = null,
     ): TrimpResult =
         compute(
             TrimpInput(
@@ -154,6 +183,8 @@ object TrimpCalculator {
                 avgPowerW = session.avgPowerW,
                 normalizedPowerW = session.normalizedPowerW,
                 ftp = ftp,
+                strengthSetsAu = strengthSetsAu,
+                plannedRpe = plannedRpe,
             ),
         )
 
@@ -209,6 +240,13 @@ object TrimpCalculator {
                 )
             }
             return clamped.toDouble()
+        }
+        input.plannedRpe?.let { planned ->
+            warnings += EngineWarning(
+                EngineWarningCode.ESTIMATED_LOAD,
+                "No RPE entered; using the planned effort ${format(planned)}.",
+            )
+            return planned.coerceIn(1.0, 10.0)
         }
         val default = D.defaultRpeFor(input.sportType) ?: return null
         warnings += EngineWarning(

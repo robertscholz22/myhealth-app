@@ -153,6 +153,27 @@ fun sessionProgress(cards: List<SessionCard>): Pair<Int, Int> {
 }
 
 /**
+ * P31: how long the session took, for the estimate activity of a session finished without a watch
+ * recording — first tick to last tick, plus the first set's own work, rounded up. Sets ticked
+ * within [MIN_TRACKED_MINUTES] of each other were logged afterwards: then [plannedMin].
+ */
+fun sessionMinutes(cards: List<SessionCard>, plannedMin: Int): Int {
+    val ticks = cards.flatMap { card -> card.sets.mapNotNull { it.logged } + card.extraLogs }.map { it.completedAtMillis }
+    val first = ticks.minOrNull() ?: return plannedMin
+    val spanMinutes = (ticks.max() - first) / MILLIS_PER_MINUTE
+    if (spanMinutes < MIN_TRACKED_MINUTES) return plannedMin
+    return (spanMinutes + FIRST_SET_MINUTES).toInt()
+}
+
+private const val MILLIS_PER_MINUTE = 60_000L
+
+/** A session whose ticks span less than this was logged at once, not set by set. */
+private const val MIN_TRACKED_MINUTES = 5L
+
+/** The first set's own work, before its tick. */
+private const val FIRST_SET_MINUTES = 1L
+
+/**
  * The planned numbers after the owner changed [edited] to [numbers]: the card's later sets that
  * are not ticked yet take them too (20 kg on set 2 makes sets 3 and 4 show 20 kg).
  */

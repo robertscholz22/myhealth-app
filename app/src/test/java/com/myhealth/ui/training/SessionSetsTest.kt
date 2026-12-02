@@ -244,6 +244,20 @@ class SessionSetsTest {
         assertThat(nextTimeDetails(rows, states)).isEqualTo("Push-up 3 × 14")
     }
 
+    @Test
+    fun p31_session_minutes_span_the_ticks_unless_logged_at_once() {
+        val w = workout.copy(exercises = listOf(row(0, "PUSH_UP", 3, reps = 10), row(1, "PULL_UP", 2, reps = 6)))
+        fun at(minute: Long, exerciseId: String, slot: Int, id: Long) =
+            log(exerciseId, slot, reps = 8, id = id).copy(completedAtMillis = START + minute * 60_000L)
+        val ticked = listOf(at(0, "PUSH_UP", 0, 1), at(3, "PUSH_UP", 1, 2), at(6, "PUSH_UP", 2, 3), at(31, "PULL_UP", 0, 4))
+        // 31 minutes from first to last tick, plus the first set's own minute.
+        assertThat(sessionMinutes(sessionCards(w, ticked), plannedMin = 45)).isEqualTo(32)
+        // Ticked within a few minutes = logged afterwards: the planned length.
+        val atOnce = listOf(at(0, "PUSH_UP", 0, 1), at(1, "PUSH_UP", 1, 2), at(2, "PUSH_UP", 2, 3))
+        assertThat(sessionMinutes(sessionCards(w, atOnce), plannedMin = 45)).isEqualTo(45)
+        assertThat(sessionMinutes(sessionCards(w, emptyList()), plannedMin = 45)).isEqualTo(45)
+    }
+
     private fun row(
         order: Int,
         id: String,
@@ -274,5 +288,6 @@ class SessionSetsTest {
 
     private companion object {
         const val DAY = 20_788L
+        const val START = 1_796_000_000_000L
     }
 }

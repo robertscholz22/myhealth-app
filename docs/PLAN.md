@@ -869,6 +869,7 @@ require(hrMax - hrRest >= 30) else hrMax = hrRest + 30
 
 | Method | Condition | Formula |
 |---|---|---|
+| `STRENGTH_SETS` (P31) | `STRENGTH` and the linked planned session has logged sets | `StrengthLoad.logged` (below) |
 | `HR_SAMPLES` | stream has ≥ 10 HR samples | `Σ_i dt_i * trimpRate(meanHr_i)` where `dt_i = min(t_{i+1} - t_i, 60s) / 60.0` min and `meanHr_i = (hr_i + hr_{i+1}) / 2`; samples with null HR skipped and their interval excluded |
 | `HR_AVERAGE` | `avgHr != null` | `durationMin * trimpRate(avgHr)` |
 | `POWER_TSS` (P12.2) | an FTP estimate exists **and** `normalizedPowerW ?: avgPowerW` is set | `TSS * 1.5` (below) |
@@ -883,6 +884,23 @@ TSS = durationSec * NP * IF / (ftp.watts * 3600) * 100
 AU  = TSS * TrimpDefaults.TSS_TO_TRIMP,  TSS_TO_TRIMP = 1.5
 ```
 Calibration of the 1.5: the Banister-to-TSS ratio of one session sits at ≈ 1.47–1.58 across IF 0.6–0.85, and 1.5 puts an hour at IF 0.85 (72.25 TSS) at 108.4 AU — `load01`'s 108.1 AU for the same threshold hour by heart rate, so the load series stays comparable across rides with and without a strap. `ESTIMATED_LOAD` is added **only** when the FTP's own source is `SESSION_NP` (§3.8.1); a manual or 20-minute-test FTP is treated as solid. Unlike the RPE rungs this rung does **not** add `MISSING_HR` — it is a measurement, not a stand-in for one. The result is clamped to `[0, 600]` AU like every other rung.
+
+**Strength (P31, `StrengthLoad`)** — heart rate never scores a `STRENGTH` session: a watch reads the
+work as easy (the owner's first planned upper-body session: a third of its planned AU by heart rate). A
+strength recording is scored from the sets its planned session holds:
+```
+AU(set) = 0.30 × effort × (workSec + restSec) / 60 × patternFactor
+workSec = logged seconds, else reps × 3 s;   restSec = the row's rest, else 90 s
+effort  = warm-up 3 · else the activity's typed RPE · else plan ± rating · else plan ± logged vs planned
+plan    = SessionCatalog effort of the session's type at its intensity (STRENGTH_UPPER MODERATE = 6)
+rating  = Hard 0 · Easy −1 · Too easy −2 · Too hard +2      (clamped to 1…10)
+logged vs planned = Epley 1RM ratio − 1, × 10 (10 % heavier = +1), at most ±2; timed sets × 0.5
+patternFactor = squat / hinge / lunge 1.2 · isolation / core 0.8 · mobility 0.5 · else 1.0
+```
+Without logged sets it is the RPE rung — the typed RPE, else the plan's effort (`plannedRpe`), else the
+sport default — over the recorded minutes, and `MISSING_HR` only when there was no heart rate. A
+planned strength session that runs a workout (not a video) is estimated with the same formula at the
+plan's effort, so a session done as planned and rated Hard lands on its planned AU.
 
 Default RPE per sport when `rpe == null`: `SOCCER_MATCH 8.5`, `SOCCER_TRAINING 6.5`, `HIIT 8.0`, `RUN_* 6.0`, `STRENGTH 6.0`, `CYCLING 5.0`, `SWIM 6.0`, `WALK 2.0`, `HIKE 4.0`, `MOBILITY 2.0`, other 5.0.
 Calibration note for the 0.30 factor: a 60-min session at `hrr = 0.75` gives `60·0.75·0.64·e^1.44 ≈ 121.6` AU; sRPE for the same session ≈ `7·60 = 420` ⇒ `k ≈ 0.29`. Use `0.30` (constant `TrimpDefaults.RPE_TO_TRIMP = 0.30`).
@@ -3364,6 +3382,44 @@ switched off**.
   stays). Migration: rows whose note starts with "warm-up", "warm up", "warmup" or the German
   "Aufwärm…" become warm-ups, so AI workouts planned earlier are right at once. Done.
 - Later: supersets as groups (A1/A2 alternating with one rest), from the notes the AI writes today.
+
+## P31 — Strength load from the sets (owner request, 2026-12-01 → release 0.16.0, DB stays v16)
+
+The owner's first planned upper-body session got a third of its planned AU from the watch's heart rate —
+"for strength trainings the AU should focus rather on the weight moved than on the heart rate".
+Owner's decisions: **load from the exercises, weights and reps**, **effort from my ratings**,
+**sets-based AU**: every logged set counts session-RPE over its own work and rest; planned workouts
+are estimated the same way; a strength recording without logged sets counts effort × its minutes;
+past strength sessions are recalculated.
+
+- **P31.1 Engine.** `StrengthLoad` (§3.2.2 "Strength"): `setAu`, `patternFactor`, `baseEffort`
+  (the session type's effort at its intensity), `effortFor` (rating relative to the plan's effort:
+  Hard = as planned), unrated sets against the row of their slot (Epley), warm-ups at 3, `planned`,
+  `plannedFor`, `logged`. `TrimpCalculator`: `STRENGTH_SETS` above every heart-rate rung for
+  strength, heart rate skipped for strength, `plannedRpe` between a typed RPE and the sport default.
+  Kilograms only enter through the comparison with the plan — they have no common scale with
+  running load, and body-weight moves would count nothing. Tests `sl01…sl12`, `st01…st04`.
+- **P31.2 Recompute.** Auto-completion now runs **before** the TRIMP loop, so a recording knows its
+  session when it is scored; a strength recording takes its session's logs, workout and plan effort.
+  Strength sessions before the window still scored as before P31 — by heart rate or power, or by
+  effort although their session has logged sets — are rescored once (`getStrengthIdsToRescore`;
+  also repairs a restored older backup). The activity screen says
+  "from your sets".
+- **P31.3 Without a watch.** Finish on the session screen (P30) gives a session without a recording a
+  `MANUAL` estimate activity (no effort; its length from the first to the last tick plus a minute,
+  else the planned minutes) and recomputes the load; a recording that syncs later replaces it as in
+  P26.5 and keeps the sets' AU.
+- **P31.4 Planned AU.** `RoomPlanRepository` asks a `PlannedLoadEstimator` (`WorkoutLoadEstimator`)
+  on every write, so a strength session running a workout carries its sets' AU whoever writes it —
+  the editor, the suggester, the AI sync. A workout edit (or one that follows the logs, P29.7)
+  re-estimates its still-planned sessions without touching their change stamp; one refresh at app
+  start covers sessions planned before 0.16.0. The session editor shows the same estimate live.
+- **P31.5 AI.** The relay's instructions say how strength load is counted (more sets or longer rests
+  = more AU); the app sets the AU of a strength session with a workout itself. A relay redeploy
+  brings the text to the live relay.
+- **P31.6 Verification.** Unit tests (`StrengthLoadTest`, `TrimpCalculatorTest` st…,
+  `StrengthLoadRecomputeTest`, `SessionSetsTest` p31), Room test `StrengthLoadRoomTest`, emulator end
+  to end (VERIFICATION P31), iOS CI; release 0.16.0 and TestFlight when the owner asks.
 
 ## 6. Verification strategy
 

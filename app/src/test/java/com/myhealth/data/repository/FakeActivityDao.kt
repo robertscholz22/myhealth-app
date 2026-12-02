@@ -9,7 +9,9 @@ import com.myhealth.data.db.entity.ActivitySourceRecordEntity
 import com.myhealth.data.db.entity.ActivityStreamEntity
 import com.myhealth.data.db.relation.ActivityWithStream
 import com.myhealth.domain.model.ActivitySource
+import com.myhealth.domain.model.LoadMethod
 import com.myhealth.domain.model.SportGroup
+import com.myhealth.domain.model.SportType
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
@@ -44,6 +46,15 @@ class FakeActivityDao : ActivityDao {
     }
 
     override suspend fun getById(id: Long): ActivitySessionEntity? = activities.value[id]
+
+    /** The heart-rate half of the Room query: this fake has no plan or set-log tables to join. */
+    override suspend fun getStrengthIdsToRescore(beforeDay: Long): List<Long> =
+        activities.value.values
+            .filter {
+                it.sportType == SportType.STRENGTH && it.day < beforeDay &&
+                    it.loadMethod in setOf(LoadMethod.HR_SAMPLES, LoadMethod.HR_AVERAGE, LoadMethod.POWER_TSS)
+            }
+            .map { it.id }
 
     override suspend fun deleteById(id: Long) {
         activities.value = activities.value - id

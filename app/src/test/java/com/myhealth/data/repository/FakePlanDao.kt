@@ -103,4 +103,17 @@ class FakePlanDao : PlanDao {
         sessions.value = sessions.value +
             (id to row.copy(status = status, updatedAtMillis = updatedAtMillis))
     }
+
+    override suspend fun getSessionLinkedTo(activityId: Long): PlannedSessionEntity? =
+        sessions.value.values.filter { it.linkedActivityId == activityId }.minByOrNull { it.id }
+
+    override suspend fun getPlannedSessionsWithWorkout(workoutId: Long?): List<PlannedSessionEntity> =
+        sessions.value.values.filter {
+            it.status == PlannedStatus.PLANNED && it.workoutId != null && (workoutId == null || it.workoutId == workoutId)
+        }
+
+    override suspend fun updateEstimatedTrimp(id: Long, estimatedTrimp: Double?) {
+        val row = sessions.value[id] ?: return
+        sessions.value = sessions.value + (id to row.copy(estimatedTrimp = estimatedTrimp))
+    }
 }
