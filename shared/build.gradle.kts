@@ -32,9 +32,13 @@ kotlin {
             isStatic = true
             if (buildType == NativeBuildType.RELEASE) {
                 // Whole-program DevirtualizationAnalysis (CustomBitSet) exceeds 6 GB heap on
-                // 7 GB macOS CI runners (KT-76047). Downstream DCE, EscapeAnalysis, and LLVM
-                // optimization still run safely without devirtualizedCallSite hints.
-                freeCompilerArgs += listOf("-Xdisable-phases=DevirtualizationAnalysis,Devirtualization")
+                // 7 GB macOS CI runners (KT-76047), and without devirtualization hints
+                // RemoveRedundantCallsToStaticInitializersPhase unfolds every virtual call with
+                // Int.MAX_VALUE and OOMs CallGraphBuilder. Downstream DCE, EscapeAnalysis, and
+                // LLVM optimization still run safely.
+                freeCompilerArgs += listOf(
+                    "-Xdisable-phases=DevirtualizationAnalysis,RemoveRedundantCallsToStaticInitializersPhase,Devirtualization",
+                )
             }
         }
     }
