@@ -60,6 +60,9 @@ data class AppSettingsBackup(
     val periodSessionKinds: Set<PeriodSessionKind> = PeriodSessionKind.ALL,
     val restTimerEnabled: Boolean = true,
     val restTimerVibrates: Boolean = true,
+    val restTimerSound: Boolean = false,
+    val defaultRestSec: Int = 90,
+    val restStepSec: Int = 15,
 ) {
     fun applyTo(current: AppSettings): AppSettings = current.copy(
         sleepTargetHours = sleepTargetHours,
@@ -75,6 +78,9 @@ data class AppSettingsBackup(
         periodSessionKinds = periodSessionKinds,
         restTimerEnabled = restTimerEnabled,
         restTimerVibrates = restTimerVibrates,
+        restTimerSound = restTimerSound,
+        defaultRestSec = defaultRestSec,
+        restStepSec = restStepSec,
     )
 
     companion object {
@@ -92,6 +98,9 @@ data class AppSettingsBackup(
             periodSessionKinds = settings.periodSessionKinds,
             restTimerEnabled = settings.restTimerEnabled,
             restTimerVibrates = settings.restTimerVibrates,
+            restTimerSound = settings.restTimerSound,
+            defaultRestSec = settings.defaultRestSec,
+            restStepSec = settings.restStepSec,
         )
     }
 }
@@ -233,6 +242,6 @@ data class BackupFile(
          * P29 raises it to **15** (`profile.equipmentWeightsJson`, `strength_workout.place`; an
          * older file decodes with no weights and every workout at the gym).
          */
-        const val CURRENT_SCHEMA_VERSION: Int = 16
+        const val CURRENT_SCHEMA_VERSION: Int = 17
     }
 }

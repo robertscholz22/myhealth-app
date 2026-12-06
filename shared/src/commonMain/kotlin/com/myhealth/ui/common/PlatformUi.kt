@@ -85,3 +85,7 @@ expect fun KeepScreenOn()
 /** P30: remembers a short vibration (the rest between two sets is over). Does nothing where there is no vibrator. */
 @Composable
 expect fun rememberVibrate(): () -> Unit
+
+/** Plan 04: remembers a short chime tone when a rest or hold timer ends. */
+@Composable
+expect fun rememberPlayChime(): () -> Unit

@@ -160,7 +160,16 @@ data class StrengthWorkoutExercise(
      * never rated, never sets a level and never follows one (owner's decision, 2026-12-01).
      */
     val isWarmup: Boolean = false,
-)
+    /** Plan 04 (DB v17): optional superset/circuit group ("A", "B", …). */
+    val supersetGroup: String? = null,
+    /** Plan 04 (DB v17): optional per-row progression rep range overrides. */
+    val repMin: Int? = null,
+    val repMax: Int? = null,
+) {
+    /** Custom progression rep range when both bounds are valid, else `null` (use default). */
+    val customRepRange: IntRange?
+        get() = if (repMin != null && repMax != null && repMin in 1..repMax) repMin..repMax else null
+}
 
 /**
  * One logged set (§2.2.7). Flat by design: the planned session or the completed activity is the

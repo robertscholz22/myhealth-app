@@ -99,10 +99,12 @@ class ExercisesViewModel(
             val prescription = strengthRepo.prescriptionFor(exercise, weight)
             val progress = strengthRepo.getProgress(exerciseId)
             val recent = strengthRepo.getRecentSetLogs(exerciseId, PROGRESSION_HISTORY_ROW_LIMIT)
+            val history = com.myhealth.domain.engine.strength.StrengthHistoryEngine.summarize(exerciseId, recent)
             progressionCard.value = ProgressionCardState(
                 prescription = prescription,
                 updatedDay = progress?.updatedDay,
                 sessions = recentSessionLines(recent),
+                history = history,
             )
         }
     }
@@ -141,9 +143,8 @@ class ExercisesViewModel(
         const val DEFAULT_REPS = 10
         const val DEFAULT_HOLD_SECONDS = 30
 
-        /** Rows fetched to find up to 10 distinct *sessions* (days) — a set log has several rows
-         * per session, so the row limit is generous rather than exactly 10 (P16.2). */
-        const val PROGRESSION_HISTORY_ROW_LIMIT = 60
+        /** Rows fetched to compute PRs, 1RM charts, and up to 10 recent sessions (P16.2, Plan 04). */
+        const val PROGRESSION_HISTORY_ROW_LIMIT = 200
     }
 }
 

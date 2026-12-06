@@ -137,7 +137,7 @@ import com.myhealth.data.db.entity.AiLinkEntity
         AiLinkEntity::class,
         AiChangeEntity::class,
     ],
-    version = 16,
+    version = 17,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)

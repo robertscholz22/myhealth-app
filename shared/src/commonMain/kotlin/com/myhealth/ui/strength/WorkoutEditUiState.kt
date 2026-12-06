@@ -32,6 +32,11 @@ data class WorkoutExerciseDraft(
     val sourceLine: String? = null,
     /** P30: a warm-up row — ticked in the session, never rated, never sets a level. */
     val isWarmup: Boolean = false,
+    /** Plan 04 Task 4.3: optional superset group ("A", "B", …). */
+    val supersetGroup: String? = null,
+    /** Plan 04 Task 4.6: optional custom rep range bounds for progression. */
+    val repMin: Int? = null,
+    val repMax: Int? = null,
 ) {
     private companion object {
         const val DEFAULT_SETS = 3
@@ -189,6 +194,9 @@ fun WorkoutEditDraft.toStrengthWorkout(clock: PlatformClock): StrengthWorkout {
                 note = row.note.trim().takeIf { it.isNotEmpty() },
                 sourceLine = row.sourceLine,
                 isWarmup = row.isWarmup,
+                supersetGroup = row.supersetGroup?.trim()?.ifBlank { null },
+                repMin = row.repMin?.takeIf { it > 0 },
+                repMax = row.repMax?.takeIf { it > 0 },
             )
         },
         createdAtMillis = if (id == 0L) now else createdAtMillis,
@@ -234,6 +242,9 @@ fun workoutEditDraftOf(workout: StrengthWorkout): WorkoutEditDraft = WorkoutEdit
             note = row.note.orEmpty(),
             sourceLine = row.sourceLine,
             isWarmup = row.isWarmup,
+            supersetGroup = row.supersetGroup,
+            repMin = row.repMin,
+            repMax = row.repMax,
         )
     },
     createdAtMillis = workout.createdAtMillis,

@@ -102,3 +102,10 @@ actual fun rememberVibrate(): () -> Unit = remember {
         generator.notificationOccurred(platform.UIKit.UINotificationFeedbackType.UINotificationFeedbackTypeSuccess)
     }
 }
+
+@Composable
+actual fun rememberPlayChime(): () -> Unit = remember {
+    {
+        platform.AudioToolbox.AudioServicesPlaySystemSound(1057u)
+    }
+}

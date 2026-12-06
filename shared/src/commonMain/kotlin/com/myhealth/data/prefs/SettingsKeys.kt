@@ -32,6 +32,9 @@ object SettingsKeys {
     val PERIOD_EXCLUDED_KINDS = stringSetPreferencesKey("period_excluded_kinds")
     val REST_TIMER_ENABLED = booleanPreferencesKey("rest_timer_enabled")
     val REST_TIMER_VIBRATES = booleanPreferencesKey("rest_timer_vibrates")
+    val REST_TIMER_SOUND = booleanPreferencesKey("rest_timer_sound")
+    val DEFAULT_REST_SEC = intPreferencesKey("default_rest_sec")
+    val REST_STEP_SEC = intPreferencesKey("rest_step_sec")
 
     /** Single source of truth for every key's default — reuses [AppSettings]'s own defaults. */
     val Defaults = AppSettings()

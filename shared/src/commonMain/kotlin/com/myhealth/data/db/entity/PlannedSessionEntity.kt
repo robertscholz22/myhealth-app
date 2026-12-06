@@ -71,4 +71,6 @@ data class PlannedSessionEntity(
     val structureJson: String? = null,
     /** The strength workout this session runs (P14, DB v6); `SET_NULL`, index `idx_planned_workout`. */
     val workoutId: Long? = null,
+    /** Plan 04 (DB v17): per-session adapted rows JSON (mid-session swaps/adds or freestyle workouts). */
+    val sessionRowsJson: String? = null,
 )

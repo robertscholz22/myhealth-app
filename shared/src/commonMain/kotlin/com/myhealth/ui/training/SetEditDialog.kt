@@ -53,6 +53,7 @@ fun SetEditDialog(
     val loaded = set.shown.loadKg != null || (exercise != null && ProgressionDefaults.carriesLoad(exercise) && !card.row.isBodyweight)
     var count by remember(set) { mutableStateOf((if (timed) set.shown.seconds else set.shown.reps)?.toDouble()) }
     var load by remember(set) { mutableStateOf(set.shown.loadKg) }
+    var rpe by remember(set) { mutableStateOf(set.shown.rpe) }
     val countStep = if (timed) SECONDS_STEP else 1
     val perHand = ProgressionDefaults.isPerHand(card.exerciseId)
 
@@ -83,6 +84,23 @@ fun SetEditDialog(
                     )
                     loadHintFor(ladder, load)?.let { LoadHintText(it) }
                 }
+                // Plan 04 Task 4.5: optional per-set RPE (6–10)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = stringResource(Res.string.session_edit_rpe_label),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        (6..10).forEach { value ->
+                            androidx.compose.material3.FilterChip(
+                                selected = rpe == value,
+                                onClick = { rpe = if (rpe == value) null else value },
+                                label = { Text("$value") },
+                            )
+                        }
+                    }
+                }
             }
         },
         confirmButton = {
@@ -96,6 +114,7 @@ fun SetEditDialog(
                             reps = if (timed) null else n,
                             seconds = if (timed) n else null,
                             loadKg = load?.takeIf { it > 0.0 },
+                            rpe = rpe,
                         ),
                     )
                 },

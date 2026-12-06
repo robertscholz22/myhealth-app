@@ -85,19 +85,21 @@ object ProgressionEngine {
         exercise: Exercise,
         day: Long = state.updatedDay,
         ladder: LoadLadder? = null,
+        repRangeOverride: IntRange? = null,
     ): ExerciseProgress {
         val load = state.loadKg
         if (ladder != null && load != null && isCapped(load, ladder)) return state
         val start = if (ladder != null && load != null) state.copy(loadKg = ladder.floor(load)) else state
         val stepped = when (feedback) {
             Feedback.HARD -> start
-            Feedback.TOO_HARD -> start.harder(exercise, ladder)
+            Feedback.TOO_HARD -> start.harder(exercise, ladder, repRangeOverride)
             Feedback.EASY -> start.easier(
                 exercise,
                 ProgressionDefaults.EASY_REPS,
                 ProgressionDefaults.EASY_SECONDS,
                 ProgressionDefaults.EASY_LOAD_FRACTION,
                 ladder,
+                repRangeOverride,
             )
             Feedback.TOO_EASY -> start.easier(
                 exercise,
@@ -105,6 +107,7 @@ object ProgressionEngine {
                 ProgressionDefaults.TOO_EASY_SECONDS,
                 ProgressionDefaults.TOO_EASY_LOAD_FRACTION,
                 ladder,
+                repRangeOverride,
             )
         }
         return stepped.copy(lastFeedback = feedback, isEstimated = false, updatedDay = day)
@@ -155,11 +158,12 @@ object ProgressionEngine {
         fallback: ExerciseProgress,
         day: Long,
         ladder: LoadLadder? = null,
+        repRangeOverride: IntRange? = null,
     ): ExerciseProgress {
         val start = fromSets(exercise, sets, fallback)
         val load = start.loadKg
         val usable = if (ladder != null && load != null && isCapped(load, ladder)) null else ladder
-        return next(start, feedback, exercise, day, usable)
+        return next(start, feedback, exercise, day, usable, repRangeOverride)
     }
 
     /**
@@ -206,10 +210,11 @@ object ProgressionEngine {
         secondStep: Int,
         loadFraction: Double,
         ladder: LoadLadder?,
+        repRangeOverride: IntRange? = null,
     ): ExerciseProgress {
         val timed = exercise.isTimed
         val range = if (timed) ProgressionDefaults.secondsRange(exercise)
-        else ProgressionDefaults.repRange(exercise)
+        else repRangeOverride ?: ProgressionDefaults.repRange(exercise)
         val current = (if (timed) seconds else reps) ?: range.first
         val raised = current + (if (timed) secondStep else repStep)
         if (raised <= range.last) return withCount(timed, raised)
@@ -225,12 +230,16 @@ object ProgressionEngine {
     }
 
     /** `TOO_HARD`: less load where there is load, otherwise fewer reps — never below the floor. */
-    private fun ExerciseProgress.harder(exercise: Exercise, ladder: LoadLadder?): ExerciseProgress {
+    private fun ExerciseProgress.harder(
+        exercise: Exercise,
+        ladder: LoadLadder?,
+        repRangeOverride: IntRange? = null,
+    ): ExerciseProgress {
         val timed = exercise.isTimed
         val load = loadKg
         if (load != null && ladder != null) {
             val range = if (timed) ProgressionDefaults.secondsRange(exercise)
-            else ProgressionDefaults.repRange(exercise)
+            else repRangeOverride ?: ProgressionDefaults.repRange(exercise)
             val count = if (timed) seconds else reps
             if (count != null && count > range.last) {
                 val step = if (timed) ProgressionDefaults.TOO_HARD_SECONDS else ProgressionDefaults.TOO_HARD_REPS
@@ -244,7 +253,7 @@ object ProgressionEngine {
             )
         }
         val range = if (timed) ProgressionDefaults.secondsRange(exercise)
-        else ProgressionDefaults.repRange(exercise)
+        else repRangeOverride ?: ProgressionDefaults.repRange(exercise)
         val current = (if (timed) seconds else reps) ?: range.first
         val step = if (timed) ProgressionDefaults.TOO_HARD_SECONDS else ProgressionDefaults.TOO_HARD_REPS
         return withCount(timed, max(current - step, range.first))

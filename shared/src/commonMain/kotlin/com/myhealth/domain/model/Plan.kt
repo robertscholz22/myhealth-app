@@ -39,6 +39,8 @@ data class PlannedSession(
     val structureJson: String? = null,
     /** The strength workout this session runs (P14, DB v6); `SET_NULL` if the workout is deleted. */
     val workoutId: Long? = null,
+    /** Plan 04 (DB v17): per-session adapted rows JSON (mid-session swaps/adds or freestyle workouts). */
+    val sessionRowsJson: String? = null,
 )
 
 /** One `{ruleId, text}` entry of a suggested session's rationale (§3.5.6 step 8). */

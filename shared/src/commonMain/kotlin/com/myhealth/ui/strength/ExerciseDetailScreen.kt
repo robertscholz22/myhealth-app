@@ -202,6 +202,53 @@ internal fun ExerciseDetailContent(
         progressionCard.prescription?.let { prescription ->
             item { ProgressionCard(prescription = prescription, card = progressionCard) }
         }
+        progressionCard.history?.takeIf { it.sessions.isNotEmpty() }?.let { history ->
+            item { PersonalRecordsCard(history) }
+            val oneRmPoints = history.sessions.mapNotNull { s ->
+                s.maxEst1RmKg?.let { com.myhealth.ui.common.charts.ChartPoint(s.day.toDouble(), it) }
+            }
+            if (oneRmPoints.size >= 2) {
+                item {
+                    val labels = listOf(
+                        formatUpdatedDay(history.sessions.first().day),
+                        formatUpdatedDay(history.sessions.last().day),
+                    )
+                    com.myhealth.ui.common.charts.LineChartCard(
+                        title = stringResource(Res.string.exercise_detail_chart_1rm),
+                        series = listOf(
+                            com.myhealth.ui.common.charts.ChartSeries(
+                                name = stringResource(Res.string.exercise_detail_pr_est_1rm),
+                                points = oneRmPoints,
+                            ),
+                        ),
+                        xLabels = labels,
+                        yFormatter = { com.myhealth.ui.common.fmtDecimal(it, 1) },
+                    )
+                }
+            }
+            val volumePoints = history.sessions.mapNotNull { s ->
+                s.totalVolumeKg?.let { com.myhealth.ui.common.charts.ChartPoint(s.day.toDouble(), it) }
+            }
+            if (volumePoints.size >= 2) {
+                item {
+                    val labels = listOf(
+                        formatUpdatedDay(history.sessions.first().day),
+                        formatUpdatedDay(history.sessions.last().day),
+                    )
+                    com.myhealth.ui.common.charts.LineChartCard(
+                        title = stringResource(Res.string.exercise_detail_chart_volume),
+                        series = listOf(
+                            com.myhealth.ui.common.charts.ChartSeries(
+                                name = stringResource(Res.string.exercise_detail_pr_volume),
+                                points = volumePoints,
+                            ),
+                        ),
+                        xLabels = labels,
+                        yFormatter = { com.myhealth.ui.common.fmtDecimal(it, 0) },
+                    )
+                }
+            }
+        }
         item {
             SectionCard(title = stringResource(Res.string.exercise_detail_section_details)) {
                 if (archived != null) {
@@ -270,6 +317,43 @@ private fun ProgressionCard(prescription: ExercisePrescription, card: Progressio
 
 private fun formatUpdatedDay(epochDay: Long): String =
     LocalDate.fromEpochDays(epochDay).usText("d MMM")
+
+@Composable
+private fun PersonalRecordsCard(history: com.myhealth.domain.engine.strength.ExerciseHistoryStats) {
+    val tiles = buildList {
+        history.heaviestLoadKg?.let { kg ->
+            val repsPart = history.bestRepsAtHeaviest?.let { " × $it" }.orEmpty()
+            add(stringResource(Res.string.exercise_detail_pr_heaviest) to "${formatLoadKg(kg)} kg$repsPart")
+        }
+        history.bestEst1RmKg?.let { rm ->
+            add(stringResource(Res.string.exercise_detail_pr_est_1rm) to "${com.myhealth.ui.common.fmtDecimal(rm, 1)} kg")
+        }
+        history.bestSessionVolumeKg?.let { vol ->
+            add(stringResource(Res.string.exercise_detail_pr_volume) to "${com.myhealth.ui.common.fmtDecimal(vol, 0)} kg")
+        }
+        history.bestHoldSec?.let { sec ->
+            add(stringResource(Res.string.exercise_detail_pr_hold) to "$sec s")
+        }
+    }
+    if (tiles.isEmpty()) return
+    SectionCard(title = stringResource(Res.string.exercise_detail_prs_title)) {
+        androidx.compose.foundation.layout.Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            tiles.forEach { (label, value) ->
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(text = value, style = MaterialTheme.typography.titleSmall)
+                }
+            }
+        }
+    }
+}
 
 @Composable
 private fun WorkoutPickerDialog(

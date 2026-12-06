@@ -29,6 +29,8 @@ data class ParsedLine(
     val reps: Int? = null,
     val perSide: Boolean = false,
     val rounds: Int = 1,
+    /** Plan 04 Task 4.3: superset/circuit block label ("A", "B", …) when inside a grouped header. */
+    val supersetGroup: String? = null,
 )
 
 /**
@@ -43,6 +45,7 @@ data class ListEntry(
     val reps: Int?,
     val perSide: Boolean,
     val lineIndexes: List<Int>,
+    val supersetGroup: String? = null,
 )
 
 /**
@@ -74,7 +77,7 @@ object ExerciseListParser {
             val sets = (line.sets ?: 1) * line.rounds
             val prior = byKey[key]
             byKey[key] = if (prior == null) {
-                ListEntry(line.name, line.raw, sets, line.seconds, line.reps, line.perSide, listOf(index))
+                ListEntry(line.name, line.raw, sets, line.seconds, line.reps, line.perSide, listOf(index), line.supersetGroup)
             } else {
                 prior.copy(
                     sets = prior.sets + sets,
@@ -82,6 +85,7 @@ object ExerciseListParser {
                     reps = prior.reps ?: line.reps,
                     perSide = prior.perSide || line.perSide,
                     lineIndexes = prior.lineIndexes + index,
+                    supersetGroup = prior.supersetGroup ?: line.supersetGroup,
                 )
             }
         }
@@ -239,11 +243,14 @@ object ExerciseListParser {
         val result = lines.toMutableList()
         var blockStart = 0
         var blockRounds = 1
+        var blockGroup: String? = null
         var blockHasExercises = false
-        fun closeBlock(endExclusive: Int, rounds: Int) {
+        fun closeBlock(endExclusive: Int, rounds: Int, group: String?) {
             for (i in blockStart until endExclusive) {
                 val line = result[i]
-                if (line.kind != LineKind.HEADER) result[i] = line.copy(rounds = rounds)
+                if (line.kind != LineKind.HEADER) {
+                    result[i] = line.copy(rounds = rounds, supersetGroup = group ?: line.supersetGroup)
+                }
             }
         }
         lines.forEachIndexed { index, line ->
@@ -253,19 +260,28 @@ object ExerciseListParser {
             }
             val count = line.sets
             val isBareRepeat = REPEAT_WORDS.matches(ExerciseMatcher.normaliseWords(line.name))
+            val parsedGroup = extractGroupLabel(line.name)
             if (isBareRepeat && blockHasExercises && count != null) {
-                closeBlock(index, count)
+                closeBlock(index, count, blockGroup)
                 blockStart = index + 1
                 blockRounds = 1
+                blockGroup = null
             } else {
-                closeBlock(index, blockRounds)
+                closeBlock(index, blockRounds, blockGroup)
                 blockStart = index + 1
                 blockRounds = count ?: 1
+                blockGroup = parsedGroup
             }
             blockHasExercises = false
         }
-        closeBlock(result.size, blockRounds)
+        closeBlock(result.size, blockRounds, blockGroup)
         return result
+    }
+
+    /** Extracts a short superset/circuit group letter/number from headers like "Superset A" or "Circuit 1". */
+    private fun extractGroupLabel(header: String): String? {
+        val m = SUPERSET_GROUP.find(header.trim()) ?: return null
+        return m.groupValues[1].uppercase().takeIf { it.isNotBlank() }
     }
 
     private const val MAX_LINE = 60
@@ -297,6 +313,7 @@ object ExerciseListParser {
     )
 
     private val HEADER_PREFIX = Regex("(?i)^(?:round|runde|block|circuit|zirkel|part|teil|superset|tabata|emom|amrap|section|abschnitt)(?:\\s+(?:[a-z]|\\d{1,2})(?![\\p{L}\\d]))?")
+    private val SUPERSET_GROUP = Regex("(?i)^(?:superset|circuit|zirkel|block)\\s+([a-z]|\\d{1,2})$")
 
     /** "round", "round 2", "block b", "circuit 1", "teil 2", "superset a"… */
     private val HEADER_WORDS = Regex("^(?:round|runde|block|circuit|zirkel|part|teil|superset|tabata|emom|amrap|set|satz|workout|section|abschnitt)(?: [a-z0-9]{1,2})?$")

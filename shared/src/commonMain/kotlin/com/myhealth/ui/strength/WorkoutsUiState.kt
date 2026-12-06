@@ -9,5 +9,7 @@ data class WorkoutsUiState(
     val workouts: List<StrengthWorkout> = emptyList(),
     val pendingDeleteId: Long? = null,
     val planForDayId: Long? = null,
+    /** Plan 04 Task 4.1: one-shot navigation into a freshly started session. */
+    val startedSessionId: Long? = null,
     val message: UiMessage? = null,
 )

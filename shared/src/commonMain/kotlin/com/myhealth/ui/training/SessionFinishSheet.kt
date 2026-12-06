@@ -11,8 +11,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -28,23 +30,42 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.myhealth.domain.model.Feedback
 import com.myhealth.resources.*
+import com.myhealth.ui.common.NumberField
 import com.myhealth.ui.common.stringResource
 
+/** Choices collected on [SessionFinishSheet] (P30 + Plan 04). */
+data class SessionFinishOptions(
+    val chosenFeedback: Map<String, Feedback>,
+    val logUnticked: Boolean,
+    val durationMin: Int? = null,
+    val sessionRpe: Int? = null,
+    val updateWorkoutTemplate: Boolean = false,
+    val saveFreestyleTemplateName: String? = null,
+)
+
 /**
- * Finish (P30): how the exercises not rated yet felt (Hard unless changed), and whether the sets
- * not ticked are logged as planned — on when nothing is ticked, the after-the-fact case. Saving
- * with nothing to log only marks the session done.
+ * Finish (P30 + Plan 04): ratings for unrated exercises, optional log-unticked, editable duration
+ * & session RPE, opt-in template update when mid-session adaptations diverged, and opt-in save as
+ * reusable template for freestyle sessions.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SessionFinishSheet(
     cards: List<SessionCard>,
-    onSave: (chosen: Map<String, Feedback>, logUnticked: Boolean) -> Unit,
+    onSave: (SessionFinishOptions) -> Unit,
     onDismiss: () -> Unit,
+    defaultDurationMin: Int? = null,
+    divergedWorkoutName: String? = null,
+    isFreestyle: Boolean = false,
 ) {
     val (ticked, total) = sessionProgress(cards)
     val unticked = total - ticked
-    var logUnticked by rememberSaveable { mutableStateOf(ticked == 0) }
+    var logUnticked by rememberSaveable { mutableStateOf(ticked == 0 && total > 0) }
+    var durationDraft by rememberSaveable { mutableStateOf(defaultDurationMin?.toDouble()) }
+    var sessionRpe by rememberSaveable { mutableStateOf<Int?>(null) }
+    var updateTemplate by rememberSaveable { mutableStateOf(false) }
+    var saveAsTemplate by rememberSaveable { mutableStateOf(false) }
+    var templateName by rememberSaveable { mutableStateOf("") }
     val chosen = remember { mutableStateMapOf<String, Feedback>() }
     val unrated = unratedExercises(cards, logUnticked)
     val logsNothing = ticked == 0 && !logUnticked
@@ -65,6 +86,30 @@ fun SessionFinishSheet(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            NumberField(
+                label = stringResource(Res.string.session_finish_duration_label),
+                value = durationDraft,
+                onValueChange = { durationDraft = it },
+                decimals = 0,
+                min = 1.0,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = stringResource(Res.string.session_finish_rpe_label),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    (5..10).forEach { rpe ->
+                        FilterChip(
+                            selected = sessionRpe == rpe,
+                            onClick = { sessionRpe = if (sessionRpe == rpe) null else rpe },
+                            label = { Text("$rpe") },
+                        )
+                    }
+                }
+            }
             if (unticked > 0) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     Checkbox(
@@ -76,6 +121,41 @@ fun SessionFinishSheet(
                         text = stringResource(Res.string.session_finish_log_unticked_format, unticked),
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            if (divergedWorkoutName != null) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Checkbox(
+                        checked = updateTemplate,
+                        onCheckedChange = { updateTemplate = it },
+                    )
+                    Text(
+                        text = stringResource(Res.string.session_finish_update_template, divergedWorkoutName),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            if (isFreestyle && cards.isNotEmpty()) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Checkbox(
+                        checked = saveAsTemplate,
+                        onCheckedChange = { saveAsTemplate = it },
+                    )
+                    Text(
+                        text = stringResource(Res.string.session_finish_save_template),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                if (saveAsTemplate) {
+                    OutlinedTextField(
+                        value = templateName,
+                        onValueChange = { templateName = it },
+                        label = { Text(stringResource(Res.string.session_finish_template_name_label)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
@@ -100,7 +180,19 @@ fun SessionFinishSheet(
                 )
             }
             Button(
-                onClick = { onSave(chosen.toMap(), logUnticked) },
+                onClick = {
+                    onSave(
+                        SessionFinishOptions(
+                            chosenFeedback = chosen.toMap(),
+                            logUnticked = logUnticked,
+                            durationMin = durationDraft?.toInt()?.takeIf { it > 0 },
+                            sessionRpe = sessionRpe,
+                            updateWorkoutTemplate = updateTemplate,
+                            saveFreestyleTemplateName = if (saveAsTemplate) templateName.trim().ifBlank { null } else null,
+                        ),
+                    )
+                },
+                enabled = !saveAsTemplate || templateName.isNotBlank(),
                 modifier = Modifier.fillMaxWidth().testTag("finish_save"),
             ) {
                 Text(stringResource(if (logsNothing) Res.string.training_mark_done else Res.string.session_finish_save))

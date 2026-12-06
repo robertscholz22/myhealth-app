@@ -50,6 +50,37 @@ object ExerciseSubstitution {
     }
 
     /**
+     * Plan 04 Task 4.2: ranks candidate substitutes for mid-session exercise swapping:
+     * 1) same pattern & identical primary muscles,
+     * 2) same pattern & overlapping primary muscle,
+     * 3) different pattern & overlapping primary muscle.
+     * Always matches `isTimed` and `isMobility`, and filters by [available] equipment when set.
+     */
+    fun rankedSubstitutes(
+        exercise: Exercise,
+        available: Set<Equipment>? = null,
+        catalog: List<Exercise> = ExerciseCatalog.ALL,
+    ): List<Exercise> {
+        val pool = catalog.filter {
+            it.id != exercise.id &&
+                it.isTimed == exercise.isTimed &&
+                it.isMobility == exercise.isMobility &&
+                (available == null || it.equipment in available)
+        }
+        val tier1 = pool.filter { it.pattern == exercise.pattern && it.primary == exercise.primary }
+        val tier2 = pool.filter {
+            it.pattern == exercise.pattern &&
+                it.primary != exercise.primary &&
+                it.primary.any { m -> m in exercise.primary }
+        }
+        val tier3 = pool.filter {
+            it.pattern != exercise.pattern &&
+                it.primary.any { m -> m in exercise.primary }
+        }
+        return (tier1 + tier2 + tier3).distinctBy { it.id }
+    }
+
+    /**
      * [workout] with every row substituted against [available], the rows that found nothing
      * dropped and the survivors renumbered — a template whose bench press has no home equivalent
      * keeps the rest of the workout (§P16's invariant).

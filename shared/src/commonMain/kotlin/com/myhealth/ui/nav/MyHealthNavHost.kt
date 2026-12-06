@@ -416,6 +416,7 @@ fun MyHealthNavHost(
                             onNewWorkout = { navController.navigate(WorkoutEditRoute()) },
                             onEditWorkout = { id -> navController.navigate(WorkoutEditRoute(id = id)) },
                             onNewVideoWorkout = { navController.navigate(VideoImportRoute()) },
+                            onStartSession = { id -> navController.navigate(PlannedSessionRoute(id = id)) },
                         )
                     }
                     composable<WorkoutEditRoute> { entry ->

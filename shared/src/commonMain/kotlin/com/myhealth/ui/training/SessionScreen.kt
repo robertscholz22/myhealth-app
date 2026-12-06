@@ -18,10 +18,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -82,9 +85,11 @@ import com.myhealth.ui.common.SportIcon
 import com.myhealth.ui.common.body.StaticBodyFigure
 import com.myhealth.ui.common.body.highlightFor
 import com.myhealth.ui.common.rememberDeleteConfirmation
+import com.myhealth.ui.common.rememberPlayChime
 import com.myhealth.ui.common.rememberVibrate
 import com.myhealth.ui.common.stringResource
 import com.myhealth.ui.common.zeroPad
+import com.myhealth.ui.strength.ExercisePickerSheet
 import com.myhealth.ui.strength.LoadHintText
 import com.myhealth.ui.strength.VideoDoneSheet
 import com.myhealth.ui.strength.WatchVideoButton
@@ -132,7 +137,23 @@ fun SessionScreen(sessionId: Long, openFinish: Boolean, nav: SessionNavActions, 
     val state by vm.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val vibrate = rememberVibrate()
+    val playChime = rememberPlayChime()
     var editing by remember { mutableStateOf<Pair<SessionCard, SessionSet>?>(null) }
+    var swappingCard by remember { mutableStateOf<SessionCard?>(null) }
+    var addExerciseOpen by remember { mutableStateOf(false) }
+    var elapsedSec by remember { mutableStateOf<Int?>(null) }
+
+    LaunchedEffect(state.sessionStartedAtMillis, state.canTick) {
+        val started = state.sessionStartedAtMillis
+        if (started == null || !state.canTick) {
+            elapsedSec = null
+        } else {
+            while (true) {
+                elapsedSec = ((vm.currentMillis() - started) / 1000L).coerceAtLeast(0L).toInt()
+                kotlinx.coroutines.delay(1_000L)
+            }
+        }
+    }
 
     LaunchedEffect(state.message) {
         state.message?.let {
@@ -141,7 +162,11 @@ fun SessionScreen(sessionId: Long, openFinish: Boolean, nav: SessionNavActions, 
         }
     }
     LaunchedEffect(state.gone) { if (state.gone) nav.onBack() }
-    LaunchedEffect(state.restOverAtMillis) { if (vm.takeRestOver()) vibrate() }
+    LaunchedEffect(state.restOverAtMillis) {
+        val (buzz, chime) = vm.takeTimerAlert()
+        if (buzz) vibrate()
+        if (chime) playChime()
+    }
     if (state.canTick) KeepScreenOn()
 
     val confirmDelete = rememberDeleteConfirmation(stringResource(Res.string.training_session_delete_confirm)) { vm.delete() }
@@ -154,10 +179,17 @@ fun SessionScreen(sessionId: Long, openFinish: Boolean, nav: SessionNavActions, 
                 title = {
                     if (session != null) {
                         Column {
-                            Text(session.sessionType.displayName(), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
-                                text = listOfNotNull(fullDateTitle(LocalDate.fromEpochDays(session.day.toInt())), formatMinuteOfDay(session.startMinuteOfDay))
-                                    .joinToString(" · "),
+                                text = if (state.isFreestyle) stringResource(Res.string.session_freestyle_title) else session.sessionType.displayName(),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = listOfNotNull(
+                                    fullDateTitle(LocalDate.fromEpochDays(session.day.toInt())),
+                                    formatMinuteOfDay(session.startMinuteOfDay),
+                                    elapsedSec?.let { stringResource(Res.string.session_elapsed_format, mmss(it)) },
+                                ).joinToString(" · "),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -187,9 +219,10 @@ fun SessionScreen(sessionId: Long, openFinish: Boolean, nav: SessionNavActions, 
                                 onSkip = vm::skip,
                                 onReopen = vm::reopen,
                                 onDelete = { confirmDelete(session.id) },
-                                rest = if (state.hasSets) state.restTimerOn to state.restVibrates else null,
+                                rest = if (state.hasSets) Triple(state.restTimerOn, state.restVibrates, state.restSoundOn) else null,
                                 onRestTimer = vm::setRestTimer,
                                 onRestVibration = vm::setRestVibration,
+                                onRestSound = vm::setRestSound,
                                 onLinkRecording = vm::openLinkPicker,
                             ),
                         )
@@ -202,6 +235,8 @@ fun SessionScreen(sessionId: Long, openFinish: Boolean, nav: SessionNavActions, 
                 state = state,
                 onAddRest = { vm.addRest() },
                 onSkipRest = vm::skipRest,
+                onToggleHoldPause = vm::toggleHoldPause,
+                onStopHold = vm::stopHoldTimer,
                 onFinish = vm::openFinishSheet,
                 onMarkDone = vm::markDone,
                 onVideoDone = vm::openVideoDone,
@@ -218,6 +253,12 @@ fun SessionScreen(sessionId: Long, openFinish: Boolean, nav: SessionNavActions, 
             onToggle = vm::toggle,
             onTickAll = vm::tickAll,
             onEdit = { card, set -> editing = card to set },
+            onStartHold = { card, set -> vm.startHoldTimer(card, set) },
+            onAddSet = vm::addSet,
+            onRemoveSet = vm::removeSet,
+            onSwapExercise = { card -> swappingCard = card },
+            onToggleWarmup = vm::toggleWarmup,
+            onAddExercise = { addExerciseOpen = true },
             onRemoveExtra = vm::removeExtra,
             onRate = vm::rate,
             modifier = Modifier.fillMaxSize().padding(padding),
@@ -236,11 +277,35 @@ fun SessionScreen(sessionId: Long, openFinish: Boolean, nav: SessionNavActions, 
             onDismiss = { editing = null },
         )
     }
+    swappingCard?.let { card ->
+        SwapExerciseSheet(
+            card = card,
+            myEquipment = state.myEquipment,
+            onSelect = { replacementId ->
+                vm.swapExercise(card.index, replacementId)
+                swappingCard = null
+            },
+            onDismiss = { swappingCard = null },
+        )
+    }
+    if (addExerciseOpen) {
+        ExercisePickerSheet(
+            myEquipment = state.myEquipment,
+            onPick = { exercise ->
+                vm.addExerciseToSession(exercise.id)
+                addExerciseOpen = false
+            },
+            onDismiss = { addExerciseOpen = false },
+        )
+    }
     if (state.finishOpen) {
         SessionFinishSheet(
             cards = state.cards,
             onSave = vm::finish,
             onDismiss = vm::closeFinishSheet,
+            defaultDurationMin = state.suggestedDurationMin(vm.currentMillis()),
+            divergedWorkoutName = if (state.divergedFromTemplate) state.workout?.name else null,
+            isFreestyle = state.isFreestyle,
         )
     }
     val workout = state.workout
@@ -340,9 +405,10 @@ private fun sessionScreenMenu(
     onSkip: () -> Unit,
     onReopen: () -> Unit,
     onDelete: () -> Unit,
-    rest: Pair<Boolean, Boolean>?,
+    rest: Triple<Boolean, Boolean, Boolean>?,
     onRestTimer: (Boolean) -> Unit,
     onRestVibration: (Boolean) -> Unit,
+    onRestSound: (Boolean) -> Unit = {},
     onLinkRecording: () -> Unit = {},
 ): List<Pair<String, () -> Unit>> = buildList {
     add(stringResource(Res.string.training_edit) to onEditSession)
@@ -351,12 +417,13 @@ private fun sessionScreenMenu(
             if (session.linkedActivityId != null) Res.string.session_menu_manage_recording else Res.string.session_menu_link_recording,
         ) to onLinkRecording,
     )
-    // A workout with sets: the rest timer and its vibration switch from here too (Settings has them).
+    // A workout with sets: the rest timer, vibration and chime switches from here too.
     if (rest != null) {
-        val (timer, vibrates) = rest
+        val (timer, vibrates, sound) = rest
         add(stringResource(if (timer) Res.string.session_menu_rest_timer_off else Res.string.session_menu_rest_timer_on) to { onRestTimer(!timer) })
         if (timer) {
             add(stringResource(if (vibrates) Res.string.session_menu_vibrate_off else Res.string.session_menu_vibrate_on) to { onRestVibration(!vibrates) })
+            add(stringResource(if (sound) Res.string.session_menu_sound_off else Res.string.session_menu_sound_on) to { onRestSound(!sound) })
         }
     }
     if (workout != null) add(stringResource(Res.string.session_edit_workout) to { onEditWorkout(workout.id) })
@@ -376,6 +443,12 @@ private fun SessionContent(
     onToggle: (SessionCard, SessionSet) -> Unit,
     onTickAll: (SessionCard) -> Unit,
     onEdit: (SessionCard, SessionSet) -> Unit,
+    onStartHold: (SessionCard, SessionSet) -> Unit = { _, _ -> },
+    onAddSet: (Int) -> Unit = {},
+    onRemoveSet: (Int) -> Unit = {},
+    onSwapExercise: (SessionCard) -> Unit = {},
+    onToggleWarmup: (Int) -> Unit = {},
+    onAddExercise: () -> Unit = {},
     onRemoveExtra: (StrengthSetLog) -> Unit,
     onRate: (String, Feedback) -> Unit,
     modifier: Modifier = Modifier,
@@ -390,7 +463,18 @@ private fun SessionContent(
         item("header") { SessionHeader(state, session, plannedWithAi = session.id in aiSessions, onOpenActivity = nav.onOpenActivity) }
         state.workout?.let { workout ->
             item("workout") { WorkoutHeader(workout) }
-            items(state.cards, key = { "card-${it.index}" }) { card ->
+        }
+        if (state.isFreestyle && state.cards.isEmpty()) {
+            item("freestyle_empty") {
+                Text(
+                    text = stringResource(Res.string.session_freestyle_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        if (state.cards.isNotEmpty()) {
+            items(state.cards, key = { "card-${it.index}-${it.exerciseId}" }) { card ->
                 ExerciseCard(
                     card = card,
                     state = state,
@@ -399,9 +483,28 @@ private fun SessionContent(
                     onToggle = { set -> onToggle(card, set) },
                     onTickAll = { onTickAll(card) },
                     onEdit = { set -> onEdit(card, set) },
+                    onStartHold = { set -> onStartHold(card, set) },
+                    onAddSet = { onAddSet(card.index) },
+                    onRemoveSet = { onRemoveSet(card.index) },
+                    onSwapExercise = { onSwapExercise(card) },
+                    onToggleWarmup = { onToggleWarmup(card.index) },
                     onRemoveExtra = onRemoveExtra,
                     onRate = { feedback -> onRate(card.exerciseId, feedback) },
                 )
+            }
+        }
+        if (state.canTick && !state.workoutIsVideo) {
+            item("add_exercise") {
+                OutlinedButton(
+                    onClick = onAddExercise,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = null)
+                    Text(
+                        text = stringResource(Res.string.session_add_exercise),
+                        modifier = Modifier.padding(start = 6.dp),
+                    )
+                }
             }
         }
     }
@@ -512,18 +615,37 @@ private fun ExerciseCard(
     onToggle: (SessionSet) -> Unit,
     onTickAll: () -> Unit,
     onEdit: (SessionSet) -> Unit,
+    onStartHold: (SessionSet) -> Unit,
+    onAddSet: () -> Unit,
+    onRemoveSet: () -> Unit,
+    onSwapExercise: () -> Unit,
+    onToggleWarmup: () -> Unit,
     onRemoveExtra: (StrengthSetLog) -> Unit,
     onRate: (Feedback) -> Unit,
 ) {
     val exercise = ExerciseRegistry.byId(card.exerciseId)
     val canTick = state.canTick
     val done = card.allTicked && card.sets.isNotEmpty()
+    val supersetGroup = card.row.supersetGroup?.takeIf { it.isNotBlank() }
+    val roundInfo = remember(card, state.cards) { supersetRoundInfo(card, state.cards) }
     Card(
         modifier = Modifier.fillMaxWidth().testTag("session_card_${card.index}"),
         // A finished exercise turns green (the owner's hue); its feedback stays readable on it.
         colors = if (done) CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer) else CardDefaults.cardColors(),
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (supersetGroup != null) {
+                val badgeText = if (roundInfo != null) {
+                    stringResource(Res.string.session_superset_round_badge, supersetGroup, roundInfo.first, roundInfo.second)
+                } else {
+                    stringResource(Res.string.session_superset_badge, supersetGroup)
+                }
+                Text(
+                    text = badgeText,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(
                     modifier = Modifier.weight(1f).clickable(onClick = onOpenExercise),
@@ -542,6 +664,13 @@ private fun ExerciseCard(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        state.lastTimeByExercise[card.exerciseId]?.let { last ->
+                            Text(
+                                text = stringResource(Res.string.session_last_time_format, last),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
                     }
                 }
                 when {
@@ -549,11 +678,21 @@ private fun ExerciseCard(
                         Icons.Filled.Check,
                         contentDescription = stringResource(Res.string.session_all_done_desc),
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(12.dp),
+                        modifier = Modifier.padding(8.dp),
                     )
                     canTick && !state.workoutIsVideo -> IconButton(onClick = onTickAll, modifier = Modifier.testTag("tick_all_${card.index}")) {
                         Icon(Icons.Filled.DoneAll, contentDescription = stringResource(Res.string.session_tick_all_desc))
                     }
+                }
+                if (canTick && !state.workoutIsVideo) {
+                    OverflowMenu(
+                        actions = listOf(
+                            stringResource(Res.string.session_card_swap_today) to onSwapExercise,
+                            stringResource(
+                                if (card.isWarmup) Res.string.session_card_mark_working else Res.string.session_card_mark_warmup,
+                            ) to onToggleWarmup,
+                        ),
+                    )
                 }
             }
             card.row.note?.takeIf { it.isNotBlank() }?.let { note ->
@@ -571,10 +710,30 @@ private fun ExerciseCard(
                         canTick = canTick,
                         onToggle = { onToggle(set) },
                         onEdit = { onEdit(set) },
+                        onStartHold = if (canTick && !set.ticked && set.shown.seconds != null) {
+                            { onStartHold(set) }
+                        } else {
+                            null
+                        },
                         testTag = "set_${card.index}_${set.number}",
                     )
                 }
                 card.extraLogs.forEach { log -> ExtraSetRow(log, canTick, onRemove = { onRemoveExtra(log) }) }
+                if (canTick && !state.workoutIsVideo) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        TextButton(onClick = onAddSet, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                            Text(stringResource(Res.string.session_add_set))
+                        }
+                        if (card.sets.size > 1 && card.sets.lastOrNull()?.ticked == false) {
+                            TextButton(onClick = onRemoveSet, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                                Text(stringResource(Res.string.session_remove_set))
+                            }
+                        }
+                    }
+                }
                 if (card.ratesExercise) {
                     when {
                         canTick && done -> FeedbackButtons(rating, onRate)
@@ -613,7 +772,14 @@ private fun SetNumbers.asPrescription(exerciseId: String) = ExercisePrescription
 )
 
 @Composable
-private fun SetRow(set: SessionSet, canTick: Boolean, onToggle: () -> Unit, onEdit: () -> Unit, testTag: String) {
+private fun SetRow(
+    set: SessionSet,
+    canTick: Boolean,
+    onToggle: () -> Unit,
+    onEdit: () -> Unit,
+    onStartHold: (() -> Unit)? = null,
+    testTag: String,
+) {
     Row(
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(testTag),
         verticalAlignment = Alignment.CenterVertically,
@@ -638,6 +804,15 @@ private fun SetRow(set: SessionSet, canTick: Boolean, onToggle: () -> Unit, onEd
                 .then(if (canTick) Modifier.clickable(onClick = onEdit) else Modifier)
                 .padding(vertical = 12.dp),
         )
+        if (onStartHold != null) {
+            IconButton(onClick = onStartHold) {
+                Icon(
+                    imageVector = Icons.Filled.Timer,
+                    contentDescription = stringResource(Res.string.session_hold_start_cd),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
         Checkbox(
             checked = set.ticked,
             onCheckedChange = if (canTick) { _ -> onToggle() } else null,
@@ -701,15 +876,43 @@ private fun SessionBottomBar(
     state: SessionUiState,
     onAddRest: () -> Unit,
     onSkipRest: () -> Unit,
+    onToggleHoldPause: () -> Unit,
+    onStopHold: () -> Unit,
     onFinish: () -> Unit,
     onMarkDone: () -> Unit,
     onVideoDone: () -> Unit,
     onReopen: () -> Unit,
 ) {
     val rest = state.rest
+    val hold = state.holdTimer
     if (state.isLoading || state.session == null) return
     Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
+            if (hold != null) {
+                val holdLabel = when (hold.phase) {
+                    HoldPhase.GET_READY -> stringResource(Res.string.session_hold_ready, hold.remainingSec)
+                    HoldPhase.LEFT -> stringResource(Res.string.session_hold_left, mmss(hold.remainingSec))
+                    HoldPhase.SWITCH -> stringResource(Res.string.session_hold_switch, hold.remainingSec)
+                    HoldPhase.RIGHT -> stringResource(Res.string.session_hold_right, mmss(hold.remainingSec))
+                    HoldPhase.HOLD -> stringResource(Res.string.session_hold_running, mmss(hold.remainingSec))
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag("hold_bar")) {
+                    Text(
+                        text = holdLabel,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = onToggleHoldPause) {
+                        Text(stringResource(if (hold.paused) Res.string.session_hold_resume else Res.string.session_hold_pause))
+                    }
+                    TextButton(onClick = onStopHold) { Text(stringResource(Res.string.session_hold_stop)) }
+                }
+                LinearProgressIndicator(
+                    progress = { if (hold.totalSec > 0) hold.remainingSec.toFloat() / hold.totalSec else 0f },
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                )
+            }
             if (rest != null) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag("rest_bar")) {
                     Text(
@@ -717,7 +920,7 @@ private fun SessionBottomBar(
                         style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.weight(1f),
                     )
-                    TextButton(onClick = onAddRest) { Text(stringResource(Res.string.session_rest_add)) }
+                    TextButton(onClick = onAddRest) { Text("+${state.restStepSec} s") }
                     TextButton(onClick = onSkipRest) { Text(stringResource(Res.string.session_rest_skip)) }
                 }
                 LinearProgressIndicator(
@@ -767,6 +970,105 @@ private fun SessionBottomBar(
 
 /** "1:15" from seconds. */
 private fun mmss(seconds: Int): String = "${seconds / 60}:${(seconds % 60).zeroPad(2)}"
+
+/** Plan 04 Task 4.2: mid-session exercise substitute sheet backed by [com.myhealth.domain.engine.strength.ExerciseSubstitution.rankedSubstitutes]. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SwapExerciseSheet(
+    card: SessionCard,
+    myEquipment: Set<com.myhealth.domain.model.Equipment>?,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val current = remember(card.exerciseId) { ExerciseRegistry.byId(card.exerciseId) }
+    var query by remember { mutableStateOf("") }
+    val recommended = remember(current, myEquipment) {
+        if (current != null) {
+            com.myhealth.domain.engine.strength.ExerciseSubstitution.rankedSubstitutes(
+                exercise = current,
+                available = myEquipment,
+                catalog = ExerciseRegistry.library.all,
+            )
+        } else {
+            emptyList()
+        }
+    }
+    val allMatching = remember(query, current) {
+        val q = query.trim()
+        ExerciseRegistry.library.all.filter { ex ->
+            ex.id != card.exerciseId &&
+                (current == null || (ex.isTimed == current.isTimed && ex.isMobility == current.isMobility)) &&
+                (q.isBlank() || ex.name.contains(q, ignoreCase = true))
+        }
+    }
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = SCREEN_PADDING, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(Res.string.session_swap_sheet_title, card.exerciseName),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            androidx.compose.material3.OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                label = { Text(stringResource(Res.string.addfood_search_label)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp),
+                contentPadding = PaddingValues(bottom = 16.dp),
+            ) {
+                if (query.isBlank() && recommended.isNotEmpty()) {
+                    item("rec_hdr") {
+                        Text(
+                            text = stringResource(Res.string.session_swap_recommended),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(vertical = 4.dp),
+                        )
+                    }
+                    items(recommended.take(8), key = { "rec-${it.id}" }) { ex ->
+                        SwapRow(ex = ex, onClick = { onSelect(ex.id) })
+                        HorizontalDivider()
+                    }
+                }
+                item("all_hdr") {
+                    Text(
+                        text = stringResource(Res.string.session_swap_all_exercises),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
+                    )
+                }
+                items(allMatching, key = { "all-${it.id}" }) { ex ->
+                    SwapRow(ex = ex, onClick = { onSelect(ex.id) })
+                    HorizontalDivider()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SwapRow(ex: com.myhealth.domain.model.Exercise, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(ex.name, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                text = ex.equipment.label(),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
 
 @Preview(showBackground = true, heightDp = 900)
 @Composable

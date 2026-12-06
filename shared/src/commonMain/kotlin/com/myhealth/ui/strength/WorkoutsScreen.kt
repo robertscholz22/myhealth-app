@@ -81,6 +81,8 @@ fun WorkoutsScreen(
     modifier: Modifier = Modifier,
     /** P26.4: "New video workout" in the add menu. */
     onNewVideoWorkout: () -> Unit = {},
+    /** Plan 04 Task 4.1: navigate directly into a started or freestyle live session. */
+    onStartSession: (Long) -> Unit = {},
 ) {
     var addMenu by remember { mutableStateOf(false) }
     val vm = rememberVm { graph ->
@@ -88,6 +90,13 @@ fun WorkoutsScreen(
     }
     val state by vm.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+
+    LaunchedEffect(state.startedSessionId) {
+        state.startedSessionId?.let { id ->
+            vm.consumeStartedSession()
+            onStartSession(id)
+        }
+    }
 
     LaunchedEffect(state.message) {
         state.message?.let {
@@ -116,6 +125,11 @@ fun WorkoutsScreen(
                 }
                 DropdownMenu(expanded = addMenu, onDismissRequest = { addMenu = false }) {
                     DropdownMenuItem(
+                        text = { Text(stringResource(Res.string.workouts_quick_freestyle)) },
+                        leadingIcon = { Icon(Icons.Filled.PlayArrow, contentDescription = null) },
+                        onClick = { addMenu = false; vm.startFreestyle() },
+                    )
+                    DropdownMenuItem(
                         text = { Text(stringResource(Res.string.workouts_new_workout)) },
                         onClick = { addMenu = false; onNewWorkout() },
                     )
@@ -131,6 +145,7 @@ fun WorkoutsScreen(
         WorkoutsContent(
             state = state,
             onEdit = onEditWorkout,
+            onStartNow = vm::startNow,
             onDuplicate = vm::duplicate,
             onRequestDelete = vm::requestDelete,
             onRequestPlanForDay = vm::requestPlanForDay,
@@ -166,6 +181,7 @@ internal fun WorkoutsContent(
     onRequestDelete: (Long) -> Unit,
     onRequestPlanForDay: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    onStartNow: (Long) -> Unit = {},
     onUseInSuggestions: (Long, Boolean) -> Unit = { _, _ -> },
     onSetPlace: (Long, TrainingPlace) -> Unit = { _, _ -> },
 ) {
@@ -188,6 +204,7 @@ internal fun WorkoutsContent(
                 workout = workout,
                 badge = badges[workout.id.toString()],
                 onClick = { onEdit(workout.id) },
+                onStartNow = { onStartNow(workout.id) },
                 onDuplicate = { onDuplicate(workout.id) },
                 onDelete = { onRequestDelete(workout.id) },
                 onPlanForDay = { onRequestPlanForDay(workout.id) },
@@ -202,6 +219,7 @@ internal fun WorkoutsContent(
 private fun WorkoutRow(
     workout: StrengthWorkout,
     onClick: () -> Unit,
+    onStartNow: () -> Unit,
     onDuplicate: () -> Unit,
     onDelete: () -> Unit,
     onPlanForDay: () -> Unit,
@@ -212,7 +230,18 @@ private fun WorkoutRow(
     SectionCard(
         title = workout.name,
         modifier = Modifier.clickable(onClick = onClick),
-        action = { WorkoutOverflowMenu(onDuplicate, onDelete, onPlanForDay) },
+        action = {
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                androidx.compose.material3.FilledTonalButton(
+                    onClick = onStartNow,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                ) {
+                    Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Text(stringResource(Res.string.workouts_action_start_now), modifier = Modifier.padding(start = 4.dp))
+                }
+                WorkoutOverflowMenu(onDuplicate, onDelete, onPlanForDay)
+            }
+        },
     ) {
         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             BodyFigure(highlight = highlightFor(workout), modifier = Modifier.size(width = 60.dp, height = 66.dp))

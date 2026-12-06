@@ -163,6 +163,13 @@ class RoomStrengthRepository(
         val weight = bodyWeightKg()
         val weights = if (place != null) equipmentWeights() else EquipmentWeights()
         val advanced = mutableMapOf<String, ExerciseProgress>()
+        val workoutRanges = workoutId?.let { id ->
+            dao.getById(id)?.exercises?.mapNotNull { row ->
+                val min = row.repMin
+                val max = row.repMax
+                if (min != null && max != null && min in 1..max) row.exerciseId to (min..max) else null
+            }?.toMap()
+        }.orEmpty()
         // P30: warm-up sets never set a level (owner's decision, 2026-12-01).
         val working = logs.filterNot { it.isWarmup }
         working.mapNotNull { row -> row.feedback?.let { row.exerciseId to it } }
@@ -174,7 +181,15 @@ class RoomStrengthRepository(
                     ?: ProgressionEngine.initial(exercise, weight, today, ladder)
                 // P29.7: what was logged sets the level; the stored one only fills gaps.
                 val sets = working.filter { it.exerciseId == exerciseId }
-                val next = ProgressionEngine.afterSession(exercise, sets, feedback, stored, today, ladder)
+                val next = ProgressionEngine.afterSession(
+                    exercise = exercise,
+                    sets = sets,
+                    feedback = feedback,
+                    fallback = stored,
+                    day = today,
+                    ladder = ladder,
+                    repRangeOverride = workoutRanges[exerciseId],
+                )
                 // P29.2: a level above this place's weights holds; the workout still follows.
                 if (!ProgressionEngine.holdsLevel(stored, sets, ladder)) dao.upsertProgress(next.toEntity())
                 advanced[exerciseId] = next

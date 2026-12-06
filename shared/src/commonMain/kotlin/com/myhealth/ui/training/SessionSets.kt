@@ -24,9 +24,14 @@ import kotlinx.serialization.Serializable
  * carry the flag, it is never rated and it never sets a level or follows one.
  */
 
-/** What one set asks for or what was done: reps or seconds, and a load (`null` = bodyweight). */
+/** What one set asks for or what was done: reps or seconds, load (`null` = bodyweight), and optional RPE. */
 @Serializable
-data class SetNumbers(val reps: Int? = null, val seconds: Int? = null, val loadKg: Double? = null)
+data class SetNumbers(
+    val reps: Int? = null,
+    val seconds: Int? = null,
+    val loadKg: Double? = null,
+    val rpe: Int? = null,
+)
 
 /** One set on the session screen. [logged] is its row once ticked. */
 data class SessionSet(
@@ -41,7 +46,7 @@ data class SessionSet(
     val ticked: Boolean get() = logged != null
 
     /** What the row shows: what was done once ticked, else what is planned. */
-    val shown: SetNumbers get() = logged?.let { SetNumbers(it.reps, it.seconds, it.loadKg) } ?: planned
+    val shown: SetNumbers get() = logged?.let { SetNumbers(it.reps, it.seconds, it.loadKg, it.rpe) } ?: planned
 }
 
 /** One workout row as a card: its sets in order, plus logs no slot matches any more. */
@@ -92,10 +97,23 @@ fun sessionCards(
     logs: List<StrengthSetLog>,
     prescriptions: Map<String, ExercisePrescription> = emptyMap(),
     overrides: Map<String, SetNumbers> = emptyMap(),
+): List<SessionCard> = sessionCardsFromRows(
+    rows = workout.exercises,
+    logs = logs,
+    prescriptions = prescriptions,
+    overrides = overrides,
+)
+
+/** Builds [SessionCard]s directly from an ordered list of [StrengthWorkoutExercise] rows (Plan 04). */
+fun sessionCardsFromRows(
+    rows: List<StrengthWorkoutExercise>,
+    logs: List<StrengthSetLog>,
+    prescriptions: Map<String, ExercisePrescription> = emptyMap(),
+    overrides: Map<String, SetNumbers> = emptyMap(),
 ): List<SessionCard> {
-    val rows = workout.exercises.sortedBy { it.orderIndex }
+    val ordered = rows.sortedBy { it.orderIndex }
     val slotsOf = mutableMapOf<String, Int>()
-    val slotted = rows.map { row ->
+    val slotted = ordered.map { row ->
         val base = slotsOf[row.exerciseId] ?: 0
         slotsOf[row.exerciseId] = base + row.sets
         row to (base until base + row.sets)
@@ -121,8 +139,8 @@ fun sessionCards(
             iterator.remove()
         }
     }
-    val lastRowOf = rows.withIndex().associate { (index, row) -> row.exerciseId to index }
-    val lastWorkingRowOf = rows.withIndex().filterNot { it.value.isWarmup }.associate { (index, row) -> row.exerciseId to index }
+    val lastRowOf = ordered.withIndex().associate { (index, row) -> row.exerciseId to index }
+    val lastWorkingRowOf = ordered.withIndex().filterNot { it.value.isWarmup }.associate { (index, row) -> row.exerciseId to index }
     return slotted.mapIndexed { index, (row, slots) ->
         val planned = plannedNumbers(row, prescriptions[row.exerciseId])
         val last = lastRowOf[row.exerciseId] == index
@@ -182,9 +200,45 @@ fun carryOver(card: SessionCard, edited: SessionSet, numbers: SetNumbers, overri
         .filter { it.number > edited.number && !it.ticked }
         .associate { slotKey(it.exerciseId, it.slot) to numbers }
 
-/** How long to rest after a set of [row]: its own rest, else the default 90 s; 0 = no timer. */
-fun restSecondsAfter(row: StrengthWorkoutExercise): Int? =
-    (row.restSec ?: StrengthWorkout.DEFAULT_REST_SEC).takeIf { it > 0 }
+/** How long to rest after a set of [row]: its own rest, else [defaultRestSec] (90 s); 0 = no timer. */
+fun restSecondsAfter(
+    row: StrengthWorkoutExercise,
+    defaultRestSec: Int = StrengthWorkout.DEFAULT_REST_SEC,
+): Int? = (row.restSec ?: defaultRestSec).takeIf { it > 0 }
+
+/**
+ * Plan 04 Task 4.3: superset-aware rest lookup. If [card] is not the last card in its contiguous
+ * `supersetGroup` AND the row did not specify an explicit transition `restSec`, skip rest so the
+ * timer fires only once the full round completes.
+ */
+fun restSecondsAfter(
+    card: SessionCard,
+    allCards: List<SessionCard>,
+    defaultRestSec: Int = StrengthWorkout.DEFAULT_REST_SEC,
+): Int? {
+    val group = card.row.supersetGroup?.takeIf { it.isNotBlank() }
+    if (group != null) {
+        val next = allCards.getOrNull(card.index + 1)
+        if (next != null && next.row.supersetGroup == group && card.row.restSec == null) {
+            return null
+        }
+    }
+    return restSecondsAfter(card.row, defaultRestSec)
+}
+
+/**
+ * Plan 04 Task 4.3: returns `(currentRound, totalRounds)` for the first card of a superset group,
+ * or `null` when [card] does not belong to a superset group.
+ */
+fun supersetRoundInfo(card: SessionCard, allCards: List<SessionCard>): Pair<Int, Int>? {
+    val group = card.row.supersetGroup?.takeIf { it.isNotBlank() } ?: return null
+    val peers = allCards.filter { it.row.supersetGroup == group }
+    if (peers.size < 2) return null
+    val totalRounds = peers.maxOf { it.sets.size }.coerceAtLeast(1)
+    val minTicked = peers.minOf { peer -> peer.sets.count { it.ticked } }
+    val currentRound = (minTicked + 1).coerceAtMost(totalRounds)
+    return currentRound to totalRounds
+}
 
 /** The feedback already given for each exercise in the session (the first rated row decides). */
 fun sessionRatings(cards: List<SessionCard>): Map<String, Feedback> =
@@ -294,5 +348,6 @@ fun setNumbersLabel(numbers: SetNumbers, exerciseId: String): String {
         val text = formatLoadKg(kg)
         if (ProgressionDefaults.isPerHand(exerciseId)) " · 2 × $text kg" else " · $text kg"
     }.orEmpty()
-    return unit + load
+    val rpe = numbers.rpe?.let { " · RPE $it" }.orEmpty()
+    return unit + load + rpe
 }

@@ -127,3 +127,13 @@ actual fun rememberVibrate(): () -> Unit {
 }
 
 private const val VIBRATE_MILLIS = 600L
+
+@Composable
+actual fun rememberPlayChime(): () -> Unit = remember {
+    {
+        runCatching {
+            val tg = android.media.ToneGenerator(android.media.AudioManager.STREAM_NOTIFICATION, 80)
+            tg.startTone(android.media.ToneGenerator.TONE_PROP_BEEP, 250)
+        }
+    }
+}

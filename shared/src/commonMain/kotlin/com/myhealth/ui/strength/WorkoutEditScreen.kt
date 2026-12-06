@@ -344,6 +344,42 @@ private fun ExerciseRowCard(
                 modifier = Modifier.weight(1f),
             )
         }
+        if (row.seconds == null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NumberField(
+                    label = stringResource(Res.string.workout_edit_rep_min_label),
+                    value = row.repMin?.toDouble(),
+                    onValueChange = { value -> onChange { r -> r.copy(repMin = value?.toInt()) } },
+                    decimals = 0,
+                    modifier = Modifier.weight(1f),
+                )
+                NumberField(
+                    label = stringResource(Res.string.workout_edit_rep_max_label),
+                    value = row.repMax?.toDouble(),
+                    onValueChange = { value -> onChange { r -> r.copy(repMax = value?.toInt()) } },
+                    decimals = 0,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+        // Plan 04 Task 4.3: superset group chip row
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = stringResource(Res.string.workout_edit_superset_label),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                val noneLabel = stringResource(Res.string.workout_edit_superset_none)
+                listOf(null, "A", "B", "C", "D").forEach { group ->
+                    androidx.compose.material3.FilterChip(
+                        selected = row.supersetGroup == group,
+                        onClick = { onChange { r -> r.copy(supersetGroup = group) } },
+                        label = { Text(group ?: noneLabel) },
+                    )
+                }
+            }
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,

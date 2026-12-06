@@ -14,6 +14,7 @@ data class VideoRow(
     val seconds: Int?,
     val perSide: Boolean,
     val sourceLine: String?,
+    val supersetGroup: String? = null,
 )
 
 /**
@@ -41,6 +42,7 @@ object VideoWorkoutBuilder {
             isBodyweight = row.exercise.isBodyweightOnly,
             note = if (row.perSide) PER_SIDE_NOTE else null,
             sourceLine = row.sourceLine,
+            supersetGroup = row.supersetGroup,
         )
     }
 

@@ -128,6 +128,35 @@ internal fun WorkoutSessionSection(settings: AppSettings, onSettingsChange: (App
             switchTestTag = "settings_rest_vibrate_switch",
             enabled = settings.restTimerEnabled,
         )
+        SwitchRow(
+            label = stringResource(Res.string.settings_rest_sound_label),
+            checked = settings.restTimerEnabled && settings.restTimerSound,
+            onCheckedChange = { onSettingsChange(settings.copy(restTimerSound = it)) },
+            switchTestTag = "settings_rest_sound_switch",
+            enabled = settings.restTimerEnabled,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            com.myhealth.ui.common.NumberField(
+                label = stringResource(Res.string.settings_default_rest_label),
+                value = settings.defaultRestSec.toDouble(),
+                onValueChange = { v ->
+                    val sec = (v?.toInt() ?: 90).coerceIn(15, 600)
+                    onSettingsChange(settings.copy(defaultRestSec = sec))
+                },
+                decimals = 0,
+                modifier = Modifier.weight(1f),
+            )
+            com.myhealth.ui.common.NumberField(
+                label = stringResource(Res.string.settings_rest_step_label),
+                value = settings.restStepSec.toDouble(),
+                onValueChange = { v ->
+                    val sec = (v?.toInt() ?: 15).coerceIn(5, 60)
+                    onSettingsChange(settings.copy(restStepSec = sec))
+                },
+                decimals = 0,
+                modifier = Modifier.weight(1f),
+            )
+        }
     }
 }
 

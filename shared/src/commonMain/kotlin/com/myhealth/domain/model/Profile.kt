@@ -119,4 +119,10 @@ data class AppSettings(
     val restTimerEnabled: Boolean = true,
     /** P30: the phone vibrates when that rest is over; only matters while [restTimerEnabled]. */
     val restTimerVibrates: Boolean = true,
+    /** Plan 04: plays a short chime when a rest or hold timer ends. */
+    val restTimerSound: Boolean = false,
+    /** Plan 04: default rest between sets in seconds when a workout row does not specify one. */
+    val defaultRestSec: Int = 90,
+    /** Plan 04: increment in seconds for the "+15 s" rest button on SessionScreen. */
+    val restStepSec: Int = 15,
 )

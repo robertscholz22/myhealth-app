@@ -52,4 +52,9 @@ data class StrengthWorkoutExerciseEntity(
     /** P30 (DB v16): a warm-up row — ticked in the session, never rated, never sets a level. */
     @ColumnInfo(defaultValue = "0")
     val isWarmup: Boolean = false,
+    /** Plan 04 (DB v17): superset/circuit label (e.g. "A", "B") grouping adjacent rows. */
+    val supersetGroup: String? = null,
+    /** Plan 04 (DB v17): optional per-row progression rep range override. */
+    val repMin: Int? = null,
+    val repMax: Int? = null,
 )

@@ -372,6 +372,17 @@ object Migrations {
     }
 
     /**
+     * v17 (Plan 04): structured supersets (`supersetGroup`), optional per-row progression rep range
+     * overrides (`repMin`/`repMax`), and non-destructive per-session row overrides (`sessionRowsJson`).
+     */
+    private val MIGRATION_16_17 = MigrationStep(16, 17) { db ->
+        db.execSQL("ALTER TABLE `strength_workout_exercise` ADD COLUMN `supersetGroup` TEXT")
+        db.execSQL("ALTER TABLE `strength_workout_exercise` ADD COLUMN `repMin` INTEGER")
+        db.execSQL("ALTER TABLE `strength_workout_exercise` ADD COLUMN `repMax` INTEGER")
+        db.execSQL("ALTER TABLE `planned_session` ADD COLUMN `sessionRowsJson` TEXT")
+    }
+
+    /**
      * Every migration, oldest first. `.addMigrations(*ALL)` is the only call site, in each
      * platform's database builder, so adding a migration never changes it.
      */
@@ -396,6 +407,7 @@ object Migrations {
             MIGRATION_13_14,
             MIGRATION_14_15,
             MIGRATION_15_16,
+            MIGRATION_16_17,
         )
 }
 

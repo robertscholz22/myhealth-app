@@ -69,6 +69,9 @@ fun StrengthWorkoutExerciseEntity.toDomain(): StrengthWorkoutExercise = Strength
     note = note,
     sourceLine = sourceLine,
     isWarmup = isWarmup,
+    supersetGroup = supersetGroup,
+    repMin = repMin,
+    repMax = repMax,
 )
 
 /**
@@ -90,6 +93,9 @@ fun StrengthWorkoutExercise.toEntity(workoutId: Long = this.workoutId): Strength
         note = note,
         sourceLine = sourceLine,
         isWarmup = isWarmup,
+        supersetGroup = supersetGroup,
+        repMin = repMin,
+        repMax = repMax,
     )
 
 fun StrengthSetLogEntity.toDomain(): StrengthSetLog = StrengthSetLog(

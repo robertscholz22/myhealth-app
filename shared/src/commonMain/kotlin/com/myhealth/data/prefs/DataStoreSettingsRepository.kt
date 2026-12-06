@@ -48,6 +48,9 @@ class DataStoreSettingsRepository(private val dataStore: DataStore<Preferences>)
         },
         restTimerEnabled = this[SettingsKeys.REST_TIMER_ENABLED] ?: defaults.restTimerEnabled,
         restTimerVibrates = this[SettingsKeys.REST_TIMER_VIBRATES] ?: defaults.restTimerVibrates,
+        restTimerSound = this[SettingsKeys.REST_TIMER_SOUND] ?: defaults.restTimerSound,
+        defaultRestSec = this[SettingsKeys.DEFAULT_REST_SEC] ?: defaults.defaultRestSec,
+        restStepSec = this[SettingsKeys.REST_STEP_SEC] ?: defaults.restStepSec,
     )
 
     override suspend fun update(transform: (AppSettings) -> AppSettings) {
@@ -72,6 +75,9 @@ class DataStoreSettingsRepository(private val dataStore: DataStore<Preferences>)
                 (PeriodSessionKind.ALL - next.periodSessionKinds).mapTo(mutableSetOf()) { it.name }
             prefs[SettingsKeys.REST_TIMER_ENABLED] = next.restTimerEnabled
             prefs[SettingsKeys.REST_TIMER_VIBRATES] = next.restTimerVibrates
+            prefs[SettingsKeys.REST_TIMER_SOUND] = next.restTimerSound
+            prefs[SettingsKeys.DEFAULT_REST_SEC] = next.defaultRestSec
+            prefs[SettingsKeys.REST_STEP_SEC] = next.restStepSec
         }
     }
 

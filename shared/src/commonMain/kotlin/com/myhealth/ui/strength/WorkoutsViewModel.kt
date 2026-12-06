@@ -60,6 +60,7 @@ class WorkoutsViewModel(
             workouts = if (isSeeded) workouts else emptyList(),
             pendingDeleteId = act.pendingDeleteId,
             planForDayId = act.planForDayId,
+            startedSessionId = act.startedSessionId,
             message = act.message,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), WorkoutsUiState())
@@ -175,6 +176,87 @@ class WorkoutsViewModel(
 
     fun consumeMessage() = action.set { it.copy(message = null) }
 
+    fun consumeStartedSession() = action.set { it.copy(startedSessionId = null) }
+
+    /**
+     * Plan 04 Task 4.1: one-tap "Start" — creates a locked planned session for today running
+     * [workoutId] and emits [WorkoutsUiState.startedSessionId] to navigate straight into live tracking.
+     */
+    fun startNow(workoutId: Long) {
+        viewModelScope.launch {
+            val workout = strengthRepo.getById(workoutId) ?: return@launch
+            val planId = planRepo.observeActivePlan().first()?.id
+            val now = clock.millis()
+            val today = clock.todayEpochDay()
+            val session = PlannedSession(
+                id = 0L,
+                planId = planId,
+                day = today,
+                startMinuteOfDay = null,
+                sportType = SportType.STRENGTH,
+                sessionType = sessionTypeFor(workout.kind),
+                intensity = Intensity.MODERATE,
+                targetDurationMin = workout.estimatedMinutes,
+                targetDistanceMeters = null,
+                targetPaceSecPerKm = null,
+                estimatedTrimp = SessionCatalog.entryFor(sessionTypeFor(workout.kind))?.estTrimpFor(workout.estimatedMinutes),
+                description = null,
+                rationale = null,
+                status = PlannedStatus.PLANNED,
+                locked = true,
+                linkedActivityId = null,
+                sourceSuggestionId = null,
+                createdAtMillis = now,
+                updatedAtMillis = now,
+                workoutId = workout.id,
+            )
+            when (val res = planRepo.upsertSession(session)) {
+                is Outcome.Ok -> action.set { it.copy(startedSessionId = res.value) }
+                is Outcome.Err -> action.set { it.copy(message = UiMessage.of(Res.string.workouts_plan_error)) }
+            }
+        }
+    }
+
+    /**
+     * Plan 04 Task 4.1: "Quick freestyle workout" — creates an empty locked strength session for
+     * today (`sessionRowsJson = "[]"`) and opens [com.myhealth.ui.training.SessionScreen] ready to
+     * add exercises on the fly.
+     */
+    fun startFreestyle() {
+        viewModelScope.launch {
+            val planId = planRepo.observeActivePlan().first()?.id
+            val now = clock.millis()
+            val today = clock.todayEpochDay()
+            val session = PlannedSession(
+                id = 0L,
+                planId = planId,
+                day = today,
+                startMinuteOfDay = null,
+                sportType = SportType.STRENGTH,
+                sessionType = SessionType.STRENGTH_FULL,
+                intensity = Intensity.MODERATE,
+                targetDurationMin = 45,
+                targetDistanceMeters = null,
+                targetPaceSecPerKm = null,
+                estimatedTrimp = SessionCatalog.entryFor(SessionType.STRENGTH_FULL)?.estTrimpFor(45),
+                description = null,
+                rationale = null,
+                status = PlannedStatus.PLANNED,
+                locked = true,
+                linkedActivityId = null,
+                sourceSuggestionId = null,
+                createdAtMillis = now,
+                updatedAtMillis = now,
+                workoutId = null,
+                sessionRowsJson = "[]",
+            )
+            when (val res = planRepo.upsertSession(session)) {
+                is Outcome.Ok -> action.set { it.copy(startedSessionId = res.value) }
+                is Outcome.Err -> action.set { it.copy(message = UiMessage.of(Res.string.workouts_plan_error)) }
+            }
+        }
+    }
+
     private fun nextCopyName(name: String): String {
         val existing = state.value.workouts.map { it.name }.toSet()
         var candidate = "$name (copy)"
@@ -195,6 +277,7 @@ class WorkoutsViewModel(
 private data class WorkoutsAction(
     val pendingDeleteId: Long? = null,
     val planForDayId: Long? = null,
+    val startedSessionId: Long? = null,
     val message: UiMessage? = null,
 )
 

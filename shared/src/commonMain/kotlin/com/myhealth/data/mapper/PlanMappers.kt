@@ -73,6 +73,7 @@ fun PlannedSessionEntity.toDomain(): PlannedSession = PlannedSession(
     updatedAtMillis = updatedAtMillis,
     structureJson = structureJson,
     workoutId = workoutId,
+    sessionRowsJson = sessionRowsJson,
 )
 
 fun PlannedSession.toEntity(): PlannedSessionEntity = PlannedSessionEntity(
@@ -97,6 +98,7 @@ fun PlannedSession.toEntity(): PlannedSessionEntity = PlannedSessionEntity(
     updatedAtMillis = updatedAtMillis,
     structureJson = structureJson,
     workoutId = workoutId,
+    sessionRowsJson = sessionRowsJson,
 )
 
 // ---- suggestion_batch ⇄ SuggestionBatch ---------------------------------------------------------
