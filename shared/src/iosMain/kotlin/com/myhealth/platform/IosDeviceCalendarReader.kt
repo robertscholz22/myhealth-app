@@ -12,6 +12,7 @@ import platform.EventKit.EKEntityType
 import platform.EventKit.EKEvent
 import platform.EventKit.EKEventStatusCanceled
 import platform.EventKit.EKEventStore
+import platform.EventKit.EKSourceTypeLocal
 import platform.Foundation.NSDate
 import platform.Foundation.dateWithTimeIntervalSince1970
 import platform.Foundation.timeIntervalSince1970
@@ -48,12 +49,11 @@ class IosDeviceCalendarReader(
             .map { cal ->
                 DeviceCalendar(
                     id = stableId(cal.calendarIdentifier),
-                    displayName = cal.title,
-                    accountName = cal.source?.title.orEmpty(),
-                    colorArgb = null,
+                    name = cal.title,
+                    isLocal = cal.source?.sourceType == EKSourceTypeLocal,
                 )
             }
-            .sortedBy { it.displayName.lowercase() }
+            .sortedBy { it.name.lowercase() }
     }
 
     override suspend fun entries(
@@ -78,17 +78,15 @@ class IosDeviceCalendarReader(
                 val end = ev.endDate ?: start
                 val startMs = (start.timeIntervalSince1970 * 1000.0).roundToLong()
                 val endMs = (end.timeIntervalSince1970 * 1000.0).roundToLong()
-                val calId = stableId(ev.calendar.calendarIdentifier)
-                val extId = ev.eventIdentifier ?: "${calId}_$startMs"
+                val calIdent = ev.calendar?.calendarIdentifier ?: return@mapNotNull null
+                val calId = stableId(calIdent)
                 DeviceCalendarEntry(
                     calendarId = calId,
-                    externalId = "$extId:$startMs",
                     title = ev.title.orEmpty(),
                     startMillis = startMs,
                     endMillis = endMs,
                     allDay = ev.allDay,
                     location = ev.location?.takeIf { it.isNotBlank() },
-                    notes = ev.notes?.takeIf { it.isNotBlank() },
                 )
             }
     }
