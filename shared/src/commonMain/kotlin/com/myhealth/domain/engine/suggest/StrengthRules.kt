@@ -4,7 +4,9 @@ import com.myhealth.domain.engine.strength.MuscleLoadEngine
 import com.myhealth.domain.engine.strength.MuscleLoadState
 import com.myhealth.domain.engine.strength.StrengthTemplates
 import com.myhealth.domain.model.EventType
+import com.myhealth.domain.model.MuscleGroup
 import com.myhealth.domain.model.MuscleLoadBand
+import com.myhealth.domain.model.Equipment
 import com.myhealth.domain.model.RationaleEntry
 import com.myhealth.domain.model.SessionType
 import com.myhealth.domain.model.SportGroup
@@ -316,12 +318,25 @@ object StrengthRules {
      * keeps the muscle-state choice of kind and falls back to any checked mobility routine.
      * `null` whenever the muscle layer is off — the same gate as before.
      */
-    fun choiceFor(sessionType: SessionType, ctx: MuscleContext, occurrence: Int = 0): WorkoutChoice? {
+    fun choiceFor(
+        sessionType: SessionType,
+        ctx: MuscleContext,
+        occurrence: Int = 0,
+        blockedMuscles: Set<MuscleGroup> = emptySet(),
+        equipmentOverride: Set<Equipment>? = null,
+    ): WorkoutChoice? {
         if (!ctx.enabled) return null
         val pool = ctx.pool
             ?: return templateIdFor(sessionType, ctx, occurrence)
                 ?.let { WorkoutChoice(templateId = it, workoutId = null, workout = templateFor(it)) }
-        val options = poolOptions(sessionType, pool, ctx).sortedBy { it.id }
+        var options = poolOptions(sessionType, pool, ctx).sortedBy { it.id }
+        if (blockedMuscles.isNotEmpty()) {
+            options = options.filter { DisruptionRules.workoutSafeForInjury(it, blockedMuscles) }
+        }
+        if (equipmentOverride != null) {
+            val fitted = options.filter { DisruptionRules.workoutFitsEquipment(it, equipmentOverride) }
+            if (fitted.isNotEmpty()) options = fitted
+        }
         if (options.isEmpty()) return null
         val last = ctx.lastWorkoutIdBySessionType[sessionType]
         val start = options.indexOfFirst { it.id == last }

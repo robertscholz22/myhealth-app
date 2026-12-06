@@ -50,7 +50,13 @@ object ActiveRecovery {
         if (!runAllowed && !spinAllowed) return grid
 
         val restDays = grid.days
-            .filter { it.isRestDay && !it.isBlocked && !isEveOfKeyEvent(it.day, ctx) && !isStrainedToday(it.day, ctx) }
+            .filter {
+                it.isRestDay &&
+                    !it.isBlocked &&
+                    !isEveOfKeyEvent(it.day, ctx) &&
+                    !isStrainedToday(it.day, ctx) &&
+                    !DisruptionRules.isSickDay(it.day, ctx.overrides)
+            }
             .map { it.day }
         if (restDays.size < 2) return grid
 
@@ -67,8 +73,9 @@ object ActiveRecovery {
             val periodOff = PeriodSessionKind.excludedOn(
                 cycleStatusByDay[day], SessionType.RECOVERY_RUN, ctx.periodSessionKinds,
             )
-            val runFits = runAllowed && !periodOff && !capReached(current, day, SportGroup.RUN, ctx)
-            val spinFits = spinAllowed && !periodOff && !capReached(current, day, SportGroup.CYCLE, ctx)
+            val blockedSports = DisruptionRules.blockedSportsOn(day, ctx.overrides)
+            val runFits = runAllowed && SportGroup.RUN !in blockedSports && !periodOff && !capReached(current, day, SportGroup.RUN, ctx)
+            val spinFits = spinAllowed && SportGroup.CYCLE !in blockedSports && !periodOff && !capReached(current, day, SportGroup.CYCLE, ctx)
             val type = choose(day, runFits, spinFits, lastFiller, cycleStatusByDay[day])
             if (type == null || adjacentHasSameType(current, day, type)) { lastFiller = null; continue }
             val entry = SessionCatalog.entryFor(type) ?: continue

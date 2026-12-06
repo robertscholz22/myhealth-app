@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material.icons.filled.MonitorWeight
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.WaterDrop
@@ -72,6 +73,8 @@ import com.myhealth.ui.common.StatTile
 import com.myhealth.ui.common.displayName
 import com.myhealth.ui.common.fmtDecimal
 import com.myhealth.ui.theme.MyHealthTheme
+import com.myhealth.ui.wellness.WellnessCheckInDialog
+import com.myhealth.ui.wellness.wellnessStatusLabel
 import kotlinx.datetime.TimeZone
 
 @Composable
@@ -112,6 +115,7 @@ fun TodayScreen(
             graph.strengthRepo,
             graph.clock,
             graph.settings,
+            graph.wellnessRepo,
         )
     }
     val state by vm.state.collectAsStateWithLifecycle()
@@ -156,6 +160,7 @@ fun TodayScreen(
                 val active = state.plannedToday.firstOrNull { it.status == PlannedStatus.PLANNED }
                 if (active != null) onOpenSession(active.id, false) else onOpenWorkouts()
             },
+            onQuickCheckIn = vm::openWellnessDialog,
             onEditEvent = onEditEvent,
             modifier = Modifier.fillMaxSize().padding(innerPadding),
         )
@@ -166,6 +171,15 @@ fun TodayScreen(
             initialWeightKg = state.latestWeight?.weightKg,
             onDismiss = vm::dismissQuickWeight,
             onSave = vm::quickLogWeight,
+        )
+    }
+
+    if (state.showWellnessDialog) {
+        WellnessCheckInDialog(
+            day = state.day,
+            initial = state.todayWellness,
+            onSave = vm::saveWellness,
+            onDismiss = vm::dismissWellnessDialog,
         )
     }
 }
@@ -194,6 +208,7 @@ internal fun TodayContent(
     onQuickFood: () -> Unit = {},
     onQuickWeight: () -> Unit = {},
     onQuickWorkout: () -> Unit = {},
+    onQuickCheckIn: () -> Unit = {},
     onEditEvent: (Long, Long) -> Unit = { _, _ -> },
 ) {
     // P8.6 — pull down anywhere on Today to run the same sync as the banner's "Sync now".
@@ -223,6 +238,7 @@ internal fun TodayContent(
             onQuickFood = onQuickFood,
             onQuickWeight = onQuickWeight,
             onQuickWorkout = onQuickWorkout,
+            onQuickCheckIn = onQuickCheckIn,
             onEditEvent = onEditEvent,
         )
     }
@@ -251,6 +267,7 @@ private fun TodayList(
     onQuickFood: () -> Unit = {},
     onQuickWeight: () -> Unit = {},
     onQuickWorkout: () -> Unit = {},
+    onQuickCheckIn: () -> Unit = {},
     onEditEvent: (Long, Long) -> Unit = { _, _ -> },
 ) {
     LazyColumn(
@@ -259,7 +276,16 @@ private fun TodayList(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item { SyncStatusBanner(state, onSyncNow, onOpenIntegrations) }
-        item { QuickActionsRow(onQuickWater, onQuickFood, onQuickWeight, onQuickWorkout) }
+        item {
+            QuickActionsRow(
+                onWater = onQuickWater,
+                onFood = onQuickFood,
+                onWeight = onQuickWeight,
+                onWorkout = onQuickWorkout,
+                onCheckIn = onQuickCheckIn,
+                checkInLabel = state.todayWellness?.let { wellnessStatusLabel(it.status) },
+            )
+        }
         if (state.linkSuggestions.isNotEmpty()) {
             item { SuggestedLinksCard(state.linkSuggestions, onAcceptSuggestion, onDismissSuggestion) }
         }
@@ -302,8 +328,17 @@ private fun QuickActionsRow(
     onFood: () -> Unit,
     onWeight: () -> Unit,
     onWorkout: () -> Unit,
+    onCheckIn: () -> Unit = {},
+    checkInLabel: String? = null,
 ) {
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        item {
+            AssistChip(
+                onClick = onCheckIn,
+                label = { Text(checkInLabel ?: stringResource(Res.string.today_quick_checkin)) },
+                leadingIcon = { Icon(Icons.Filled.MonitorHeart, contentDescription = null) },
+            )
+        }
         item {
             AssistChip(
                 onClick = onWater,

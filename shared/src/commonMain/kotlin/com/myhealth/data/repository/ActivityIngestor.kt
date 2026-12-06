@@ -1,6 +1,7 @@
 package com.myhealth.data.repository
 
 import com.myhealth.data.db.dao.ActivityDao
+import com.myhealth.data.db.dao.GearDao
 import com.myhealth.data.db.entity.ActivitySessionEntity
 import com.myhealth.data.mapper.toDomain
 import com.myhealth.data.mapper.toEntity
@@ -29,6 +30,7 @@ class ActivityIngestor(
     private val activityDao: ActivityDao,
     private val transaction: TransactionRunner,
     private val clock: PlatformClock,
+    private val gearDao: GearDao? = null,
 ) {
 
     suspend fun ingest(items: List<ActivityIngestItem>): IngestResult {
@@ -86,7 +88,13 @@ class ActivityIngestor(
         val existing = findExisting(item.session, known?.activityId)
 
         val merged = ActivityMerger.merge(listOf(item.session), existing, now)
-        val entity = merged.toEntity()
+        val withDefaultGear = if (existing == null && merged.gearId == null && gearDao != null) {
+            val defaultGear = gearDao.getDefaultForSport(merged.sportGroup)
+            if (defaultGear != null) merged.copy(gearId = defaultGear.id) else merged
+        } else {
+            merged
+        }
+        val entity = withDefaultGear.toEntity()
         val insertedId = activityDao.upsert(entity)
         val activityId = if (entity.id != 0L) entity.id else insertedId
 

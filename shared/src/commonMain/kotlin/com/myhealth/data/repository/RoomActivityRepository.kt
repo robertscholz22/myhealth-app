@@ -47,6 +47,9 @@ class RoomActivityRepository(
     override fun observeRecent(limit: Int): Flow<List<ActivitySummary>> =
         activityDao.observeRecent(limit).map { rows -> rows.map { it.toSummary() } }
 
+    override fun observeAll(): Flow<List<ActivitySummary>> =
+        activityDao.observeAll().map { rows -> rows.map { it.toSummary() } }
+
     override fun observeBySportGroup(
         group: SportGroup,
         fromDay: Long,
@@ -119,6 +122,95 @@ class RoomActivityRepository(
 
     override suspend fun delete(id: Long): Outcome<Unit> =
         withContext(ioDispatcher) { runCatchingApp { activityDao.deleteById(id) } }
+
+    override suspend fun editMetrics(
+        id: Long,
+        title: String?,
+        sportType: SportType?,
+        durationSec: Int?,
+        distanceMeters: Double?,
+        clearDistance: Boolean,
+        elevationGainM: Double?,
+        clearElevation: Boolean,
+        activeEnergyKcal: Double?,
+        clearEnergy: Boolean,
+        avgHr: Int?,
+        clearAvgHr: Boolean,
+    ): Outcome<Unit> = withContext(ioDispatcher) {
+        runCatchingApp {
+            val row = activityDao.getById(id) ?: return@runCatchingApp
+            val edited = row.userEditedFieldsCsv.split(",").filter { it.isNotBlank() }.toMutableList()
+            var updated = row
+            if (title != null && title != row.title) {
+                updated = updated.copy(title = title.trim().ifEmpty { null })
+                edited += ActivityFields.TITLE
+            }
+            if (sportType != null && sportType != row.sportType) {
+                updated = updated.copy(
+                    sportType = sportType,
+                    sportGroup = sportType.group,
+                    dedupeBucket = DedupeKey.of(sportType.group, row.startAtMillis),
+                )
+                edited += ActivityFields.SPORT_TYPE
+            }
+            if (durationSec != null && durationSec > 0 && durationSec != row.durationSec) {
+                updated = updated.copy(
+                    durationSec = durationSec,
+                    elapsedSec = maxOf(updated.elapsedSec, durationSec),
+                    endAtMillis = updated.startAtMillis + durationSec * 1_000L,
+                )
+                edited += ActivityFields.DURATION_SEC
+                edited += ActivityFields.END_AT_MILLIS
+            }
+            if (clearDistance) {
+                updated = updated.copy(distanceMeters = null, avgSpeedMps = null)
+                edited += ActivityFields.DISTANCE_METERS
+                edited += ActivityFields.AVG_SPEED_MPS
+            } else if (distanceMeters != null && distanceMeters != row.distanceMeters) {
+                val speed = if (updated.durationSec > 0 && distanceMeters > 0.0) {
+                    distanceMeters / updated.durationSec.toDouble()
+                } else {
+                    updated.avgSpeedMps
+                }
+                updated = updated.copy(distanceMeters = distanceMeters, avgSpeedMps = speed)
+                edited += ActivityFields.DISTANCE_METERS
+                edited += ActivityFields.AVG_SPEED_MPS
+            }
+            if (clearElevation) {
+                updated = updated.copy(elevationGainM = null)
+                edited += ActivityFields.ELEVATION_GAIN_M
+            } else if (elevationGainM != null && elevationGainM != row.elevationGainM) {
+                updated = updated.copy(elevationGainM = elevationGainM)
+                edited += ActivityFields.ELEVATION_GAIN_M
+            }
+            if (clearEnergy) {
+                updated = updated.copy(activeEnergyKcal = null)
+                edited += ActivityFields.ACTIVE_ENERGY_KCAL
+            } else if (activeEnergyKcal != null && activeEnergyKcal != row.activeEnergyKcal) {
+                updated = updated.copy(activeEnergyKcal = activeEnergyKcal)
+                edited += ActivityFields.ACTIVE_ENERGY_KCAL
+            }
+            if (clearAvgHr) {
+                updated = updated.copy(avgHr = null)
+                edited += ActivityFields.AVG_HR
+            } else if (avgHr != null && avgHr != row.avgHr) {
+                updated = updated.copy(avgHr = avgHr)
+                edited += ActivityFields.AVG_HR
+            }
+            activityDao.upsert(
+                updated.copy(
+                    userEditedFieldsCsv = edited.distinct().joinToString(","),
+                    updatedAtMillis = clock.millis(),
+                ),
+            )
+        }
+    }
+
+    override suspend fun setSportStatsJson(id: Long, sportStatsJson: String?): Outcome<Unit> =
+        edit(id, ActivityFields.SPORT_STATS_JSON) { it.copy(sportStatsJson = sportStatsJson) }
+
+    override suspend fun setGearId(id: Long, gearId: Long?): Outcome<Unit> =
+        edit(id, ActivityFields.GEAR_ID) { it.copy(gearId = gearId) }
 
     /**
      * Applies a manual edit and pins [field] in `userEditedFieldsCsv` so the merger leaves it

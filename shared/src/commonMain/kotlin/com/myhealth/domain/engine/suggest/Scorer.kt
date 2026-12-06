@@ -232,9 +232,10 @@ object Scorer {
     fun contextOf(input: SuggestionInput, result: PeriodizationResult, remainingBudget: Double): ScoringContext {
         val groups = input.goals.sortedBy { it.priority }.mapNotNull { goalSportGroup(it) }
         val primary = groups.firstOrNull()
+        val basePreferred = StrengthRules.poolPreferred(preferredTypesFor(result.phase, primary), input.strengthPool)
         return ScoringContext(
             phase = result.phase,
-            preferredTypes = StrengthRules.poolPreferred(preferredTypesFor(result.phase, primary), input.strengthPool),
+            preferredTypes = DisruptionRules.injuryPreferred(basePreferred, input.overrides),
             primaryGoalGroup = primary,
             secondaryGoalGroups = groups.drop(1).toSet(),
             remainingBudget = remainingBudget,

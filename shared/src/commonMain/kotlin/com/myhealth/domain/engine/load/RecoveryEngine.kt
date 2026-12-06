@@ -2,11 +2,13 @@ package com.myhealth.domain.engine.load
 
 import com.myhealth.domain.engine.load.TrimpDefaults as D
 import com.myhealth.domain.model.DailyLoad
+import com.myhealth.domain.model.DailyWellness
 import com.myhealth.domain.model.EngineWarningCode
 import com.myhealth.domain.model.RecoveryBand
 import com.myhealth.domain.model.RecoveryComponent
 import com.myhealth.domain.model.RecoveryState
 import com.myhealth.domain.model.SleepRecord
+import com.myhealth.domain.model.WellnessStatus
 import com.myhealth.domain.util.EngineWarning
 
 /** Component names written into [RecoveryComponent.name] (PLAN §3.3). */
@@ -15,16 +17,19 @@ object RecoveryComponents {
     const val RESTING_HR: String = "RESTING_HR"
     const val LOAD: String = "LOAD"
     const val HRV: String = "HRV"
+    const val WELLNESS: String = "WELLNESS"
 
     const val WEIGHT_SLEEP: Double = 40.0
     const val WEIGHT_RESTING_HR: Double = 25.0
     const val WEIGHT_LOAD: Double = 25.0
     const val WEIGHT_HRV: Double = 10.0
+    const val WEIGHT_WELLNESS: Double = 15.0
 }
 
 /** Recovery-specific flag strings; the load engine's flags are copied through unchanged. */
 object RecoveryFlags {
     const val SLEEP_DEBT: String = "SLEEP_DEBT"
+    const val ILLNESS_ACTIVE: String = "ILLNESS_ACTIVE"
 }
 
 /**
@@ -56,6 +61,8 @@ data class RecoveryInput(
     /** HRV readings of the last 7 days, excluding today (≥ 7 needed). */
     val hrvLast7Ms: List<Double> = emptyList(),
     val extraComponents: List<RecoveryComponent> = emptyList(),
+    /** Plan 05: optional daily subjective check-in; null leaves all existing scores untouched. */
+    val wellness: DailyWellness? = null,
 )
 
 /**
@@ -75,6 +82,7 @@ data class RecoveryInput(
 object RecoveryEngine {
 
     private const val MAX_SCORE = 100.0
+    private const val SICK_SCORE_CAP = 34
 
     fun compute(input: RecoveryInput): RecoveryState {
         val warnings = mutableListOf<EngineWarning>()
@@ -94,6 +102,7 @@ object RecoveryEngine {
         if (hrv != null) components += hrv else missingWeight += RecoveryComponents.WEIGHT_HRV
 
         components += input.extraComponents
+        wellnessComponent(input.wellness)?.let { components += it }
 
         val availableWeight = components.sumOf { it.maxPoints }
         val flags = buildFlags(input)
@@ -114,8 +123,10 @@ object RecoveryEngine {
             )
         }
 
-        val score = D.roundHalfUp(MAX_SCORE * components.sumOf { it.points } / availableWeight)
+        val rawScore = D.roundHalfUp(MAX_SCORE * components.sumOf { it.points } / availableWeight)
             .coerceIn(0, MAX_SCORE.toInt())
+        val isSick = input.wellness?.status == WellnessStatus.SICK
+        val score = if (isSick) minOf(rawScore, SICK_SCORE_CAP) else rawScore
         if (missingWeight > 0.0) {
             warnings += EngineWarning(
                 EngineWarningCode.LOW_CONFIDENCE,
@@ -123,10 +134,11 @@ object RecoveryEngine {
                     "${(availableWeight + missingWeight).toInt()} recovery weight was unavailable.",
             )
         }
+        val band = if (isSick) RecoveryBand.STRAINED else bandFor(score)
         return RecoveryState(
             day = input.day,
             score = score,
-            band = bandFor(score),
+            band = band,
             confidence = availableWeight / (availableWeight + missingWeight),
             components = components,
             flags = flags,
@@ -206,6 +218,37 @@ object RecoveryEngine {
         )
     }
 
+    /**
+     * Plan 05 (Task 5.1): pure subjective wellness component. Returns `null` when no check-in exists
+     * or when a `HEALTHY`/`TRAVELLING` check-in has no ratings logged, keeping existing scores
+     * unchanged when unused.
+     */
+    fun wellnessComponent(wellness: DailyWellness?): RecoveryComponent? {
+        if (wellness == null) return null
+        if (wellness.status == WellnessStatus.SICK) {
+            return RecoveryComponent(
+                name = RecoveryComponents.WELLNESS,
+                points = 0.0,
+                maxPoints = RecoveryComponents.WEIGHT_WELLNESS,
+            )
+        }
+        val signals = buildList {
+            wellness.soreness?.coerceIn(1, 5)?.let { add((5 - it) / 4.0) }
+            wellness.fatigue?.coerceIn(1, 5)?.let { add((it - 1) / 4.0) }
+            wellness.stress?.coerceIn(1, 5)?.let { add((5 - it) / 4.0) }
+            wellness.mood?.coerceIn(1, 5)?.let { add((it - 1) / 4.0) }
+        }
+        if (signals.isEmpty() && wellness.status != WellnessStatus.INJURED) return null
+        val base = if (signals.isEmpty()) 0.65 else signals.average()
+        val adjusted = (if (wellness.status == WellnessStatus.INJURED) base - 0.15 else base)
+            .coerceIn(0.0, 1.0)
+        return RecoveryComponent(
+            name = RecoveryComponents.WELLNESS,
+            points = adjusted * RecoveryComponents.WEIGHT_WELLNESS,
+            maxPoints = RecoveryComponents.WEIGHT_WELLNESS,
+        )
+    }
+
     // ---- point formulas (§3.3) -----------------------------------------------------------------
 
     /** 0–25 points for [hours] of sleep: rises to 25 at 8.5 h, then decays gently, floored at 20. */
@@ -277,6 +320,9 @@ object RecoveryEngine {
         if (input.sleepMinutesLast7.isNotEmpty()) {
             val hours = input.sleepMinutesLast7.sum() / 60.0
             if (hours < 7.0 * input.sleepTargetHours - 5.0) flags += RecoveryFlags.SLEEP_DEBT
+        }
+        if (input.wellness?.status == WellnessStatus.SICK && RecoveryFlags.ILLNESS_ACTIVE !in flags) {
+            flags += RecoveryFlags.ILLNESS_ACTIVE
         }
         return flags
     }

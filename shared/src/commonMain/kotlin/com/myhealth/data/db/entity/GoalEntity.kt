@@ -32,4 +32,6 @@ data class GoalEntity(
     /** P19 (DB v8): race on `targetDay` (`1`, every pre-0.8.0 goal) or a deadline (`0`). */
     @ColumnInfo(defaultValue = "1")
     val isRace: Boolean = true,
+    /** Plan 05 (DB v18): optional exercise id for auto-tracked `STRENGTH_LIFT` goals. */
+    val linkedExerciseId: String? = null,
 )

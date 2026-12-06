@@ -1,6 +1,8 @@
 package com.myhealth.ui.training
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -25,6 +28,9 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.myhealth.resources.*
@@ -106,6 +112,10 @@ fun PlannedSessionEditScreen(
             onSport = vm::setSport,
             onSessionType = vm::setSessionType,
             onWorkout = vm::setWorkout,
+            onAddWarmup = { vm.addWarmupStep() },
+            onAddRepeat = vm::addRepeatBlock,
+            onAddCooldown = { vm.addCooldownStep() },
+            onClearStructure = vm::clearStructure,
             onSave = vm::save,
             modifier = Modifier.fillMaxSize().padding(innerPadding),
         )
@@ -134,6 +144,10 @@ internal fun PlannedSessionEditContent(
     onSessionType: (SessionType) -> Unit,
     onWorkout: (Long?) -> Unit,
     onSave: () -> Unit,
+    onAddWarmup: () -> Unit = {},
+    onAddRepeat: (reps: Int, workMin: Int, restMin: Int, zone: Int) -> Unit = { _, _, _, _ -> },
+    onAddCooldown: () -> Unit = {},
+    onClearStructure: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val draft = state.draft
@@ -193,6 +207,15 @@ internal fun PlannedSessionEditContent(
             }
         }
         item { TargetsCard(state = state, onChange = onChange) }
+        item {
+            StructureEditorCard(
+                structureJson = state.structureJson,
+                onAddWarmup = onAddWarmup,
+                onAddRepeat = onAddRepeat,
+                onAddCooldown = onAddCooldown,
+                onClear = onClearStructure,
+            )
+        }
         item {
             SectionCard(title = stringResource(Res.string.session_notes_title)) {
                 OutlinedTextField(
@@ -309,7 +332,93 @@ private fun TargetsCard(
             )
         }
         TargetZoneChip(draft.sessionType, state.hrZoneModel)
-        WorkoutStructureSection(state.structureJson)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun StructureEditorCard(
+    structureJson: String?,
+    onAddWarmup: () -> Unit,
+    onAddRepeat: (reps: Int, workMin: Int, restMin: Int, zone: Int) -> Unit,
+    onAddCooldown: () -> Unit,
+    onClear: () -> Unit,
+) {
+    var reps by remember { mutableStateOf<Double?>(5.0) }
+    var workMin by remember { mutableStateOf<Double?>(3.0) }
+    var restMin by remember { mutableStateOf<Double?>(2.0) }
+    var zone by remember { mutableStateOf<Double?>(4.0) }
+
+    SectionCard(
+        title = stringResource(Res.string.session_edit_structure_title),
+        action = if (!structureJson.isNullOrBlank()) {
+            {
+                TextButton(onClick = onClear) {
+                    Text(stringResource(Res.string.session_edit_structure_clear))
+                }
+            }
+        } else {
+            null
+        },
+    ) {
+        WorkoutStructureSection(structureJson)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            NumberField(
+                label = stringResource(Res.string.session_edit_structure_reps),
+                value = reps,
+                onValueChange = { reps = it },
+                decimals = 0,
+                modifier = Modifier.weight(1f),
+            )
+            NumberField(
+                label = stringResource(Res.string.session_edit_structure_work_min),
+                value = workMin,
+                onValueChange = { workMin = it },
+                decimals = 0,
+                modifier = Modifier.weight(1f),
+            )
+            NumberField(
+                label = stringResource(Res.string.session_edit_structure_rec_min),
+                value = restMin,
+                onValueChange = { restMin = it },
+                decimals = 0,
+                modifier = Modifier.weight(1f),
+            )
+            NumberField(
+                label = stringResource(Res.string.session_edit_structure_zone),
+                value = zone,
+                onValueChange = { zone = it },
+                decimals = 0,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            AssistChip(
+                onClick = onAddWarmup,
+                label = { Text(stringResource(Res.string.session_edit_structure_add_warmup)) },
+            )
+            AssistChip(
+                onClick = {
+                    onAddRepeat(
+                        (reps?.toInt() ?: 5).coerceIn(1, 30),
+                        (workMin?.toInt() ?: 3).coerceIn(1, 60),
+                        (restMin?.toInt() ?: 2).coerceIn(1, 30),
+                        (zone?.toInt() ?: 4).coerceIn(1, 5),
+                    )
+                },
+                label = { Text(stringResource(Res.string.session_edit_structure_add_repeat)) },
+            )
+            AssistChip(
+                onClick = onAddCooldown,
+                label = { Text(stringResource(Res.string.session_edit_structure_add_cooldown)) },
+            )
+        }
     }
 }
 

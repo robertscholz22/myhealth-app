@@ -127,6 +127,7 @@ object Rationale {
             DownWeekReason.BIG_BUILD -> "the last 3 weeks averaged more than 1.4 × your usual week."
             DownWeekReason.LONG_BUILD -> "5 weeks of build-up without a lighter week."
             DownWeekReason.CONTINUED -> "you accepted a recovery week that is still running."
+            DownWeekReason.USER_REQUESTED -> "you requested a manual recovery / deload week."
         },
     )
 

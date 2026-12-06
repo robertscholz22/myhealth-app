@@ -6,6 +6,7 @@ import com.myhealth.data.mapper.toEntity
 import com.myhealth.data.time.PlatformClock
 import com.myhealth.data.time.todayEpochDay
 import com.myhealth.domain.engine.running.RiegelPredictor
+import com.myhealth.domain.engine.suggest.DisruptionRules
 import com.myhealth.domain.engine.suggest.GoalFormInputs
 import com.myhealth.domain.engine.suggest.Periodization
 import com.myhealth.domain.engine.suggest.SuggestionEngine
@@ -37,6 +38,8 @@ import com.myhealth.domain.repository.RunningBestRepository
 import com.myhealth.domain.repository.SettingsRepository
 import com.myhealth.domain.repository.StrengthRepository
 import com.myhealth.domain.repository.SuggestionRepository
+import com.myhealth.domain.repository.TrainingOverrideRepository
+import com.myhealth.domain.repository.WellnessRepository
 import com.myhealth.domain.util.AppError
 import com.myhealth.domain.util.Outcome
 import com.myhealth.domain.util.epochDayDate
@@ -100,6 +103,9 @@ class RoomSuggestionRepository(
      */
     private val strengthRepo: StrengthRepository? = null,
     private val strengthSeeder: StrengthWorkoutSeeder? = null,
+    /** Plan 05: real-life disruption overrides and daily wellness check-ins; `null` = none. */
+    private val overrideRepo: TrainingOverrideRepository? = null,
+    private val wellnessRepo: WellnessRepository? = null,
     private val onPlanChanged: () -> Unit = {},
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : SuggestionRepository {
@@ -272,7 +278,23 @@ class RoomSuggestionRepository(
             lastDownWeekStartDay = Periodization.downWeekStart(
                 suggestionDao.getAcceptedDownWeekStarts(todayDay - LOAD_WINDOW_DAYS),
             ),
+            overrides = activeOverrides(todayDay, horizonEnd),
         )
+    }
+
+    private suspend fun activeOverrides(todayDay: Long, horizonEnd: Long): List<com.myhealth.domain.model.TrainingOverride> {
+        val explicit = overrideRepo
+            ?.getOverlapping(todayDay - DisruptionRules.SICK_RAMP_BACK_DAYS, horizonEnd - 1)
+            .orEmpty()
+        val wellnessDerived = wellnessRepo
+            ?.getRange(todayDay - DisruptionRules.SICK_RAMP_BACK_DAYS, horizonEnd - 1)
+            ?.mapNotNull { w ->
+                DisruptionRules.fromWellness(w)?.takeIf { derived ->
+                    explicit.none { it.kind == derived.kind && it.covers(w.day) }
+                }
+            }
+            .orEmpty()
+        return explicit + wellnessDerived
     }
 
     /**

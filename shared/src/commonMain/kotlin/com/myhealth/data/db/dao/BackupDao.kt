@@ -20,6 +20,9 @@ import com.myhealth.data.db.entity.UserExerciseEntity
 import com.myhealth.data.db.entity.AiChangeEntity
 import com.myhealth.data.db.entity.AiConfigEntity
 import com.myhealth.data.db.entity.AiLinkEntity
+import com.myhealth.data.db.entity.DailyWellnessEntity
+import com.myhealth.data.db.entity.GearItemEntity
+import com.myhealth.data.db.entity.TrainingOverrideEntity
 import com.myhealth.data.db.entity.ShareConfigEntity
 import com.myhealth.data.db.entity.ShareLinkEntity
 import com.myhealth.data.db.entity.GoalEntity
@@ -410,4 +413,31 @@ interface BackupDao {
 
     @Query("DELETE FROM ai_change")
     suspend fun deleteAiChange()
+
+    @Query("SELECT * FROM daily_wellness")
+    suspend fun allDailyWellness(): List<DailyWellnessEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertDailyWellness(rows: List<DailyWellnessEntity>): List<Long>
+
+    @Query("DELETE FROM daily_wellness")
+    suspend fun deleteDailyWellness()
+
+    @Query("SELECT * FROM training_override")
+    suspend fun allTrainingOverride(): List<TrainingOverrideEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertTrainingOverride(rows: List<TrainingOverrideEntity>): List<Long>
+
+    @Query("DELETE FROM training_override")
+    suspend fun deleteTrainingOverride()
+
+    @Query("SELECT * FROM gear_item")
+    suspend fun allGearItem(): List<GearItemEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertGearItem(rows: List<GearItemEntity>): List<Long>
+
+    @Query("DELETE FROM gear_item")
+    suspend fun deleteGearItem()
 }

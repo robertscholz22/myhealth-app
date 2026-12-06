@@ -89,6 +89,15 @@ fun altitudePoints(streams: ActivityStreams?): List<ChartPoint> {
     return downsample(points)
 }
 
+/** Plan 05: cadence (spm for runs, rpm for rides) against elapsed minutes. */
+fun cadencePoints(streams: ActivityStreams?): List<ChartPoint> {
+    val cadence = streams?.cadenceSpm ?: return emptyList()
+    val points = streams.sampleOffsetsSec.mapIndexed { index, offset ->
+        ChartPoint(offset / 60.0, cadence.getOrNull(index)?.takeIf { it.isFinite() && it > 0.0 })
+    }
+    return downsample(points)
+}
+
 /** `0:00 / 14:30 / 29:00` style labels for an elapsed-minutes x axis. */
 fun minuteAxisLabels(streams: ActivityStreams?): List<String> {
     val offsets = streams?.sampleOffsetsSec ?: return emptyList()

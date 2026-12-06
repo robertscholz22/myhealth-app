@@ -54,6 +54,9 @@ interface ActivityRepository {
 
     fun observeRecent(limit: Int): Flow<List<ActivitySummary>>
 
+    /** Plan 05: unbounded summary feed ordered newest-first (no 500-row hard cap). */
+    fun observeAll(): Flow<List<ActivitySummary>> = observeRecent(Int.MAX_VALUE)
+
     fun observeBySportGroup(group: SportGroup, fromDay: Long): Flow<List<ActivitySummary>>
 
     fun observeFullById(id: Long): Flow<ActivitySession?>
@@ -88,6 +91,28 @@ interface ActivityRepository {
 
     /** Written by the load recompute worker after `TrimpCalculator` runs (§3.2, P5.5). */
     suspend fun setTrimp(id: Long, trimp: Double?, method: LoadMethod?): Outcome<Unit>
+
+    /** Plan 05: user edits to core activity metrics; pins every modified field in `userEditedFields`. */
+    suspend fun editMetrics(
+        id: Long,
+        title: String? = null,
+        sportType: SportType? = null,
+        durationSec: Int? = null,
+        distanceMeters: Double? = null,
+        clearDistance: Boolean = false,
+        elevationGainM: Double? = null,
+        clearElevation: Boolean = false,
+        activeEnergyKcal: Double? = null,
+        clearEnergy: Boolean = false,
+        avgHr: Int? = null,
+        clearAvgHr: Boolean = false,
+    ): Outcome<Unit> = Outcome.Ok(Unit)
+
+    /** Plan 05: optional sport-specific metadata JSON (e.g. soccer match details), pinned as user-edited. */
+    suspend fun setSportStatsJson(id: Long, sportStatsJson: String?): Outcome<Unit> = Outcome.Ok(Unit)
+
+    /** Plan 05: link or clear a gear item (shoe/bike), pinned as user-edited. */
+    suspend fun setGearId(id: Long, gearId: Long?): Outcome<Unit> = Outcome.Ok(Unit)
 
     suspend fun delete(id: Long): Outcome<Unit>
 }

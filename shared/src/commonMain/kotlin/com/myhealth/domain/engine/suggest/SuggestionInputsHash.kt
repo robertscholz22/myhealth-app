@@ -117,6 +117,20 @@ object SuggestionInputsHash {
                 ).joinToString("|"),
             )
         }
+        // Plan 05: emitted only when overrides exist, keeping pre-Plan-05 digests byte-identical.
+        input.overrides.sortedWith(compareBy({ it.startDay }, { it.endDay }, { it.kind.ordinal }, { it.id })).forEach { o ->
+            line(
+                "override",
+                listOf(
+                    o.startDay.toString(),
+                    o.endDay.toString(),
+                    o.kind.name,
+                    o.blockedSports.map { it.name }.sorted().joinToString(","),
+                    o.blockedMuscles.map { it.name }.sorted().joinToString(","),
+                    o.equipmentOverride?.map { it.name }?.sorted()?.joinToString(",") ?: "",
+                ).joinToString("|"),
+            )
+        }
     }
 
     /**

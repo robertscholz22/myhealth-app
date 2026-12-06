@@ -104,4 +104,6 @@ data class Goal(
      * deadline ("by 31 Dec") that shapes sport, pace and progress but never tapers.
      */
     val isRace: Boolean = true,
+    /** Plan 05 (DB v18): optional exercise id for auto-tracked `STRENGTH_LIFT` goals. */
+    val linkedExerciseId: String? = null,
 )

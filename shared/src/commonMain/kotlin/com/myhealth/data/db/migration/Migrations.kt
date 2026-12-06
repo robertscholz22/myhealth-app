@@ -383,6 +383,43 @@ object Migrations {
     }
 
     /**
+     * v18 (Plan 05): subjective daily wellness check-ins (`daily_wellness`), real-life disruption
+     * overrides (`training_override`), gear mileage tracking (`gear_item`), optional sport stats
+     * & gear link on `activity_session`, and `linkedExerciseId` on `goal`.
+     */
+    private val MIGRATION_17_18 = MigrationStep(17, 18) { db ->
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `daily_wellness` (" +
+                "`day` INTEGER NOT NULL, `soreness` INTEGER, `fatigue` INTEGER, `stress` INTEGER, " +
+                "`mood` INTEGER, `status` TEXT NOT NULL, `affectedMusclesJson` TEXT, " +
+                "`note` TEXT, `updatedAtMillis` INTEGER NOT NULL, PRIMARY KEY(`day`))",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `training_override` (" +
+                "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `startDay` INTEGER NOT NULL, " +
+                "`endDay` INTEGER NOT NULL, `kind` TEXT NOT NULL, `blockedSportsJson` TEXT, " +
+                "`blockedMusclesJson` TEXT, `equipmentOverrideJson` TEXT, `note` TEXT, " +
+                "`createdAtMillis` INTEGER NOT NULL, `updatedAtMillis` INTEGER NOT NULL)",
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `idx_override_window` ON `training_override` (`startDay`, `endDay`)",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `gear_item` (" +
+                "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, " +
+                "`brand` TEXT, `sportGroup` TEXT NOT NULL, `purchaseDay` INTEGER, " +
+                "`maxDistanceMeters` REAL, `isDefault` INTEGER NOT NULL, `retired` INTEGER NOT NULL, " +
+                "`note` TEXT, `createdAtMillis` INTEGER NOT NULL, `updatedAtMillis` INTEGER NOT NULL)",
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `idx_gear_sport_retired` ON `gear_item` (`sportGroup`, `retired`)",
+        )
+        db.execSQL("ALTER TABLE `activity_session` ADD COLUMN `sportStatsJson` TEXT")
+        db.execSQL("ALTER TABLE `activity_session` ADD COLUMN `gearId` INTEGER")
+        db.execSQL("ALTER TABLE `goal` ADD COLUMN `linkedExerciseId` TEXT")
+    }
+
+    /**
      * Every migration, oldest first. `.addMigrations(*ALL)` is the only call site, in each
      * platform's database builder, so adding a migration never changes it.
      */
@@ -408,6 +445,7 @@ object Migrations {
             MIGRATION_14_15,
             MIGRATION_15_16,
             MIGRATION_16_17,
+            MIGRATION_17_18,
         )
 }
 

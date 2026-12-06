@@ -67,6 +67,7 @@ fun GoalsScreen(
     onBack: () -> Unit,
     onEditGoal: (Long) -> Unit,
     onNewGoal: () -> Unit,
+    onOpenGoal: (Long) -> Unit = onEditGoal,
     modifier: Modifier = Modifier,
 ) {
     val vm = rememberDayVm { graph ->
@@ -78,6 +79,8 @@ fun GoalsScreen(
             rideBestRepo = graph.rideBestRepo,
             profileRepo = graph.profileRepo,
             clock = graph.clock,
+            strengthRepo = graph.strengthRepo,
+            calendarRepo = graph.calendarRepo,
         )
     }
     val state by vm.state.collectAsStateWithLifecycle()
@@ -114,7 +117,7 @@ fun GoalsScreen(
         GoalsContent(
             state = state,
             actions = GoalListActions(
-                onOpen = onEditGoal,
+                onOpen = onOpenGoal,
                 onMakePrimary = vm::makePrimary,
                 onAchieved = vm::markAchieved,
                 onAbandoned = vm::markAbandoned,

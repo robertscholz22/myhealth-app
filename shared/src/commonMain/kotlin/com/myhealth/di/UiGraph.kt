@@ -9,6 +9,7 @@ import com.myhealth.domain.repository.BodyRepository
 import com.myhealth.domain.repository.CalendarRepository
 import com.myhealth.domain.repository.CycleRepository
 import com.myhealth.domain.repository.GoalRepository
+import com.myhealth.domain.repository.GearRepository
 import com.myhealth.domain.repository.HealthRepository
 import com.myhealth.domain.repository.ImportRepository
 import com.myhealth.domain.repository.IngredientRepository
@@ -23,6 +24,8 @@ import com.myhealth.domain.repository.SettingsRepository
 import com.myhealth.domain.repository.StrengthRepository
 import com.myhealth.domain.repository.SuggestionRepository
 import com.myhealth.domain.repository.SyncStateRepository
+import com.myhealth.domain.repository.TrainingOverrideRepository
+import com.myhealth.domain.repository.WellnessRepository
 import com.myhealth.sync.SyncScheduler
 import com.myhealth.ui.camera.DraftStore
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -85,4 +88,8 @@ interface UiGraph {
     val draftStore: DraftStore
     val offLookup: OffLookup
     val syncScheduler: SyncScheduler
+    /** Plan 05: daily subjective wellness check-ins, training overrides, and gear mileage. */
+    val wellnessRepo: WellnessRepository
+    val overrideRepo: TrainingOverrideRepository
+    val gearRepo: GearRepository
 }

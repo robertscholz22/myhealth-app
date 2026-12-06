@@ -5,20 +5,26 @@ import androidx.lifecycle.viewModelScope
 import com.myhealth.data.time.today
 import com.myhealth.domain.engine.strength.ExerciseCatalog
 import com.myhealth.domain.engine.suggest.GoalRules
+import com.myhealth.domain.engine.suggest.MacrocyclePlanner
 import com.myhealth.domain.engine.suggest.Periodization
+import com.myhealth.domain.engine.suggest.RoadmapWeek
 import com.myhealth.domain.model.CalendarDay
 import com.myhealth.domain.model.Goal
 import com.myhealth.domain.model.GoalStatus
+import com.myhealth.domain.model.PlannedSession
 import com.myhealth.domain.model.PlannedStatus
 import com.myhealth.domain.model.SuggestionBatch
 import com.myhealth.domain.model.SuggestionStatus
+import com.myhealth.domain.model.TrainingOverride
 import com.myhealth.domain.model.TrainingPhase
 import com.myhealth.domain.model.TrainingPlan
 import com.myhealth.domain.repository.CalendarRepository
 import com.myhealth.domain.repository.GoalRepository
+import com.myhealth.domain.repository.LoadRepository
 import com.myhealth.domain.repository.PlanRepository
 import com.myhealth.domain.repository.SettingsRepository
 import com.myhealth.domain.repository.StrengthRepository
+import com.myhealth.domain.repository.TrainingOverrideRepository
 import com.myhealth.domain.repository.VideoSessions
 import com.myhealth.domain.repository.SuggestionRepository
 import com.myhealth.domain.util.Outcome
@@ -32,6 +38,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -49,12 +56,21 @@ private data class TrainingContext(
     val suggestionsStale: Boolean = false,
 )
 
+private data class Plan05TrainingData(
+    val overrides: List<TrainingOverride> = emptyList(),
+    val roadmap: List<RoadmapWeek> = emptyList(),
+)
+
 /** Transient, VM-owned state: the in-flight generate, its snackbar and its one-shot nav signal. */
 private data class TrainingAction(
     val isGenerating: Boolean = false,
     val message: UiMessage? = null,
     val reviewReady: Boolean = false,
     val selectedDay: Long? = null,
+    val showRoadmap: Boolean = false,
+    val showOverridesDialog: Boolean = false,
+    val pendingMoveSession: PlannedSession? = null,
+    val pendingSwapSession: PlannedSession? = null,
 )
 
 /**
@@ -81,6 +97,8 @@ class TrainingViewModel(
     private val clock: PlatformClock,
     /** P26.5: estimates for video workouts done without the watch. */
     private val videoSessions: VideoSessions? = null,
+    private val overrideRepo: TrainingOverrideRepository? = null,
+    private val loadRepo: LoadRepository? = null,
 ) : ViewModel() {
 
     private val weekOffset = MutableStateFlow(0)
@@ -117,12 +135,29 @@ class TrainingViewModel(
         )
     }
 
+    private val plan05Data: Flow<Plan05TrainingData> = combine(
+        overrideRepo?.observeOverlapping(todayDay(), todayDay() + ROADMAP_WINDOW_DAYS) ?: flowOf(emptyList()),
+        goalRepo.observeByStatus(GoalStatus.ACTIVE),
+        calendarRepo.observeOccurrences(todayDay(), todayDay() + ROADMAP_WINDOW_DAYS),
+        loadRepo?.observeLatest() ?: flowOf(null),
+    ) { overrides, goals, events, latestLoad ->
+        val roadmap = MacrocyclePlanner.build(
+            todayDay = mondayOf(todayDay()),
+            currentCtl = latestLoad?.ctl ?: 0.0,
+            goals = goals.sortedBy { it.priority },
+            events = events,
+            overrides = overrides,
+        )
+        Plan05TrainingData(overrides = overrides, roadmap = roadmap)
+    }
+
     val state: StateFlow<TrainingUiState> = combine(
         week,
         context,
         action,
         strengthRepo.observeAll(),
-    ) { weekAndLoads, ctx, act, workouts ->
+        plan05Data,
+    ) { weekAndLoads, ctx, act, workouts, p05 ->
         val (currentWeek, loads) = weekAndLoads
         val planned = currentWeek.days.flatMap { it.planned }
         TrainingUiState(
@@ -145,6 +180,12 @@ class TrainingViewModel(
             message = act.message,
             reviewReady = act.reviewReady,
             workoutsById = workouts.associateBy { it.id },
+            activeOverrides = p05.overrides,
+            roadmap = p05.roadmap,
+            showRoadmap = act.showRoadmap,
+            showOverridesDialog = act.showOverridesDialog,
+            pendingMoveSession = act.pendingMoveSession,
+            pendingSwapSession = act.pendingSwapSession,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), TrainingUiState())
 
@@ -213,6 +254,60 @@ class TrainingViewModel(
 
     fun consumeReviewReady() = action.update { it.copy(reviewReady = false) }
 
+    fun setShowRoadmap(show: Boolean) = action.update { it.copy(showRoadmap = show) }
+
+    fun openOverridesDialog() = action.update { it.copy(showOverridesDialog = true) }
+
+    fun dismissOverridesDialog() = action.update { it.copy(showOverridesDialog = false) }
+
+    fun saveOverride(override: TrainingOverride) {
+        val repo = overrideRepo ?: return
+        viewModelScope.launch {
+            repo.upsert(override)
+            action.update {
+                it.copy(
+                    showOverridesDialog = false,
+                    message = UiMessage.of(Res.string.training_override_saved_msg),
+                )
+            }
+        }
+    }
+
+    fun deleteOverride(id: Long) {
+        val repo = overrideRepo ?: return
+        viewModelScope.launch {
+            repo.delete(id)
+            action.update { it.copy(message = UiMessage.of(Res.string.training_override_deleted_msg)) }
+        }
+    }
+
+    fun requestMoveSession(session: PlannedSession) = action.update { it.copy(pendingMoveSession = session) }
+
+    fun dismissMoveSession() = action.update { it.copy(pendingMoveSession = null) }
+
+    fun moveSessionToDay(sessionId: Long, targetDay: Long) {
+        action.update { it.copy(pendingMoveSession = null) }
+        run(UiMessage.of(Res.string.training_moved_msg)) {
+            val current = planRepo.getSession(sessionId) ?: return@run Outcome.Ok(Unit)
+            planRepo.upsertSession(current.copy(day = targetDay, locked = true, updatedAtMillis = clock.millis()))
+        }
+    }
+
+    fun requestSwapSession(session: PlannedSession) = action.update { it.copy(pendingSwapSession = session) }
+
+    fun dismissSwapSession() = action.update { it.copy(pendingSwapSession = null) }
+
+    fun swapSessions(firstId: Long, secondId: Long) {
+        action.update { it.copy(pendingSwapSession = null) }
+        run(UiMessage.of(Res.string.training_swapped_msg)) {
+            val a = planRepo.getSession(firstId) ?: return@run Outcome.Ok(Unit)
+            val b = planRepo.getSession(secondId) ?: return@run Outcome.Ok(Unit)
+            val now = clock.millis()
+            planRepo.upsertSession(a.copy(day = b.day, locked = true, updatedAtMillis = now))
+            planRepo.upsertSession(b.copy(day = a.day, locked = true, updatedAtMillis = now))
+        }
+    }
+
     private fun run(success: UiMessage, block: suspend () -> Outcome<*>) {
         viewModelScope.launch {
             val message = when (block()) {
@@ -273,5 +368,7 @@ class TrainingViewModel(
 
         /** The board pages a year either way; further than that is a different plan. */
         const val MAX_WEEK_OFFSET = 52
+
+        const val ROADMAP_WINDOW_DAYS = 168L
     }
 }

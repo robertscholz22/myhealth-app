@@ -8,6 +8,7 @@ import com.myhealth.domain.model.BodyMeasurement
 import com.myhealth.domain.model.CycleStatus
 import com.myhealth.domain.model.DailyHealthSummary
 import com.myhealth.domain.model.DailyLoad
+import com.myhealth.domain.model.DailyWellness
 import com.myhealth.domain.model.EventOccurrence
 import com.myhealth.domain.model.MacroTotals
 import com.myhealth.domain.model.MealSlot
@@ -76,6 +77,9 @@ data class TodayUiState(
     val waterMl: Int = 0,
     /** Plan 02: inline "+ Weight" dialog state & one-shot snackbar message. */
     val showQuickWeightDialog: Boolean = false,
+    /** Plan 05: today's subjective wellness check-in & dialog flag. */
+    val todayWellness: DailyWellness? = null,
+    val showWellnessDialog: Boolean = false,
     val message: UiMessage? = null,
 ) {
     val weightChipText: String? get() = weightChipLabel(latestWeight?.weightKg, goalWeightKg)

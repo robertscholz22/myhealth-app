@@ -47,6 +47,8 @@ import com.myhealth.ui.strength.label
 import com.myhealth.ui.theme.MyHealthTheme
 import com.myhealth.ui.theme.PositiveGreen
 import com.myhealth.ui.theme.WarningAmber
+import com.myhealth.ui.wellness.WellnessCheckInDialog
+import com.myhealth.ui.wellness.WellnessSummaryCard
 
 @Composable
 fun LoadScreen(modifier: Modifier = Modifier) {
@@ -59,17 +61,34 @@ fun LoadScreen(modifier: Modifier = Modifier) {
             graph.planRepo,
             graph.strengthRepo,
             graph.clock,
+            graph.wellnessRepo,
+            graph.syncScheduler,
         )
     }
     val state by vm.state.collectAsStateWithLifecycle()
 
-    LoadContent(state = state, onRangeSelect = vm::setRange, modifier = modifier)
+    LoadContent(
+        state = state,
+        onRangeSelect = vm::setRange,
+        onEditWellness = vm::openWellnessDialog,
+        modifier = modifier,
+    )
+
+    if (state.showWellnessDialog) {
+        WellnessCheckInDialog(
+            day = state.todayDay,
+            initial = state.todayWellness,
+            onSave = vm::saveWellness,
+            onDismiss = vm::dismissWellnessDialog,
+        )
+    }
 }
 
 @Composable
 private fun LoadContent(
     state: LoadUiState,
     onRangeSelect: (LoadRange) -> Unit,
+    onEditWellness: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
@@ -93,6 +112,7 @@ private fun LoadContent(
             item { RecoveryTrendCard(state.series) }
         }
         item { RecoveryCard(state.recovery) }
+        item { WellnessSummaryCard(wellness = state.todayWellness, onEdit = onEditWellness) }
         item { MuscleLoadCard(state.muscleLoad) }
     }
 }

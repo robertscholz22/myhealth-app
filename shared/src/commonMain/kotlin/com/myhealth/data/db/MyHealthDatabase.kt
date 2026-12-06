@@ -66,9 +66,15 @@ import com.myhealth.data.db.entity.ExerciseAliasEntity
 import com.myhealth.data.db.dao.UserExerciseDao
 import com.myhealth.data.db.dao.ShareDao
 import com.myhealth.data.db.dao.AiDao
+import com.myhealth.data.db.dao.GearDao
+import com.myhealth.data.db.dao.TrainingOverrideDao
+import com.myhealth.data.db.dao.WellnessDao
 import com.myhealth.data.db.entity.AiChangeEntity
 import com.myhealth.data.db.entity.AiConfigEntity
 import com.myhealth.data.db.entity.AiLinkEntity
+import com.myhealth.data.db.entity.DailyWellnessEntity
+import com.myhealth.data.db.entity.GearItemEntity
+import com.myhealth.data.db.entity.TrainingOverrideEntity
 
 /**
  * The single Room database (PLAN §2.2): 26 tables plus the P8.5 `ingredient_fts` index, the
@@ -136,8 +142,12 @@ import com.myhealth.data.db.entity.AiLinkEntity
         AiConfigEntity::class,
         AiLinkEntity::class,
         AiChangeEntity::class,
+        // Plan 05 (DB v18): daily wellness, training overrides, gear
+        DailyWellnessEntity::class,
+        TrainingOverrideEntity::class,
+        GearItemEntity::class,
     ],
-    version = 17,
+    version = 18,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -195,6 +205,15 @@ abstract class MyHealthDatabase : RoomDatabase() {
 
     /** Whole-table access for the JSON backup (P8.4). */
     abstract fun backupDao(): BackupDao
+
+    /** `daily_wellness` (Plan 05, DB v18). */
+    abstract fun wellnessDao(): WellnessDao
+
+    /** `training_override` (Plan 05, DB v18). */
+    abstract fun trainingOverrideDao(): TrainingOverrideDao
+
+    /** `gear_item` (Plan 05, DB v18). */
+    abstract fun gearDao(): GearDao
 
     companion object {
         const val NAME: String = "myhealth.db"

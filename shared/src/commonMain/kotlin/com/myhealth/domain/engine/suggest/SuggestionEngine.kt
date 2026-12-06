@@ -91,7 +91,7 @@ class SuggestionEngine(private val clock: Clock) {
                 ctx = rationaleContext(
                     input, periodization, grid, ctx, bike, muscle, remaining, candidate,
                 ),
-            )
+            ) + DisruptionRules.rationaleEntries(candidate, candidate.day, input.overrides)
             grid = grid.place(candidate.day, candidate.asPlacedItem(breakdown.total, rationale))
             remaining = max(remaining - candidate.estTrimp, 0.0)
         }
@@ -185,7 +185,7 @@ class SuggestionEngine(private val clock: Clock) {
         val rationale = Rationale.forSession(
             candidate = candidate,
             ctx = rationaleContext(input, periodization, grid, ctx, bike, muscle, remaining, candidate),
-        ) + reason
+        ) + DisruptionRules.rationaleEntries(candidate, candidate.day, input.overrides) + reason
         val placed = grid.place(candidate.day, candidate.asPlacedItem(BENCHMARK_SCORE, rationale))
         return placed to candidate.estTrimp
     }
@@ -313,6 +313,7 @@ class SuggestionEngine(private val clock: Clock) {
         grid.days.forEach { plan ->
             val alreadyThere = plan.items.any { it.isMobility }
             if (!plan.isRestDay || plan.isBlocked || alreadyThere) return@forEach
+            if (ctx != null && DisruptionRules.isSickDay(plan.day, ctx.overrides)) return@forEach
             if (ctx != null && PeriodSessionKind.excludedOn(
                     ctx.cycleStatusByDay[plan.day], SessionType.MOBILITY, ctx.periodSessionKinds,
                 )
@@ -384,7 +385,9 @@ class SuggestionEngine(private val clock: Clock) {
             .map { (day, item) ->
                 val occurrence = seen.getOrElse(item.sessionType) { 0 }
                 seen[item.sessionType] = occurrence + 1
-                val session = sessionOf(day, item, intervalCtx, muscle, occurrence, shape.longRun)
+                val session = sessionOf(
+                    day, item, intervalCtx, muscle, occurrence, shape.longRun, input.overrides,
+                )
                 val strides = intervalCtx.sideGoal
                     ?.takeIf { day == stridesDay && item.sessionType in STRIDES_CARRIERS }
                 if (strides == null) {
@@ -452,6 +455,7 @@ class SuggestionEngine(private val clock: Clock) {
         muscle: MuscleContext = MuscleContext.NONE,
         occurrence: Int = 0,
         longRun: LongRunPlan? = null,
+        overrides: List<com.myhealth.domain.model.TrainingOverride> = emptyList(),
     ): SuggestedSession {
         val entry = SessionCatalog.entryFor(item.sessionType)
         val plan = entry?.let { IntervalBuilder.plan(Candidate(it, day, item.minutes), ctx) }
@@ -461,7 +465,15 @@ class SuggestionEngine(private val clock: Clock) {
             item.sportGroup == SportGroup.RUN -> IntervalBuilder.targetPaceFor(item.sessionType, ctx)
             else -> null
         }
-        val choice = StrengthRules.choiceFor(item.sessionType, muscle, occurrence)
+        val blockedMuscles = DisruptionRules.blockedMusclesOn(day, overrides)
+        val travelEquip = DisruptionRules.travelEquipmentOn(day, overrides)
+        val choice = StrengthRules.choiceFor(
+            sessionType = item.sessionType,
+            ctx = muscle,
+            occurrence = occurrence,
+            blockedMuscles = blockedMuscles,
+            equipmentOverride = travelEquip,
+        )
         val workout = choice?.workout
         val longRunHere = longRun?.takeIf { item.sessionType == SessionType.LONG_RUN }
         // P26.6: a video runs as long as it runs — its minutes and their estimate replace the slot's.

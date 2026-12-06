@@ -30,6 +30,9 @@ import com.myhealth.data.db.entity.UserExerciseEntity
 import com.myhealth.data.db.entity.AiChangeEntity
 import com.myhealth.data.db.entity.AiConfigEntity
 import com.myhealth.data.db.entity.AiLinkEntity
+import com.myhealth.data.db.entity.DailyWellnessEntity
+import com.myhealth.data.db.entity.GearItemEntity
+import com.myhealth.data.db.entity.TrainingOverrideEntity
 import com.myhealth.data.db.entity.ShareConfigEntity
 import com.myhealth.data.db.entity.ShareLinkEntity
 import com.myhealth.data.db.entity.StrengthSetLogEntity
@@ -412,4 +415,31 @@ internal class FakeBackupDao : BackupDao {
     }
 
     override suspend fun deleteAiChange() = aiChange.clear()
+
+    val dailyWellness: MutableList<DailyWellnessEntity> = mutableListOf()
+
+    override suspend fun allDailyWellness(): List<DailyWellnessEntity> = dailyWellness.toList()
+
+    override suspend fun insertDailyWellness(rows: List<DailyWellnessEntity>) =
+        keyed(dailyWellness, rows) { it.day }
+
+    override suspend fun deleteDailyWellness() = dailyWellness.clear()
+
+    val trainingOverride: MutableList<TrainingOverrideEntity> = mutableListOf()
+
+    override suspend fun allTrainingOverride(): List<TrainingOverrideEntity> = trainingOverride.toList()
+
+    override suspend fun insertTrainingOverride(rows: List<TrainingOverrideEntity>) =
+        auto(trainingOverride, rows, { it.id }) { row, id -> row.copy(id = id) }
+
+    override suspend fun deleteTrainingOverride() = trainingOverride.clear()
+
+    val gearItem: MutableList<GearItemEntity> = mutableListOf()
+
+    override suspend fun allGearItem(): List<GearItemEntity> = gearItem.toList()
+
+    override suspend fun insertGearItem(rows: List<GearItemEntity>) =
+        auto(gearItem, rows, { it.id }) { row, id -> row.copy(id = id) }
+
+    override suspend fun deleteGearItem() = gearItem.clear()
 }

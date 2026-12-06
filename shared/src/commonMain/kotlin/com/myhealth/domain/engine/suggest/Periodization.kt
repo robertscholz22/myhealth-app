@@ -310,12 +310,21 @@ object Periodization {
         val lastWeek = lastWeekActual(input.recentLoad, todayDay)
         val usual = usualWeek(input.recentLoad) ?: (ctl * DAYS_PER_WEEK)
         val daysToRace = daysToRace(input.goals, todayDay)
-        val reason = downWeekReason(input.recentLoad, todayDay, ctl, input.lastDownWeekStartDay)
-        val phase = phase(
-            daysToRace = daysToRace,
-            matchWithin21Days = matchWithinWindow(input.events, todayDay),
-            downWeek = reason != null,
-        )
+        val manualDeload = DisruptionRules.hasManualDeload(todayDay, input.horizonEndDay - 1, input.overrides)
+        val reason = if (manualDeload) {
+            DownWeekReason.USER_REQUESTED
+        } else {
+            downWeekReason(input.recentLoad, todayDay, ctl, input.lastDownWeekStartDay)
+        }
+        val phase = if (manualDeload) {
+            TrainingPhase.RECOVERY_WEEK
+        } else {
+            phase(
+                daysToRace = daysToRace,
+                matchWithin21Days = matchWithinWindow(input.events, todayDay),
+                downWeek = reason != null,
+            )
+        }
         val cycleFactor = CycleRules.weeklyTargetFactor(input.cycleStatusByDay, input.horizonDays)
         return PeriodizationResult(
             phase = phase,
@@ -352,4 +361,4 @@ data class PeriodizationResult(
  * P19.6: the rule of [Periodization.downWeekReason] that made the coming week a down week.
  * BUG-21 adds [CONTINUED]: the accepted down week is still running.
  */
-enum class DownWeekReason { ACUTE_OVERLOAD, FATIGUE, BIG_BUILD, LONG_BUILD, CONTINUED }
+enum class DownWeekReason { ACUTE_OVERLOAD, FATIGUE, BIG_BUILD, LONG_BUILD, CONTINUED, USER_REQUESTED }

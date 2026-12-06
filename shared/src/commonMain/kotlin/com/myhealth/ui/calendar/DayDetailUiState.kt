@@ -6,6 +6,7 @@ import com.myhealth.domain.model.ActivitySummary
 import com.myhealth.domain.model.CalendarDay
 import com.myhealth.domain.model.CycleStatus
 import com.myhealth.domain.model.DailyLoad
+import com.myhealth.domain.model.DailyWellness
 import com.myhealth.domain.model.DayType
 import com.myhealth.domain.model.EventOccurrence
 import com.myhealth.domain.model.EventType
@@ -53,6 +54,9 @@ data class DayDetailUiState(
     val cycleTrackingEnabled: Boolean = false,
     /** This day's cycle status, or `null` while tracking is off or nothing is logged yet. */
     val cycleStatus: CycleStatus? = null,
+    /** Plan 05: this day's subjective wellness check-in & dialog flag. */
+    val wellness: DailyWellness? = null,
+    val showWellnessDialog: Boolean = false,
 ) {
     val date: LocalDate get() = day.epochDayDate()
 

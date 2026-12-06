@@ -7,6 +7,7 @@ import com.myhealth.data.time.today
 import com.myhealth.domain.model.CalendarImportConfig
 import com.myhealth.domain.repository.AiPlanningRepository
 import com.myhealth.domain.repository.CycleRepository
+import com.myhealth.domain.repository.GearRepository
 import com.myhealth.domain.repository.SettingsRepository
 import com.myhealth.domain.repository.ShareRepository
 import com.myhealth.domain.repository.SyncStateRepository
@@ -27,6 +28,7 @@ data class MoreUiState(
     val aiConnected: Boolean = false,
     val shareConnected: Boolean = false,
     val activeCalendarsCount: Int = 0,
+    val activeGearCount: Int = 0,
 )
 
 /** Backs [MoreScreen] (§4.1 / Plan 02): cycle visibility + live status subtitles. */
@@ -37,9 +39,10 @@ class MoreViewModel(
     shareRepo: ShareRepository? = null,
     settingsRepo: SettingsRepository? = null,
     clock: PlatformClock? = null,
+    gearRepo: GearRepository? = null,
 ) : ViewModel() {
 
-    val state: StateFlow<MoreUiState> = combine(
+    private val core = combine(
         cycleRepo.isTrackingEnabled(),
         syncStateRepo?.observeAll() ?: flowOf(emptyList()),
         aiPlanning?.setup ?: flowOf(null),
@@ -72,6 +75,13 @@ class MoreViewModel(
             shareConnected = shareSetup != null,
             activeCalendarsCount = calendarCount,
         )
+    }
+
+    val state: StateFlow<MoreUiState> = combine(
+        core,
+        gearRepo?.observeAll() ?: flowOf(emptyList()),
+    ) { base, gear ->
+        base.copy(activeGearCount = gear.count { !it.retired })
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MoreUiState())
 
     private companion object {

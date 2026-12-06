@@ -24,6 +24,7 @@ import com.myhealth.domain.engine.strength.ExerciseCatalog
 import com.myhealth.domain.model.ActivitySession
 import com.myhealth.domain.model.DailyHealthSummary
 import com.myhealth.domain.model.DailyLoad
+import com.myhealth.domain.model.DailyWellness
 import com.myhealth.domain.model.Exercise
 import com.myhealth.domain.model.PlannedStatus
 import com.myhealth.domain.model.Profile
@@ -40,6 +41,7 @@ import com.myhealth.domain.repository.RunningBestRepository
 import com.myhealth.domain.repository.SettingsRepository
 import com.myhealth.domain.repository.StrengthRepository
 import com.myhealth.domain.repository.UserExerciseRepository
+import com.myhealth.domain.repository.WellnessRepository
 import com.myhealth.domain.util.Outcome
 import com.myhealth.domain.engine.strength.video.VideoDone
 import com.myhealth.domain.util.epochDayDate
@@ -105,6 +107,8 @@ class LoadRecomputeService(
     private val strengthRepo: StrengthRepository? = null,
     /** P31: the owner's exercises next to the catalog (movement pattern of a set); `null` = catalog only. */
     private val exerciseRepo: UserExerciseRepository? = null,
+    /** Plan 05: daily subjective wellness check-ins folded into recovery; `null` = none. */
+    private val wellnessRepo: WellnessRepository? = null,
 ) {
 
     suspend fun recompute(fromDay: Long): Outcome<Unit> = withContext(ioDispatcher) {
@@ -172,9 +176,10 @@ class LoadRecomputeService(
             .first().associateBy { it.day }
         val sleepByNight = healthRepo.observeSleepRange(writeStart - BEDTIME_HISTORY_DAYS, today)
             .first().associateBy { it.night }
+        val wellnessByDay = wellnessRepo?.getRange(writeStart, today)?.associateBy { it.day }.orEmpty()
 
         val rows = details.map { detail ->
-            withRecovery(detail, profile, healthByDay, sleepByNight, zone)
+            withRecovery(detail, profile, healthByDay, sleepByNight, wellnessByDay, zone)
         }
         loadRepo.upsertAll(rows)
         loadRepo.deleteBefore(firstActivityDay)
@@ -313,11 +318,12 @@ class LoadRecomputeService(
         profile: Profile,
         healthByDay: Map<Long, DailyHealthSummary>,
         sleepByNight: Map<Long, SleepRecord>,
+        wellnessByDay: Map<Long, DailyWellness>,
         zone: TimeZone,
     ): DailyLoad {
         val day = detail.load.day
         val recovery = RecoveryEngine.compute(
-            recoveryInputFor(day, detail.load, profile, healthByDay, sleepByNight, zone),
+            recoveryInputFor(day, detail.load, profile, healthByDay, sleepByNight, wellnessByDay[day], zone),
         )
         return detail.load.copy(
             recoveryScore = recovery.score,
@@ -333,6 +339,7 @@ class LoadRecomputeService(
         profile: Profile,
         healthByDay: Map<Long, DailyHealthSummary>,
         sleepByNight: Map<Long, SleepRecord>,
+        wellness: DailyWellness?,
         zone: TimeZone,
     ): RecoveryInput {
         val lastNight = sleepByNight[day]
@@ -351,6 +358,7 @@ class LoadRecomputeService(
             load = load,
             hrvTodayMs = healthByDay[day]?.hrvRmssdMs,
             hrvLast7Ms = (day - HRV_WINDOW_DAYS until day).mapNotNull { healthByDay[it]?.hrvRmssdMs },
+            wellness = wellness,
         )
     }
 

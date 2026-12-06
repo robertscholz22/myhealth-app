@@ -75,6 +75,9 @@ class FakeActivityDao : ActivityDao {
     override fun observeRecent(limit: Int): Flow<List<ActivitySessionEntity>> =
         activities.map { all -> all.values.sortedByDescending { it.startAtMillis }.take(limit) }
 
+    override fun observeAll(): Flow<List<ActivitySessionEntity>> =
+        activities.map { all -> all.values.sortedByDescending { it.startAtMillis } }
+
     override fun observeBySportGroup(
         group: SportGroup,
         fromDay: Long,

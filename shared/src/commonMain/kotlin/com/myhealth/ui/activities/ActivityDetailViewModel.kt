@@ -12,13 +12,17 @@ import com.myhealth.domain.engine.load.HrZoneModel
 import com.myhealth.domain.engine.load.TrimpDefaults
 import com.myhealth.domain.model.ActivitySession
 import com.myhealth.domain.model.CalendarDay
+import com.myhealth.domain.model.GearItem
 import com.myhealth.domain.model.HrZoneScheme
 import com.myhealth.domain.model.LinkMethod
 import com.myhealth.domain.model.Profile
 import com.myhealth.domain.model.RideBestKind
+import com.myhealth.domain.model.SoccerMatchStats
+import com.myhealth.domain.model.SoccerMatchStatsCodec
 import com.myhealth.domain.model.SportType
 import com.myhealth.domain.repository.ActivityRepository
 import com.myhealth.domain.repository.CalendarRepository
+import com.myhealth.domain.repository.GearRepository
 import com.myhealth.domain.repository.StrengthRepository
 import com.myhealth.domain.repository.VideoSessions
 import com.myhealth.domain.repository.ProfileRepository
@@ -78,11 +82,14 @@ class ActivityDetailViewModel(
     /** P26.5 "Which workout was this?" — both `null` hides the card. */
     strengthRepo: StrengthRepository? = null,
     private val videoSessions: VideoSessions? = null,
+    gearRepo: GearRepository? = null,
 ) : ViewModel() {
 
     private val showDeleteConfirm = MutableStateFlow(false)
     private val deleted = MutableStateFlow(false)
     private val showEventPicker = MutableStateFlow(false)
+    private val showEditMetricsDialog = MutableStateFlow(false)
+    private val gearItemsFlow: Flow<List<GearItem>> = gearRepo?.observeAll() ?: flowOf(emptyList())
 
     private val activityFlow: Flow<ActivitySession?> = activityRepo.observeFullById(activityId)
 
@@ -136,7 +143,13 @@ class ActivityDetailViewModel(
         viewModelScope.launch { videoSessions?.linkWorkout(activityId, workoutId) }
     }
 
-    val state: StateFlow<ActivityDetailUiState> = combine(core, linking, ftp) { c, l, ftpEstimate ->
+    val state: StateFlow<ActivityDetailUiState> = combine(
+        core,
+        linking,
+        ftp,
+        gearItemsFlow,
+        showEditMetricsDialog,
+    ) { c, l, ftpEstimate, gearItems, showEditMetrics ->
         val model = hrZoneModelFor(c.profile, clock.today())
         val linkedSession = l.day?.planned?.firstOrNull { it.linkedActivityId == activityId }
         ActivityDetailUiState(
@@ -151,6 +164,8 @@ class ActivityDetailViewModel(
             dayEvents = l.day?.events.orEmpty(),
             showEventPicker = l.showEventPicker,
             ftp = ftpEstimate,
+            gearItems = gearItems,
+            showEditMetricsDialog = showEditMetrics,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ActivityDetailUiState())
 
@@ -237,6 +252,58 @@ class ActivityDetailViewModel(
     fun unlinkEvent() {
         val eventId = state.value.linkedEvent?.eventId ?: return
         viewModelScope.launch { calendarRepo.linkActivity(eventId, null, null) }
+    }
+
+    fun openEditMetrics() {
+        showEditMetricsDialog.value = true
+    }
+
+    fun dismissEditMetrics() {
+        showEditMetricsDialog.value = false
+    }
+
+    /** Plan 05 Task 5.3: edit core metrics and pin them in `userEditedFields`. */
+    fun saveEditedMetrics(
+        sportType: SportType,
+        durationSec: Int,
+        distanceMeters: Double?,
+        elevationGainM: Double?,
+        activeEnergyKcal: Double?,
+        avgHr: Int?,
+    ) {
+        val activity = state.value.activity ?: return
+        viewModelScope.launch {
+            activityRepo.editMetrics(
+                id = activityId,
+                sportType = sportType,
+                durationSec = durationSec,
+                distanceMeters = distanceMeters,
+                clearDistance = distanceMeters == null && activity.distanceMeters != null,
+                elevationGainM = elevationGainM,
+                clearElevation = elevationGainM == null && activity.elevationGainM != null,
+                activeEnergyKcal = activeEnergyKcal,
+                clearEnergy = activeEnergyKcal == null && activity.activeEnergyKcal != null,
+                avgHr = avgHr,
+                clearAvgHr = avgHr == null && activity.avgHr != null,
+            )
+            showEditMetricsDialog.value = false
+            syncScheduler.requestLoadRecompute(activity.day)
+            syncScheduler.requestTargetRecompute()
+        }
+    }
+
+    /** Plan 05 Task 5.4: save optional soccer match details JSON. */
+    fun saveSoccerStats(stats: SoccerMatchStats) {
+        viewModelScope.launch {
+            activityRepo.setSportStatsJson(activityId, SoccerMatchStatsCodec.encode(stats))
+        }
+    }
+
+    /** Plan 05 Task 5.4: assign or clear gear on this activity. */
+    fun setGear(gearId: Long?) {
+        viewModelScope.launch {
+            activityRepo.setGearId(activityId, gearId)
+        }
     }
 }
 

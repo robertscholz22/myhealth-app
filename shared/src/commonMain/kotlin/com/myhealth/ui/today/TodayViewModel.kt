@@ -15,6 +15,7 @@ import com.myhealth.domain.model.BodyMeasurement
 import com.myhealth.domain.model.CycleStatus
 import com.myhealth.domain.model.DailyHealthSummary
 import com.myhealth.domain.model.DailyLoad
+import com.myhealth.domain.model.DailyWellness
 import com.myhealth.domain.model.EventOccurrence
 import com.myhealth.domain.model.EventType
 import com.myhealth.domain.model.LinkMethod
@@ -46,6 +47,7 @@ import com.myhealth.domain.repository.StrengthRepository
 import com.myhealth.domain.model.StrengthWorkout
 import com.myhealth.domain.repository.SuggestionRepository
 import com.myhealth.domain.repository.SyncStateRepository
+import com.myhealth.domain.repository.WellnessRepository
 import com.myhealth.sync.SyncScheduler
 import com.myhealth.sync.SyncWorkState
 import com.myhealth.ui.load.resolveMuscleLoadState
@@ -90,6 +92,8 @@ private data class TodayExtras(
     val todayEvents: List<EventOccurrence> = emptyList(),
     val upcomingKeyEvent: EventOccurrence? = null,
     val showQuickWeightDialog: Boolean = false,
+    val todayWellness: DailyWellness? = null,
+    val showWellnessDialog: Boolean = false,
     val message: UiMessage? = null,
 )
 
@@ -149,6 +153,7 @@ class TodayViewModel(
     private val strengthRepo: StrengthRepository,
     private val clock: PlatformClock,
     private val settingsRepo: SettingsRepository? = null,
+    private val wellnessRepo: WellnessRepository? = null,
 ) : ViewModel() {
 
     private val today = clock.today().toEpochDays()
@@ -226,18 +231,26 @@ class TodayViewModel(
     ) { target, logs, waterMl -> TodayNutrition(target, intakeOf(logs), waterMl) }
 
     private val showQuickWeightDialog = MutableStateFlow(false)
+    private val showWellnessDialog = MutableStateFlow(false)
     private val quickMessage = MutableStateFlow<UiMessage?>(null)
+    private val todayWellnessFlow: Flow<DailyWellness?> = wellnessRepo?.observeByDay(today) ?: flowOf(null)
 
     private val calendarWindow = calendarRepo.observeRange(today, today + 2)
 
-    private val extras = combine(calendarWindow, showQuickWeightDialog, quickMessage) { days, showWeight, msg ->
+    private val extras = combine(
+        calendarWindow,
+        showQuickWeightDialog,
+        todayWellnessFlow,
+        showWellnessDialog,
+        quickMessage,
+    ) { days, showWeight, wellness, showWellness, msg ->
         val todayEvents = days[today]?.events.orEmpty()
         val upcomingKey = days.values
             .filter { it.day > today }
             .sortedBy { it.day }
             .flatMap { it.events }
             .firstOrNull { it.isKeyEvent || it.type == EventType.SOCCER_MATCH || it.type == EventType.RACE }
-        TodayExtras(todayEvents, upcomingKey, showWeight, msg)
+        TodayExtras(todayEvents, upcomingKey, showWeight, wellness, showWellness, msg)
     }
 
     private val syncData = combine(
@@ -341,6 +354,8 @@ class TodayViewModel(
             upcomingKeyEvent = ex.upcomingKeyEvent,
             waterMl = cs.food.waterMl,
             showQuickWeightDialog = ex.showQuickWeightDialog,
+            todayWellness = ex.todayWellness,
+            showWellnessDialog = ex.showWellnessDialog,
             message = ex.message,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayUiState())
@@ -369,6 +384,26 @@ class TodayViewModel(
 
     fun dismissQuickWeight() {
         showQuickWeightDialog.value = false
+    }
+
+    fun openWellnessDialog() {
+        showWellnessDialog.value = true
+    }
+
+    fun dismissWellnessDialog() {
+        showWellnessDialog.value = false
+    }
+
+    /** Plan 05: save today's subjective wellness check-in & refresh recovery/suggestions. */
+    fun saveWellness(wellness: DailyWellness) {
+        val repo = wellnessRepo ?: return
+        viewModelScope.launch {
+            repo.upsert(wellness.copy(day = today))
+            showWellnessDialog.value = false
+            syncScheduler.requestLoadRecompute(today)
+            suggestionRepo.markProposedStale()
+            quickMessage.value = UiMessage.of(Res.string.wellness_saved_msg)
+        }
     }
 
     /** Plan 02: quick weight entry directly from Today without leaving the dashboard. */

@@ -150,6 +150,9 @@ class BackupService(
         aiConfig = dao.allAiConfig(),
         aiLink = dao.allAiLink(),
         aiChange = dao.allAiChange(),
+        dailyWellness = dao.allDailyWellness(),
+        trainingOverride = dao.allTrainingOverride(),
+        gearItem = dao.allGearItem(),
     )
 
     /** Child-first wipe, then parent-first insert with the backup's own ids. */
@@ -162,6 +165,9 @@ class BackupService(
         // P14: the set log hangs off `planned_session` and `activity_session`, the exercise rows
         // off `strength_workout` — all three go before any of their parents.
         dao.deleteExerciseProgress()
+        dao.deleteDailyWellness()
+        dao.deleteTrainingOverride()
+        dao.deleteGearItem()
         dao.deleteShareLink()
         dao.deleteShareConfig()
         dao.deleteAiConfig()
@@ -250,6 +256,10 @@ class BackupService(
         written += dao.insertAiConfig(file.aiConfig).size
         written += dao.insertAiLink(file.aiLink).size
         written += dao.insertAiChange(file.aiChange).size
+        // Plan 05 (DB v18): wellness, overrides, gear.
+        written += dao.insertDailyWellness(file.dailyWellness).size
+        written += dao.insertTrainingOverride(file.trainingOverride).size
+        written += dao.insertGearItem(file.gearItem).size
         return written
     }
 }

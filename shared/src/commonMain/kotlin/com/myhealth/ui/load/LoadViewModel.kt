@@ -14,6 +14,7 @@ import com.myhealth.domain.engine.strength.MuscleSession
 import com.myhealth.domain.model.ActivitySummary
 import com.myhealth.domain.model.DailyHealthSummary
 import com.myhealth.domain.model.DailyLoad
+import com.myhealth.domain.model.DailyWellness
 import com.myhealth.domain.model.Profile
 import com.myhealth.domain.model.RecoveryState
 import com.myhealth.domain.model.SleepRecord
@@ -24,6 +25,8 @@ import com.myhealth.domain.repository.LoadRepository
 import com.myhealth.domain.repository.PlanRepository
 import com.myhealth.domain.repository.ProfileRepository
 import com.myhealth.domain.repository.StrengthRepository
+import com.myhealth.domain.repository.WellnessRepository
+import com.myhealth.sync.SyncScheduler
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -31,7 +34,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import com.myhealth.data.time.PlatformClock
 import kotlin.time.Instant
 import kotlinx.datetime.LocalDate
@@ -71,11 +76,16 @@ class LoadViewModel(
     private val planRepo: PlanRepository,
     private val strengthRepo: StrengthRepository,
     private val clock: PlatformClock,
+    private val wellnessRepo: WellnessRepository? = null,
+    private val syncScheduler: SyncScheduler? = null,
 ) : ViewModel() {
 
     private val range = MutableStateFlow(LoadRange.D28)
+    private val showWellnessDialog = MutableStateFlow(false)
 
     private fun today(): Long = clock.today().toEpochDays()
+
+    private val todayWellness = wellnessRepo?.observeByDay(today()) ?: flowOf(null)
 
     private val series = range.flatMapLatest { r ->
         loadRepo.observeRange(today() - r.days + 1, today())
@@ -86,8 +96,9 @@ class LoadViewModel(
         profileRepo.observeProfile(),
         healthRepo.observeRange(today() - RECOVERY_LOOKBACK_DAYS, today()),
         healthRepo.observeSleepRange(today() - BEDTIME_HISTORY_DAYS, today()),
-    ) { latest, profile, health, sleep ->
-        recoveryStateFor(latest, profile, health, sleep, today(), clock.timeZone)
+        todayWellness,
+    ) { latest, profile, health, sleep, wellness ->
+        recoveryStateFor(latest, profile, health, sleep, wellness, today(), clock.timeZone)
     }
 
     private val muscleLoad = combine(
@@ -102,7 +113,7 @@ class LoadViewModel(
         LoadCore(series = s, latest = latest, recovery = r, muscleLoad = m)
     }
 
-    val state: StateFlow<LoadUiState> = combine(range, core) { r, c ->
+    val state: StateFlow<LoadUiState> = combine(range, core, todayWellness, showWellnessDialog) { r, c, w, showW ->
         LoadUiState(
             isLoading = false,
             range = r,
@@ -110,11 +121,32 @@ class LoadViewModel(
             latest = c.latest,
             recovery = c.recovery,
             muscleLoad = c.muscleLoad,
+            todayDay = today(),
+            todayWellness = w,
+            showWellnessDialog = showW,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LoadUiState())
 
     fun setRange(newRange: LoadRange) {
         range.value = newRange
+    }
+
+    fun openWellnessDialog() {
+        showWellnessDialog.value = true
+    }
+
+    fun dismissWellnessDialog() {
+        showWellnessDialog.value = false
+    }
+
+    fun saveWellness(wellness: DailyWellness) {
+        val repo = wellnessRepo ?: return
+        val day = today()
+        viewModelScope.launch {
+            repo.upsert(wellness.copy(day = day))
+            showWellnessDialog.value = false
+            syncScheduler?.requestLoadRecompute(day)
+        }
     }
 }
 
@@ -156,6 +188,7 @@ private fun recoveryStateFor(
     profile: Profile?,
     health: List<DailyHealthSummary>,
     sleep: List<SleepRecord>,
+    wellness: DailyWellness?,
     today: Long,
     zone: TimeZone,
 ): RecoveryState? {
@@ -179,6 +212,7 @@ private fun recoveryStateFor(
         load = latest,
         hrvTodayMs = healthByDay[day]?.hrvRmssdMs,
         hrvLast7Ms = (day - HRV_WINDOW_DAYS until day).mapNotNull { healthByDay[it]?.hrvRmssdMs },
+        wellness = wellness?.takeIf { it.day == day },
     )
     return RecoveryEngine.compute(input)
 }

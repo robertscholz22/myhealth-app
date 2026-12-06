@@ -71,4 +71,8 @@ data class ActivitySessionEntity(
     val hasStreams: Boolean = false,
     val createdAtMillis: Long,
     val updatedAtMillis: Long,
+    /** Plan 05 (DB v18): optional sport-specific metadata JSON (e.g. soccer match stats). */
+    val sportStatsJson: String? = null,
+    /** Plan 05 (DB v18): optional linked `gear_item.id` (shoe/bike mileage tracking). */
+    val gearId: Long? = null,
 )

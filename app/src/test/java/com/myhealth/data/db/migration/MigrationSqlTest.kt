@@ -255,17 +255,43 @@ class MigrationSqlTest {
         assertThat(schemaFile(16).readText()).doesNotContain("supersetGroup")
     }
 
+    /** Plan 05 (v18): daily wellness, training overrides, gear items, activity sportStatsJson/gearId, goal linkedExerciseId. */
     @Test
-    fun the_exported_schema_is_version_seventeen_and_the_older_ones_are_untouched() {
-        val latest = Json.parseToJsonElement(schemaFile(17).readText()).jsonObject.getValue("database")
-        assertThat(latest.jsonObject.getValue("version").jsonPrimitive.content).isEqualTo("17")
+    fun migration_17_to_18_creates_wellness_override_gear_and_adds_columns() {
+        val v18 = exportedEntities(18)
+        val sql = flattenedMigrationSource()
+        listOf("daily_wellness", "training_override", "gear_item").forEach { table ->
+            assertThat(sql).contains(createSqlOf(v18, table))
+            assertThat(exportedEntities(17)).doesNotContainKey(table)
+        }
+        assertThat(sql).contains(
+            "CREATE INDEX IF NOT EXISTS `idx_override_window` ON `training_override` (`startDay`, `endDay`)",
+        )
+        assertThat(sql).contains(
+            "CREATE INDEX IF NOT EXISTS `idx_gear_sport_retired` ON `gear_item` (`sportGroup`, `retired`)",
+        )
+        listOf(
+            "ALTER TABLE `activity_session` ADD COLUMN `sportStatsJson` TEXT",
+            "ALTER TABLE `activity_session` ADD COLUMN `gearId` INTEGER",
+            "ALTER TABLE `goal` ADD COLUMN `linkedExerciseId` TEXT",
+        ).forEach { assertThat(sql).contains(it) }
+        assertThat(createSqlOf(v18, "activity_session")).contains("`sportStatsJson` TEXT")
+        assertThat(createSqlOf(v18, "activity_session")).contains("`gearId` INTEGER")
+        assertThat(createSqlOf(v18, "goal")).contains("`linkedExerciseId` TEXT")
+    }
+
+    @Test
+    fun the_exported_schema_is_version_eighteen_and_the_older_ones_are_untouched() {
+        val latest = Json.parseToJsonElement(schemaFile(18).readText()).jsonObject.getValue("database")
+        assertThat(latest.jsonObject.getValue("version").jsonPrimitive.content).isEqualTo("18")
+        assertThat(schemaFile(17).readText()).doesNotContain("daily_wellness")
         assertThat(schemaFile(16).readText()).doesNotContain("supersetGroup")
         assertThat(schemaFile(15).readText()).doesNotContain("isWarmup")
         assertThat(schemaFile(14).readText()).doesNotContain("`place`")
         assertThat(schemaFile(13).readText()).doesNotContain("ai_link")
         assertThat(schemaFile(12).readText()).doesNotContain("share_link")
         assertThat(schemaFile(11).readText()).doesNotContain("user_exercise")
-        (1..16).forEach { assertThat(schemaFile(it).isFile).isTrue() }
+        (1..17).forEach { assertThat(schemaFile(it).isFile).isTrue() }
         // `strength_*` exists only from v6 on: v5 must not have grown a table retroactively.
         assertThat(schemaFile(5).readText()).doesNotContain("strength_workout")
         // … and `exercise_progress` only from v7 on.
@@ -300,8 +326,8 @@ class MigrationSqlTest {
         entities.getValue(table).indices
 
     @Test
-    fun p20_2_the_steps_chain_1_to_17_and_each_platform_migration_runs_exactly_their_sql() {
-        assertThat(Migrations.STEPS.map { it.from to it.to }).isEqualTo((1..16).map { it to it + 1 })
+    fun p20_2_the_steps_chain_1_to_18_and_each_platform_migration_runs_exactly_their_sql() {
+        assertThat(Migrations.STEPS.map { it.from to it.to }).isEqualTo((1..17).map { it to it + 1 })
         val source = flattenedMigrationSource()
         Migrations.STEPS.flatMap { it.statements }.forEach { assertThat(source).contains(it) }
 

@@ -1,13 +1,20 @@
 package com.myhealth.ui.common.charts
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -79,12 +86,48 @@ fun LineChartCard(
         val gridColor = chartGridColor()
         val goalColor = MaterialTheme.colorScheme.onSurfaceVariant
         val colors = drawable.indices.map { chartSeriesColor(it) }
+        var scrubFraction by remember(drawable) { mutableStateOf<Float?>(null) }
+
+        scrubFraction?.let { frac ->
+            val allXs = drawable.flatMap { s -> s.points.map { it.x } }.filter { it.isFinite() }
+            if (allXs.isNotEmpty()) {
+                val xMin = min(allXs.min(), xRange?.start ?: allXs.min())
+                val xMax = max(allXs.max(), xRange?.endInclusive ?: allXs.max())
+                val targetX = xMin + (xMax - xMin) * frac.toDouble()
+                val summary = drawable.mapNotNull { s ->
+                    val nearest = s.points
+                        .filter { it.y.isPlottable() && it.x.isFinite() }
+                        .minByOrNull { kotlin.math.abs(it.x - targetX) }
+                    nearest?.y?.let { y -> "${s.name}: ${yFormatter(y)}" }
+                }.joinToString(" · ")
+                if (summary.isNotEmpty()) {
+                    Text(
+                        text = summary,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+        }
 
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(height)
-                .padding(top = 4.dp),
+                .padding(top = 4.dp)
+                .pointerInput(drawable) {
+                    detectTapGestures { offset ->
+                        val frac = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                        scrubFraction = if (scrubFraction != null) null else frac
+                    }
+                }
+                .pointerInput(drawable) {
+                    detectHorizontalDragGestures(
+                        onHorizontalDrag = { change, _ ->
+                            scrubFraction = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                        },
+                    )
+                },
         ) {
             drawLineChart(
                 series = drawable,
@@ -98,6 +141,7 @@ fun LineChartCard(
                 labelStyle = labelStyle,
                 gridColor = gridColor,
                 xRange = xRange,
+                scrubFraction = scrubFraction,
             )
         }
     }
@@ -118,6 +162,7 @@ private fun DrawScope.drawLineChart(
     labelStyle: TextStyle,
     gridColor: Color,
     xRange: ClosedFloatingPointRange<Double>? = null,
+    scrubFraction: Float? = null,
 ) {
     val values = series.flatMap { s -> s.points.mapNotNull { it.y } }.filter { it.isFinite() }
     if (values.isEmpty()) return
@@ -155,6 +200,15 @@ private fun DrawScope.drawLineChart(
     }
     series.forEachIndexed { index, item ->
         drawSeries(item, colors[index], plot, range, xMin, xMax)
+    }
+    if (scrubFraction != null) {
+        val sx = plot.left + plot.width * scrubFraction.coerceIn(0f, 1f)
+        drawLine(
+            color = goalColor,
+            start = Offset(sx, plot.top),
+            end = Offset(sx, plot.bottom),
+            strokeWidth = 1.dp.toPx(),
+        )
     }
     drawXAxis(plot, xLabels, measurer, labelStyle, gap)
 }

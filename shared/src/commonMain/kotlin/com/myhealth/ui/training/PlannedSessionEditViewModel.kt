@@ -9,6 +9,11 @@ import com.myhealth.domain.engine.load.HrZoneModel
 import com.myhealth.domain.model.SessionType
 import com.myhealth.domain.model.SportType
 import com.myhealth.domain.model.StrengthWorkout
+import com.myhealth.domain.model.WorkoutStep
+import com.myhealth.domain.model.WorkoutStepKind
+import com.myhealth.domain.model.WorkoutStructure
+import com.myhealth.domain.model.WorkoutStructureCodec
+import com.myhealth.domain.model.WorkoutTargetKind
 import com.myhealth.domain.repository.PlanRepository
 import com.myhealth.domain.repository.VideoSessions
 import com.myhealth.resources.*
@@ -182,6 +187,57 @@ class PlannedSessionEditViewModel(
      * edit", P17.2). */
     fun setWorkout(workoutId: Long?) = update { it.copy(workoutId = workoutId) }
 
+    /** Plan 05: create/edit structured intervals directly inside PlannedSessionEditScreen. */
+    fun addWarmupStep(minutes: Int = 10, zone: Int = 2) = mutateStructure { steps ->
+        steps + WorkoutStep(
+            kind = WorkoutStepKind.WARMUP,
+            durationSec = minutes.coerceIn(1, 120) * 60,
+            target = WorkoutTargetKind.ZONE,
+            zone = zone.coerceIn(1, 5),
+        )
+    }
+
+    fun addRepeatBlock(reps: Int = 5, workMin: Int = 3, restMin: Int = 2, zone: Int = 4) = mutateStructure { steps ->
+        val work = WorkoutStep(
+            kind = WorkoutStepKind.WORK,
+            durationSec = workMin.coerceIn(1, 60) * 60,
+            target = WorkoutTargetKind.ZONE,
+            zone = zone.coerceIn(1, 5),
+        )
+        val rec = WorkoutStep(
+            kind = WorkoutStepKind.RECOVERY,
+            durationSec = restMin.coerceIn(1, 30) * 60,
+            target = WorkoutTargetKind.ZONE,
+            zone = 1,
+        )
+        steps + WorkoutStep(
+            kind = WorkoutStepKind.REPEAT,
+            repeat = reps.coerceIn(1, 30),
+            children = listOf(work, rec),
+        )
+    }
+
+    fun addCooldownStep(minutes: Int = 10, zone: Int = 1) = mutateStructure { steps ->
+        steps + WorkoutStep(
+            kind = WorkoutStepKind.COOLDOWN,
+            durationSec = minutes.coerceIn(1, 120) * 60,
+            target = WorkoutTargetKind.ZONE,
+            zone = zone.coerceIn(1, 5),
+        )
+    }
+
+    fun clearStructure() {
+        _state.update { it.copy(structureJson = null) }
+    }
+
+    private fun mutateStructure(transform: (List<WorkoutStep>) -> List<WorkoutStep>) {
+        _state.update { current ->
+            val existing = WorkoutStructureCodec.decode(current.structureJson) ?: WorkoutStructure()
+            val updated = existing.copy(steps = transform(existing.steps))
+            current.copy(structureJson = WorkoutStructureCodec.encode(updated))
+        }
+    }
+
     fun save() {
         val draft = _state.value.draft
         val errors = validatePlannedSession(draft)
@@ -191,7 +247,8 @@ class PlannedSessionEditViewModel(
         }
         viewModelScope.launch {
             _state.update { it.copy(isSaving = true, saveError = null) }
-            when (planRepo.upsertSession(draft.toPlannedSession(clock))) {
+            val session = draft.toPlannedSession(clock).copy(structureJson = _state.value.structureJson)
+            when (planRepo.upsertSession(session)) {
                 is Outcome.Ok -> _state.update { it.copy(isSaving = false, saved = true) }
                 is Outcome.Err -> _state.update {
                     it.copy(isSaving = false, saveError = UiMessage.of(Res.string.session_save_error))

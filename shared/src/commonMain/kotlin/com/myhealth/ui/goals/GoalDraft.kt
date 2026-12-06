@@ -51,6 +51,8 @@ data class GoalDraft(
     val createdAtMillis: Long = 0L,
     /** P19: a race on [targetDay] (default) or a deadline — only race-time and bike-event goals ask. */
     val isRace: Boolean = true,
+    /** Plan 05 (Task 5.5): optional linked exercise for auto-tracked `STRENGTH_LIFT` goals. */
+    val linkedExerciseId: String? = null,
 ) {
     /** P19: whether the editor shows the race-day/deadline switch (a race-type goal with a date). */
     val asksRaceOrDeadline: Boolean
@@ -124,12 +126,13 @@ fun GoalDraft.toGoal(clock: PlatformClock): Goal {
         targetValue = targetValue.takeIf { type != GoalType.RACE_TIME && type != GoalType.BODY_WEIGHT && !isBikeEvent },
         priority = if (isPrimary) 1 else 2,
         status = status,
-        linkedEventId = linkedEventId.takeIf { isRunRace },
+        linkedEventId = linkedEventId.takeIf { isRunRace || isBikeEvent },
         notes = notes.trim().takeIf { it.isNotEmpty() },
         createdAtMillis = if (id == 0L) now else createdAtMillis,
         updatedAtMillis = now,
         // Only a dated race-type goal can be a deadline; everything else keeps the default.
         isRace = isRace || !asksRaceOrDeadline,
+        linkedExerciseId = linkedExerciseId.takeIf { type == GoalType.STRENGTH_LIFT },
     )
 }
 
@@ -150,6 +153,7 @@ fun goalDraftOf(goal: Goal): GoalDraft = GoalDraft(
     notes = goal.notes.orEmpty(),
     createdAtMillis = goal.createdAtMillis,
     isRace = goal.isRace,
+    linkedExerciseId = goal.linkedExerciseId,
 )
 
 /** "Race time", "Body weight", … — the §2.1 enum rendered for a dropdown. */

@@ -26,6 +26,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -84,6 +87,8 @@ fun TrainingScreen(nav: TrainingNavActions, modifier: Modifier = Modifier) {
             strengthRepo = graph.strengthRepo,
             clock = graph.clock,
             videoSessions = graph.videoSessions,
+            overrideRepo = graph.overrideRepo,
+            loadRepo = graph.loadRepo,
         )
     }
     val state by vm.state.collectAsStateWithLifecycle()
@@ -110,6 +115,9 @@ fun TrainingScreen(nav: TrainingNavActions, modifier: Modifier = Modifier) {
             TopAppBar(
                 title = { Text(state.planName ?: stringResource(Res.string.nav_training)) },
                 actions = {
+                    TextButton(onClick = vm::openOverridesDialog) {
+                        Text(stringResource(Res.string.training_adjust_status))
+                    }
                     TextButton(onClick = vm::showCurrentWeek, enabled = !state.isCurrentWeek) {
                         Text(stringResource(Res.string.training_this_week))
                     }
@@ -132,17 +140,47 @@ fun TrainingScreen(nav: TrainingNavActions, modifier: Modifier = Modifier) {
                 onReopen = vm::reopen,
                 onDelete = confirmDelete,
                 onOpen = { id -> nav.onOpenSession(id, false) },
+                onMoveToDay = vm::requestMoveSession,
+                onSwapWith = vm::requestSwapSession,
             ),
             nav = nav,
             onPreviousWeek = vm::showPreviousWeek,
             onNextWeek = vm::showNextWeek,
             onSelectDay = vm::selectDay,
             onGenerate = vm::generateSuggestions,
+            onToggleRoadmap = vm::setShowRoadmap,
             modifier = Modifier.fillMaxSize().padding(innerPadding),
+        )
+    }
+
+    if (state.showOverridesDialog) {
+        TrainingOverridesDialog(
+            todayDay = state.today,
+            activeOverrides = state.activeOverrides,
+            onSave = vm::saveOverride,
+            onDelete = vm::deleteOverride,
+            onDismiss = vm::dismissOverridesDialog,
+        )
+    }
+    state.pendingMoveSession?.let { session ->
+        MoveSessionDialog(
+            session = session,
+            weekDays = state.week.days.map { it.day },
+            onMoveTo = { targetDay -> vm.moveSessionToDay(session.id, targetDay) },
+            onDismiss = vm::dismissMoveSession,
+        )
+    }
+    state.pendingSwapSession?.let { session ->
+        SwapSessionDialog(
+            session = session,
+            candidates = state.week.days.flatMap { it.planned },
+            onSwapWith = { otherId -> vm.swapSessions(session.id, otherId) },
+            onDismiss = vm::dismissSwapSession,
         )
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun TrainingContent(
     state: TrainingUiState,
@@ -152,6 +190,7 @@ internal fun TrainingContent(
     onNextWeek: () -> Unit,
     onSelectDay: (Long) -> Unit,
     onGenerate: () -> Unit,
+    onToggleRoadmap: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
@@ -159,6 +198,36 @@ internal fun TrainingContent(
         contentPadding = PaddingValues(SCREEN_PADDING),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        item {
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                SegmentedButton(
+                    selected = !state.showRoadmap,
+                    onClick = { onToggleRoadmap(false) },
+                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                ) { Text(stringResource(Res.string.training_view_week)) }
+                SegmentedButton(
+                    selected = state.showRoadmap,
+                    onClick = { onToggleRoadmap(true) },
+                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                ) { Text(stringResource(Res.string.training_view_roadmap)) }
+            }
+        }
+        if (state.showRoadmap) {
+            if (state.roadmap.isEmpty()) {
+                item {
+                    EmptyState(
+                        title = stringResource(Res.string.training_view_roadmap),
+                        message = stringResource(Res.string.training_roadmap_empty),
+                    )
+                }
+            } else {
+                val maxAu = state.roadmap.maxOfOrNull { it.projectedTargetAu } ?: 1
+                items(state.roadmap, key = { it.weekIndex }) { week ->
+                    RoadmapWeekCard(week = week, maxAu = maxAu)
+                }
+            }
+            return@LazyColumn
+        }
         item {
             WeekPager(
                 label = state.weekLabel,

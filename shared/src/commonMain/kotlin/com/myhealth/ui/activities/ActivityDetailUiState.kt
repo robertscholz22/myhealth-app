@@ -4,6 +4,9 @@ import com.myhealth.domain.engine.bike.FtpEstimate
 import com.myhealth.domain.engine.load.HrZoneModel
 import com.myhealth.domain.model.ActivitySession
 import com.myhealth.domain.model.EventOccurrence
+import com.myhealth.domain.model.GearItem
+import com.myhealth.domain.model.SoccerMatchStats
+import com.myhealth.domain.model.SoccerMatchStatsCodec
 
 /** ViewModel state for [ActivityDetailScreen] (PLAN §4.2 Activity detail, P2.9/P3.7/P14.6). */
 data class ActivityDetailUiState(
@@ -29,7 +32,12 @@ data class ActivityDetailUiState(
     /** The current FTP estimate (P12.2/P12.4), resolved the same way `GoalsViewModel` does — the
      * power card's IF/TSS rows are `null` until this is available. */
     val ftp: FtpEstimate? = null,
+    /** Plan 05: available gear items & edit-metrics dialog state. */
+    val gearItems: List<GearItem> = emptyList(),
+    val showEditMetricsDialog: Boolean = false,
 ) {
+    val soccerStats: SoccerMatchStats?
+        get() = SoccerMatchStatsCodec.decode(activity?.sportStatsJson)
     val minHr: Int? get() = activity?.streams?.hr?.filterNotNull()?.minOrNull()
     val avgHrFromStream: Int? get() = activity?.streams?.hr?.filterNotNull()
         ?.let { samples -> if (samples.isEmpty()) null else samples.sum() / samples.size }

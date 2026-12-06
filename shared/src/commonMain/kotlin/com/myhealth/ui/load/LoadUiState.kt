@@ -9,6 +9,7 @@ import com.myhealth.domain.engine.load.LoadSeriesEngine
 import com.myhealth.domain.engine.load.RecoveryFlags
 import com.myhealth.domain.engine.strength.MuscleLoadState
 import com.myhealth.domain.model.DailyLoad
+import com.myhealth.domain.model.DailyWellness
 import com.myhealth.domain.model.RecoveryBand
 import com.myhealth.domain.model.RecoveryComponent
 import com.myhealth.domain.model.RecoveryState
@@ -38,6 +39,10 @@ data class LoadUiState(
      * `SuggestionMuscleResolver` assembles it for the suggester — but directly against the domain
      * repositories, since `ui/` may not import `data/` (`ArchitectureTest`). */
     val muscleLoad: MuscleLoadState? = null,
+    /** Plan 05: today's subjective wellness check-in & dialog flag. */
+    val todayDay: Long = 0L,
+    val todayWellness: DailyWellness? = null,
+    val showWellnessDialog: Boolean = false,
 ) {
     val hasData: Boolean get() = series.any { it.sessionCount > 0 }
 }
@@ -57,6 +62,7 @@ fun flagExplanation(flag: String): String = when (flag) {
     LoadFlags.NO_REST_DAY_7D -> "No full rest day in the last 7 days."
     LoadFlags.INSUFFICIENT_HISTORY -> "Not enough training history yet for a reliable ACWR."
     RecoveryFlags.SLEEP_DEBT -> "Sleep has been running well below your target lately."
+    RecoveryFlags.ILLNESS_ACTIVE -> "Illness check-in active — recovery capped to Strained until you recover."
     else -> flag
 }
 
@@ -68,6 +74,7 @@ fun flagShortLabel(flag: String): String = when (flag) {
     LoadFlags.NO_REST_DAY_7D -> "No rest day in 7 days"
     LoadFlags.INSUFFICIENT_HISTORY -> "Little history yet"
     RecoveryFlags.SLEEP_DEBT -> "Sleep debt"
+    RecoveryFlags.ILLNESS_ACTIVE -> "Illness active"
     else -> flag.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }
 }
 

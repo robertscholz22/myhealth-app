@@ -14,6 +14,7 @@ import com.myhealth.domain.model.RecoveryState
 import com.myhealth.domain.model.SessionType
 import com.myhealth.domain.model.StrengthWorkout
 import com.myhealth.domain.model.StrengthWorkoutKind
+import com.myhealth.domain.model.TrainingOverride
 import kotlinx.datetime.LocalDate
 
 /**
@@ -99,6 +100,8 @@ data class SuggestionInput(
      * the lighter week, so steady training no longer turns into a recovery week every week.
      */
     val lastDownWeekStartDay: Long? = null,
+    /** Plan 05: active disruption overrides (sick, injured, travel, manual deload); empty = inert. */
+    val overrides: List<TrainingOverride> = emptyList(),
 ) {
     val todayDay: Long get() = today.toEpochDays()
 

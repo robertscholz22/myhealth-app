@@ -193,6 +193,7 @@ fun GoalEntity.toDomain(): Goal = Goal(
     createdAtMillis = createdAtMillis,
     updatedAtMillis = updatedAtMillis,
     isRace = isRace,
+    linkedExerciseId = linkedExerciseId,
 )
 
 fun Goal.toEntity(): GoalEntity = GoalEntity(
@@ -211,4 +212,5 @@ fun Goal.toEntity(): GoalEntity = GoalEntity(
     createdAtMillis = createdAtMillis,
     updatedAtMillis = updatedAtMillis,
     isRace = isRace,
+    linkedExerciseId = linkedExerciseId,
 )

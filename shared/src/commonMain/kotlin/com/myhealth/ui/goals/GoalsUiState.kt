@@ -4,11 +4,14 @@ import com.myhealth.domain.engine.bike.FtpEstimate
 import com.myhealth.domain.engine.goal.GoalProgress
 import com.myhealth.domain.model.ActivitySummary
 import com.myhealth.domain.model.BodyMeasurement
+import com.myhealth.domain.model.EventOccurrence
+import com.myhealth.domain.model.ExerciseProgress
 import com.myhealth.domain.model.Goal
 import com.myhealth.domain.model.GoalStatus
 import com.myhealth.domain.model.GoalType
 import com.myhealth.domain.model.RideBest
 import com.myhealth.domain.model.RunningBest
+import com.myhealth.domain.model.StrengthSetLog
 import com.myhealth.ui.common.UiMessage
 import kotlinx.datetime.LocalDate
 
@@ -51,10 +54,24 @@ fun goalRows(
     /** `ride_best` PR rows and the current FTP estimate — the cycling goals' inputs (P12.2). */
     rideBests: List<RideBest> = emptyList(),
     ftp: FtpEstimate? = null,
+    setLogs: List<StrengthSetLog> = emptyList(),
+    exerciseProgress: List<ExerciseProgress> = emptyList(),
+    events: List<EventOccurrence> = emptyList(),
 ): List<GoalRow> = goals.map { goal ->
     GoalRow(
         goal = goal,
-        progress = GoalProgress.compute(goal, bests, weights, today, activities, rideBests, ftp),
+        progress = GoalProgress.compute(
+            goal = goal,
+            bests = bests,
+            weights = weights,
+            today = today,
+            activities = activities,
+            rideBests = rideBests,
+            ftp = ftp,
+            setLogs = setLogs,
+            exerciseProgress = exerciseProgress,
+            events = events,
+        ),
     )
 }
 

@@ -17,6 +17,7 @@ import com.myhealth.data.repository.RoomActivityRepository
 import com.myhealth.data.repository.RoomBodyRepository
 import com.myhealth.data.repository.RoomCalendarRepository
 import com.myhealth.data.repository.RoomCycleRepository
+import com.myhealth.data.repository.RoomGearRepository
 import com.myhealth.data.repository.RoomGoalRepository
 import com.myhealth.data.repository.RoomHealthRepository
 import com.myhealth.data.repository.RoomImportRepository
@@ -32,6 +33,8 @@ import com.myhealth.data.repository.RoomRunningBestRepository
 import com.myhealth.data.repository.RoomStrengthRepository
 import com.myhealth.data.repository.RoomSuggestionRepository
 import com.myhealth.data.repository.RoomSyncStateRepository
+import com.myhealth.data.repository.RoomTrainingOverrideRepository
+import com.myhealth.data.repository.RoomWellnessRepository
 import com.myhealth.data.repository.StrengthWorkoutSeeder
 import com.myhealth.data.repository.TransactionRunner
 import com.myhealth.data.time.PlatformClock
@@ -50,6 +53,7 @@ import com.myhealth.domain.repository.BodyRepository
 import com.myhealth.domain.repository.CalendarRepository
 import com.myhealth.domain.repository.CycleRepository
 import com.myhealth.domain.repository.GoalRepository
+import com.myhealth.domain.repository.GearRepository
 import com.myhealth.domain.repository.HealthRepository
 import com.myhealth.domain.repository.ImportRepository
 import com.myhealth.domain.repository.IngredientRepository
@@ -63,6 +67,8 @@ import com.myhealth.domain.repository.RunningBestRepository
 import com.myhealth.domain.repository.StrengthRepository
 import com.myhealth.domain.repository.SuggestionRepository
 import com.myhealth.domain.repository.SyncStateRepository
+import com.myhealth.domain.repository.TrainingOverrideRepository
+import com.myhealth.domain.repository.WellnessRepository
 import com.myhealth.sync.TargetRecomputeService
 import com.myhealth.ui.camera.DraftStore
 import kotlinx.coroutines.CoroutineScope
@@ -221,7 +227,25 @@ abstract class CoreGraph : UiGraph {
     }
 
     /** De-dup + merge ingestion of activities (§2.4, P2.5) — one Room transaction per arrival. */
-    val ingestor: ActivityIngestor by lazy { ActivityIngestor(db.activityDao(), transactionRunner, clock) }
+    val ingestor: ActivityIngestor by lazy {
+        ActivityIngestor(db.activityDao(), transactionRunner, clock, gearDao = db.gearDao())
+    }
+
+    override val wellnessRepo: WellnessRepository by lazy {
+        RoomWellnessRepository(db.wellnessDao(), clock)
+    }
+
+    override val overrideRepo: TrainingOverrideRepository by lazy {
+        RoomTrainingOverrideRepository(
+            dao = db.trainingOverrideDao(),
+            clock = clock,
+            onChanged = { suggestionRepo.markProposedStale() },
+        )
+    }
+
+    override val gearRepo: GearRepository by lazy {
+        RoomGearRepository(db.gearDao(), clock)
+    }
 
     override val activityRepo: ActivityRepository by lazy {
         RoomActivityRepository(db.activityDao(), ingestor, clock)
@@ -340,6 +364,7 @@ abstract class CoreGraph : UiGraph {
             planRepo = planRepo,
             strengthRepo = strengthRepo,
             exerciseRepo = userExerciseRepo,
+            wellnessRepo = wellnessRepo,
         )
     }
 
@@ -397,6 +422,8 @@ abstract class CoreGraph : UiGraph {
             healthRepo = healthRepo,
             strengthRepo = strengthRepo,
             strengthSeeder = strengthWorkoutSeeder,
+            overrideRepo = overrideRepo,
+            wellnessRepo = wellnessRepo,
             onPlanChanged = { syncScheduler.requestTargetRecompute() },
         )
     }

@@ -56,6 +56,9 @@ interface ActivityDao {
     @Query("SELECT * FROM activity_session ORDER BY startAtMillis DESC LIMIT :limit")
     fun observeRecent(limit: Int): Flow<List<ActivitySessionEntity>>
 
+    @Query("SELECT * FROM activity_session ORDER BY startAtMillis DESC")
+    fun observeAll(): Flow<List<ActivitySessionEntity>>
+
     @Query(
         "SELECT * FROM activity_session WHERE sportGroup = :group AND day >= :fromDay " +
             "ORDER BY startAtMillis DESC",

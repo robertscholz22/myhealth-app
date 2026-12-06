@@ -3,14 +3,20 @@ package com.myhealth.domain.engine.goal
 import com.myhealth.domain.engine.bike.FtpEstimate
 import com.myhealth.domain.engine.bike.FtpSource
 import com.myhealth.domain.engine.running.RiegelPredictor
+import com.myhealth.domain.engine.strength.StrengthHistoryEngine
 import com.myhealth.domain.model.ActivitySummary
 import com.myhealth.domain.model.BodyMeasurement
+import com.myhealth.domain.model.EventOccurrence
+import com.myhealth.domain.model.EventType
+import com.myhealth.domain.model.ExerciseProgress
 import com.myhealth.domain.model.Goal
 import com.myhealth.domain.model.GoalType
 import com.myhealth.domain.model.RideBest
 import com.myhealth.domain.model.RideBestKind
 import com.myhealth.domain.model.RunningBest
 import com.myhealth.domain.model.SportGroup
+import com.myhealth.domain.model.SportType
+import com.myhealth.domain.model.StrengthSetLog
 import kotlinx.datetime.LocalDate
 import kotlin.math.abs
 import kotlin.math.max
@@ -73,6 +79,7 @@ object GoalProgress {
     const val WEIGHT_ON_TRACK_FRACTION: Double = 0.8
 
     private const val DAYS_PER_WEEK = 7.0
+    private const val MILLIS_PER_DAY = 86_400_000L
 
     /** One goal's progress: [percent] in `[0,1]`, a one-line [statusText], and [onTrack]. */
     data class Progress(
@@ -83,6 +90,10 @@ object GoalProgress {
         val isManual: Boolean = false,
         /** P19.1: measurable, but nothing recent to measure it with — neither behind nor on track. */
         val isUnknown: Boolean = false,
+        /** Plan 05 (Task 5.5): extrapolated epoch day reaching target at current trend, when computable. */
+        val projectedCompletionDay: Long? = null,
+        /** Plan 05 (Task 5.5): concise required weekly rate string when a target date is set. */
+        val requiredWeeklyRateText: String? = null,
     )
 
     fun compute(
@@ -95,11 +106,18 @@ object GoalProgress {
         rideBests: List<RideBest> = emptyList(),
         /** The current FTP estimate (P12.2); `null` means none could be derived yet. */
         ftp: FtpEstimate? = null,
+        /** Plan 05 (Task 5.5): logged sets for auto-tracked `STRENGTH_LIFT` goals. */
+        setLogs: List<StrengthSetLog> = emptyList(),
+        /** Plan 05 (Task 5.5): per-exercise progression fallback for `STRENGTH_LIFT` goals. */
+        exerciseProgress: List<ExerciseProgress> = emptyList(),
+        /** Plan 05 (Task 5.5): scheduled calendar occurrences for `SOCCER_AVAILABILITY` goals. */
+        events: List<EventOccurrence> = emptyList(),
     ): Progress = when (goal.type) {
         GoalType.RACE_TIME -> raceTime(goal, bests, today)
         GoalType.BODY_WEIGHT -> bodyWeight(goal, weights, today)
         GoalType.CONSISTENCY -> consistency(goal, activities, today)
-        GoalType.STRENGTH_LIFT, GoalType.SOCCER_AVAILABILITY -> manual(goal)
+        GoalType.STRENGTH_LIFT -> strengthLift(goal, setLogs, exerciseProgress, today)
+        GoalType.SOCCER_AVAILABILITY -> soccerAvailability(goal, activities, events, today)
         GoalType.BIKE_FTP -> bikeFtp(goal, ftp)
         GoalType.BIKE_VOLUME -> bikeVolume(goal, activities, today)
         GoalType.BIKE_EVENT -> bikeEvent(goal, rideBests)
@@ -279,12 +297,37 @@ object GoalProgress {
         val todayDay = today.toEpochDays()
         val onTrack = percent >= 1.0 || isWeightOnTrack(goal, start.day, todayDay, total, achieved)
         val delta = currentKg - target
+        val projectedDay = if (percent >= 1.0) {
+            todayDay
+        } else {
+            val daysElapsed = (current.day - start.day).toDouble()
+            val ratePerDay = if (daysElapsed >= 3.0) (currentKg - startKg) / daysElapsed else 0.0
+            val remainingDelta = target - currentKg
+            if (ratePerDay != 0.0 && remainingDelta * ratePerDay > 0.0) {
+                val daysNeeded = (remainingDelta / ratePerDay).toLong().coerceIn(0L, 3650L)
+                current.day + daysNeeded
+            } else {
+                null
+            }
+        }
+        val requiredRateText = goal.targetDay?.let { targetDay ->
+            val weeksLeft = (targetDay - todayDay) / DAYS_PER_WEEK
+            if (weeksLeft > 0.25 && abs(delta) > 0.05) {
+                val perWeek = (target - currentKg) / weeksLeft
+                val prefix = if (perWeek > 0) "+" else ""
+                "$prefix${fmt1(perWeek)} kg/wk needed"
+            } else {
+                null
+            }
+        }
         return Progress(
             percent = percent,
             statusText = "${fmt1(currentKg)} kg · ${fmt1(abs(delta))} kg " +
                 (if (delta > 0) "to go" else "past target") + " — " +
                 (if (onTrack) "on track" else "behind") + ".",
             onTrack = onTrack,
+            projectedCompletionDay = projectedDay,
+            requiredWeeklyRateText = requiredRateText,
         )
     }
 
@@ -324,6 +367,115 @@ object GoalProgress {
             percent = clamp01(perWeek / target),
             statusText = "${fmt1(perWeek)} sessions/week over the last $CONSISTENCY_WEEKS weeks " +
                 "(target ${fmt1(target)}) — " + (if (onTrack) "on track" else "behind") + ".",
+            onTrack = onTrack,
+        )
+    }
+
+    // ---- STRENGTH_LIFT & SOCCER_AVAILABILITY (Plan 05, Task 5.5) -------------------------------
+
+    private fun strengthLift(
+        goal: Goal,
+        setLogs: List<StrengthSetLog>,
+        exerciseProgress: List<ExerciseProgress>,
+        today: LocalDate,
+    ): Progress {
+        val exerciseId = goal.linkedExerciseId
+        val target = goal.targetValue
+        if (exerciseId.isNullOrBlank() || target == null || target <= 0.0) {
+            return manual(goal)
+        }
+        val matchingSets = setLogs
+            .filter { it.exerciseId == exerciseId && !it.isWarmup && (it.loadKg ?: 0.0) > 0.0 }
+            .sortedBy { it.day }
+        val dailyBest: List<Pair<Long, Double>> = matchingSets
+            .groupBy { it.day }
+            .mapValues { (_, sets) ->
+                sets.maxOf { set ->
+                    val load = set.loadKg ?: 0.0
+                    val reps = set.reps ?: 1
+                    StrengthHistoryEngine.epley1Rm(load, reps) ?: load
+                }
+            }
+            .toList()
+            .sortedBy { it.first }
+        val bestFromLogs = dailyBest.maxOfOrNull { it.second }
+        val fallbackLoad = exerciseProgress.firstOrNull { it.exerciseId == exerciseId }?.loadKg
+        val current: Double = bestFromLogs ?: fallbackLoad
+            ?: return Progress(
+                percent = 0.0,
+                statusText = "No sets logged for this exercise yet · target ${fmt1(target)} kg.",
+                onTrack = false,
+                isUnknown = true,
+            )
+        val percent = clamp01(current / target)
+        val todayDay = today.toEpochDays()
+        val projectedDay = if (percent >= 1.0) {
+            todayDay
+        } else if (dailyBest.size >= 2) {
+            val first = dailyBest.first()
+            val last = dailyBest.last()
+            val dt = (last.first - first.first).toDouble()
+            val slope = if (dt >= 7.0) (last.second - first.second) / dt else 0.0
+            if (slope > 0.0) {
+                val daysNeeded = ((target - current) / slope).toLong().coerceIn(0L, 3650L)
+                last.first + daysNeeded
+            } else {
+                null
+            }
+        } else {
+            null
+        }
+        val requiredRateText = goal.targetDay?.let { targetDay ->
+            val weeksLeft = (targetDay - todayDay) / DAYS_PER_WEEK
+            val gap = target - current
+            if (weeksLeft > 0.25 && gap > 0.1) "+${fmt1(gap / weeksLeft)} kg/wk needed" else null
+        }
+        val onTrack = percent >= 0.90 || (projectedDay != null && goal.targetDay != null && projectedDay <= goal.targetDay)
+        val kindLabel = if (bestFromLogs != null) "est. 1RM" else "working load"
+        return Progress(
+            percent = percent,
+            statusText = "Best ${fmt1(current)} kg ($kindLabel) · target ${fmt1(target)} kg — " +
+                (if (onTrack) "on track" else "behind") + ".",
+            onTrack = onTrack,
+            projectedCompletionDay = projectedDay,
+            requiredWeeklyRateText = requiredRateText,
+        )
+    }
+
+    private fun soccerAvailability(
+        goal: Goal,
+        activities: List<ActivitySummary>,
+        events: List<EventOccurrence>,
+        today: LocalDate,
+    ): Progress {
+        val todayDay = today.toEpochDays()
+        val createdDay = (goal.createdAtMillis / MILLIS_PER_DAY).takeIf { it > 0L } ?: (todayDay - 90L)
+        val windowStart = min(createdDay, todayDay - 90L)
+        val scheduledMatches = events.filter {
+            it.type == EventType.SOCCER_MATCH && it.occurrenceDay in windowStart..todayDay
+        }
+        val playedMatches = activities.filter {
+            it.sportType == SportType.SOCCER_MATCH && it.day in windowStart..todayDay
+        }
+        if (scheduledMatches.isEmpty() && playedMatches.isEmpty()) {
+            return manual(goal)
+        }
+        val rawTarget = goal.targetValue ?: 80.0
+        val targetPct = (if (rawTarget <= 1.0) rawTarget * 100.0 else rawTarget).coerceIn(1.0, 100.0)
+        val denominator = max(scheduledMatches.size, playedMatches.size)
+        val played = playedMatches.size.coerceAtMost(denominator)
+        val availabilityPct = (played * 100.0) / denominator
+        val percent = clamp01(availabilityPct / targetPct)
+        val onTrack = availabilityPct >= targetPct
+        val label = if (scheduledMatches.isNotEmpty()) {
+            "$played of ${scheduledMatches.size} matches played (${availabilityPct.toInt()}%)"
+        } else {
+            "$played matches logged"
+        }
+        return Progress(
+            percent = percent,
+            statusText = "$label · target ${targetPct.toInt()}% — " +
+                (if (onTrack) "on track" else "behind") + ".",
             onTrack = onTrack,
         )
     }

@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -44,16 +45,20 @@ import com.myhealth.domain.model.ActivitySession
 import com.myhealth.domain.model.ActivitySource
 import com.myhealth.domain.model.ActivityStreams
 import com.myhealth.domain.model.EventOccurrence
+import com.myhealth.domain.model.GearItem
 import com.myhealth.domain.model.Lap
 import com.myhealth.domain.model.LoadMethod
+import com.myhealth.domain.model.SoccerMatchStats
 import com.myhealth.domain.model.SportGroup
 import com.myhealth.domain.model.SportType
 import com.myhealth.ui.common.DropdownField
+import com.myhealth.ui.common.NumberField
 import com.myhealth.ui.common.SCREEN_PADDING
 import com.myhealth.ui.common.SectionCard
 import com.myhealth.ui.common.SourceBadgeRow
 import com.myhealth.ui.common.displayName
 import com.myhealth.ui.common.fmtDecimal
+import com.myhealth.ui.common.rememberTextSharer
 import com.myhealth.ui.common.usText
 import com.myhealth.ui.theme.MyHealthTheme
 import com.myhealth.ui.zones.zoneNameRes
@@ -76,10 +81,12 @@ fun ActivityDetailScreen(id: Long, onBack: () -> Unit, modifier: Modifier = Modi
             graph.clock,
             graph.strengthRepo,
             graph.videoSessions,
+            graph.gearRepo,
         )
     }
     val state by vm.state.collectAsStateWithLifecycle()
     val workoutLink by vm.workoutLink.collectAsStateWithLifecycle()
+    val shareText = rememberTextSharer()
 
     LaunchedEffect(state.deleted) {
         if (state.deleted) onBack()
@@ -100,6 +107,12 @@ fun ActivityDetailScreen(id: Long, onBack: () -> Unit, modifier: Modifier = Modi
                 },
                 actions = {
                     if (state.activity != null) {
+                        IconButton(onClick = vm::openEditMetrics) {
+                            Icon(
+                                Icons.Filled.Edit,
+                                contentDescription = stringResource(Res.string.activity_detail_edit_metrics),
+                            )
+                        }
                         IconButton(onClick = vm::requestDelete) {
                             Icon(Icons.Filled.Delete, contentDescription = stringResource(Res.string.activity_detail_delete_cd))
                         }
@@ -118,10 +131,23 @@ fun ActivityDetailScreen(id: Long, onBack: () -> Unit, modifier: Modifier = Modi
             onSaveRpe = vm::saveRpe,
             workoutLink = workoutLink,
             onPickWorkout = vm::openWorkoutPicker,
+            onExportGpx = shareText,
+            onSaveSoccerStats = vm::saveSoccerStats,
+            onSelectGear = vm::setGear,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
         )
+    }
+
+    if (state.showEditMetricsDialog) {
+        state.activity?.let { act ->
+            EditActivityMetricsDialog(
+                activity = act,
+                onSave = vm::saveEditedMetrics,
+                onDismiss = vm::dismissEditMetrics,
+            )
+        }
     }
 
     if (state.showDeleteConfirm) {
@@ -149,6 +175,9 @@ internal fun ActivityDetailBody(
     workoutLink: WorkoutLinkUi = WorkoutLinkUi(),
     onPickWorkout: () -> Unit = {},
     onSaveSportType: (SportType) -> Unit = {},
+    onExportGpx: (String) -> Unit = {},
+    onSaveSoccerStats: (SoccerMatchStats) -> Unit = {},
+    onSelectGear: (Long?) -> Unit = {},
 ) {
     val activity = state.activity
     if (activity == null) {
@@ -185,10 +214,16 @@ internal fun ActivityDetailBody(
         if (hasPowerFields(activity)) {
             item { PowerCard(activity, state.ftp) }
         }
+        if (!activity.streams?.latLngE7.isNullOrEmpty()) {
+            item { RouteMapCard(activity, onExportGpx) }
+        }
         item { HrChartCard(activity) }
         item { PaceOrSpeedChartCard(activity) }
         if (activity.streams?.powerW != null) {
             item { PowerChartCard(activity) }
+        }
+        if (cadencePoints(activity.streams).any { it.y != null }) {
+            item { CadenceChartCard(activity) }
         }
         if (altitudePoints(activity.streams).any { it.y != null }) {
             item { AltitudeChartCard(activity) }
@@ -197,7 +232,19 @@ internal fun ActivityDetailBody(
             item { HrSummaryCard(state) }
         }
         if (activity.laps.isNotEmpty()) {
-            item { LapsCard(activity.laps) }
+            item { LapsCard(activity.laps, activity.sportGroup) }
+        }
+        if (activity.sportType == SportType.SOCCER_MATCH || activity.sportType == SportType.SOCCER_TRAINING) {
+            item { SoccerStatsCard(initial = state.soccerStats, onSave = onSaveSoccerStats) }
+        }
+        if (state.gearItems.isNotEmpty()) {
+            item {
+                ActivityGearCard(
+                    gearItems = state.gearItems,
+                    selectedGearId = activity.gearId,
+                    onSelectGear = onSelectGear,
+                )
+            }
         }
         item { RpeCard(activity.rpe, activity.loadMethod, onSaveRpe) }
     }
@@ -345,22 +392,165 @@ private fun HrSummaryCard(state: ActivityDetailUiState) {
 }
 
 @Composable
-private fun LapsCard(laps: List<Lap>) {
+private fun LapsCard(laps: List<Lap>, sportGroup: SportGroup) {
     SectionCard(title = stringResource(Res.string.activity_detail_laps_title)) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(stringResource(Res.string.activity_detail_laps_header_index), style = MaterialTheme.typography.labelMedium)
-            Text(stringResource(Res.string.activity_detail_laps_header_time), style = MaterialTheme.typography.labelMedium)
-            Text(stringResource(Res.string.activity_detail_laps_header_distance), style = MaterialTheme.typography.labelMedium)
-            Text(stringResource(Res.string.activity_detail_laps_header_avg_hr), style = MaterialTheme.typography.labelMedium)
+            Text(stringResource(Res.string.activity_detail_laps_header_index), style = MaterialTheme.typography.labelSmall)
+            Text(stringResource(Res.string.activity_detail_laps_header_time), style = MaterialTheme.typography.labelSmall)
+            Text(stringResource(Res.string.activity_detail_laps_header_distance), style = MaterialTheme.typography.labelSmall)
+            Text(stringResource(Res.string.activity_laps_pace), style = MaterialTheme.typography.labelSmall)
+            Text(stringResource(Res.string.activity_detail_laps_header_avg_hr), style = MaterialTheme.typography.labelSmall)
+            Text(stringResource(Res.string.activity_laps_max_hr), style = MaterialTheme.typography.labelSmall)
+            Text(stringResource(Res.string.activity_laps_kcal), style = MaterialTheme.typography.labelSmall)
         }
         laps.forEach { lap ->
+            val paceOrSpeed = if (sportGroup == SportGroup.RUN) {
+                formatPaceMinPerKm(lap.avgSpeedMps)?.removeSuffix(" /km") ?: "—"
+            } else {
+                lap.avgSpeedMps?.takeIf { it > 0.0 }?.let { fmtDecimal(it * 3.6, 1) } ?: "—"
+            }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("${lap.lapIndex + 1}", style = MaterialTheme.typography.bodyMedium)
-                Text(formatDuration(lap.durationSec), style = MaterialTheme.typography.bodyMedium)
-                Text(formatDistanceKm(lap.distanceMeters) ?: "—", style = MaterialTheme.typography.bodyMedium)
-                Text(lap.avgHr?.let { "$it bpm" } ?: "—", style = MaterialTheme.typography.bodyMedium)
+                Text("${lap.lapIndex + 1}", style = MaterialTheme.typography.bodySmall)
+                Text(formatDuration(lap.durationSec), style = MaterialTheme.typography.bodySmall)
+                Text(formatDistanceKm(lap.distanceMeters)?.removeSuffix(" km") ?: "—", style = MaterialTheme.typography.bodySmall)
+                Text(paceOrSpeed, style = MaterialTheme.typography.bodySmall)
+                Text(lap.avgHr?.toString() ?: "—", style = MaterialTheme.typography.bodySmall)
+                Text(lap.maxHr?.toString() ?: "—", style = MaterialTheme.typography.bodySmall)
+                Text(lap.energyKcal?.let { fmtDecimal(it, 0) } ?: "—", style = MaterialTheme.typography.bodySmall)
             }
         }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SoccerStatsCard(
+    initial: SoccerMatchStats?,
+    onSave: (SoccerMatchStats) -> Unit,
+) {
+    var expanded by remember(initial) { mutableStateOf(initial != null && !initial.isEmpty) }
+    var minutes by remember(initial) { mutableStateOf(initial?.minutesPlayed?.toDouble()) }
+    var position by remember(initial) { mutableStateOf(initial?.position.orEmpty()) }
+    var surface by remember(initial) { mutableStateOf(initial?.surface) }
+    var scoreline by remember(initial) { mutableStateOf(initial?.scoreline.orEmpty()) }
+    var goals by remember(initial) { mutableStateOf(initial?.goals?.toDouble()) }
+    var assists by remember(initial) { mutableStateOf(initial?.assists?.toDouble()) }
+
+    SectionCard(
+        title = stringResource(Res.string.activity_soccer_stats_title),
+        action = {
+            TextButton(onClick = { expanded = !expanded }) {
+                Text(
+                    if (expanded) {
+                        stringResource(Res.string.session_show_less)
+                    } else {
+                        stringResource(Res.string.session_show_more)
+                    },
+                )
+            }
+        },
+    ) {
+        if (!expanded) {
+            if (initial != null && !initial.isEmpty) {
+                val summary = buildList {
+                    initial.minutesPlayed?.let { add("$it min") }
+                    initial.position?.let { add(it) }
+                    initial.scoreline?.let { add(it) }
+                    initial.goals?.let { add("${it}G") }
+                    initial.assists?.let { add("${it}A") }
+                }.joinToString(" · ")
+                Text(summary, style = MaterialTheme.typography.bodyMedium)
+            }
+            return@SectionCard
+        }
+        NumberField(
+            label = stringResource(Res.string.activity_soccer_minutes),
+            value = minutes,
+            onValueChange = { minutes = it },
+            decimals = 0,
+        )
+        OutlinedTextField(
+            value = position,
+            onValueChange = { position = it },
+            label = { Text(stringResource(Res.string.activity_soccer_position)) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Text(stringResource(Res.string.activity_soccer_surface), style = MaterialTheme.typography.labelLarge)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(
+                "GRASS" to Res.string.activity_soccer_surface_grass,
+                "TURF" to Res.string.activity_soccer_surface_turf,
+                "INDOOR" to Res.string.activity_soccer_surface_indoor,
+            ).forEach { (key, res) ->
+                FilterChip(
+                    selected = surface == key,
+                    onClick = { surface = if (surface == key) null else key },
+                    label = { Text(stringResource(res)) },
+                )
+            }
+        }
+        OutlinedTextField(
+            value = scoreline,
+            onValueChange = { scoreline = it },
+            label = { Text(stringResource(Res.string.activity_soccer_scoreline)) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            NumberField(
+                label = stringResource(Res.string.activity_soccer_goals),
+                value = goals,
+                onValueChange = { goals = it },
+                decimals = 0,
+                modifier = Modifier.weight(1f),
+            )
+            NumberField(
+                label = stringResource(Res.string.activity_soccer_assists),
+                value = assists,
+                onValueChange = { assists = it },
+                decimals = 0,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Button(
+            onClick = {
+                onSave(
+                    SoccerMatchStats(
+                        minutesPlayed = minutes?.toInt()?.takeIf { it >= 0 },
+                        position = position.trim().ifEmpty { null },
+                        surface = surface,
+                        scoreline = scoreline.trim().ifEmpty { null },
+                        goals = goals?.toInt()?.takeIf { it >= 0 },
+                        assists = assists?.toInt()?.takeIf { it >= 0 },
+                    ),
+                )
+            },
+            modifier = Modifier.align(Alignment.End),
+        ) { Text(stringResource(Res.string.action_save)) }
+    }
+}
+
+@Composable
+private fun ActivityGearCard(
+    gearItems: List<GearItem>,
+    selectedGearId: Long?,
+    onSelectGear: (Long?) -> Unit,
+) {
+    val noneLabel = stringResource(Res.string.activity_gear_none)
+    val options: List<Long?> = listOf(null) + gearItems.map { it.id }
+    SectionCard(title = stringResource(Res.string.activity_gear_title)) {
+        DropdownField(
+            label = stringResource(Res.string.activity_gear_title),
+            options = options,
+            selected = selectedGearId,
+            optionLabel = { id ->
+                gearItems.firstOrNull { it.id == id }?.let { g ->
+                    if (g.brand.isNullOrBlank()) g.name else "${g.brand} ${g.name}"
+                } ?: noneLabel
+            },
+            onSelect = onSelectGear,
+        )
     }
 }
 

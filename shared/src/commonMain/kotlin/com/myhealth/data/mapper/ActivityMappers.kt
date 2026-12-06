@@ -81,6 +81,8 @@ fun ActivitySessionEntity.toDomain(
     laps = laps,
     createdAtMillis = createdAtMillis,
     updatedAtMillis = updatedAtMillis,
+    sportStatsJson = sportStatsJson,
+    gearId = gearId,
 )
 
 /** Light projection used by list queries (§2.3) — no streams, no laps. */
@@ -113,6 +115,8 @@ fun ActivitySessionEntity.toSummary(): ActivitySummary = ActivitySummary(
     primarySource = primarySource,
     mergedSources = mergedSourcesCsv.csvToSources(),
     hasStreams = hasStreams,
+    sportStatsJson = sportStatsJson,
+    gearId = gearId,
 )
 
 /** Drops [ActivitySession.streams] / [ActivitySession.laps] — those map to their own tables. */
@@ -149,6 +153,8 @@ fun ActivitySession.toEntity(): ActivitySessionEntity = ActivitySessionEntity(
     hasStreams = hasStreams,
     createdAtMillis = createdAtMillis,
     updatedAtMillis = updatedAtMillis,
+    sportStatsJson = sportStatsJson,
+    gearId = gearId,
 )
 
 /** Assembles a full [ActivitySession] from the Room relation (§2.3). */

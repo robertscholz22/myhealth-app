@@ -13,10 +13,17 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -53,29 +60,93 @@ import kotlinx.datetime.toLocalDateTime
 
 @Composable
 fun ActivitiesScreen(onOpenDetail: (Long) -> Unit, modifier: Modifier = Modifier) {
-    val vm = rememberVm { graph -> ActivitiesViewModel(graph.activityRepo, graph.syncScheduler) }
+    val vm = rememberVm { graph ->
+        ActivitiesViewModel(graph.activityRepo, graph.syncScheduler, graph.clock, graph.gearRepo)
+    }
     val state by vm.state.collectAsStateWithLifecycle()
 
-    ActivitiesContent(
-        state = state,
-        onFilterSelect = vm::setFilter,
-        onSyncNow = vm::syncNow,
-        onOpenDetail = onOpenDetail,
+    Scaffold(
         modifier = modifier,
-    )
+        floatingActionButton = {
+            ExtendedFloatingActionButton(
+                onClick = vm::openManualDialog,
+                icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                text = { Text(stringResource(Res.string.activities_log_manual_fab)) },
+            )
+        },
+    ) { innerPadding ->
+        ActivitiesContent(
+            state = state,
+            onToggleGroup = vm::toggleSportGroup,
+            onClearGroups = vm::clearSportGroups,
+            onSubSportSelect = vm::setSubSport,
+            onSearchChange = vm::setSearchQuery,
+            onDateRangeSelect = vm::setDateRange,
+            onSyncNow = vm::syncNow,
+            onOpenDetail = onOpenDetail,
+            modifier = Modifier.fillMaxSize().padding(innerPadding),
+        )
+    }
+
+    if (state.showManualDialog) {
+        ManualActivityDialog(
+            defaultDay = state.todayDay,
+            onSave = vm::logManualActivity,
+            onDismiss = vm::dismissManualDialog,
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ActivitiesContent(
     state: ActivitiesUiState,
-    onFilterSelect: (SportGroup?) -> Unit,
+    onToggleGroup: (SportGroup) -> Unit,
+    onClearGroups: () -> Unit,
+    onSubSportSelect: (SportType?) -> Unit,
+    onSearchChange: (String) -> Unit,
+    onDateRangeSelect: (ActivityDateRange) -> Unit,
     onSyncNow: () -> Unit,
     onOpenDetail: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxSize()) {
-        FilterChipsRow(selected = state.filter, onSelect = onFilterSelect)
+        OutlinedTextField(
+            value = state.searchQuery,
+            onValueChange = onSearchChange,
+            label = { Text(stringResource(Res.string.activities_search_label)) },
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+        )
+        FilterChipsRow(
+            selectedGroups = state.selectedGroups,
+            onToggle = onToggleGroup,
+            onClear = onClearGroups,
+        )
+        if (state.availableSubSports.size > 1) {
+            SubSportChipsRow(
+                subSports = state.availableSubSports,
+                selected = state.selectedSubSport,
+                onSelect = onSubSportSelect,
+            )
+        }
+        DateRangeChipsRow(selected = state.dateRange, onSelect = onDateRangeSelect)
+        if (!state.isEmpty) {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = formatRollupLine(state.overallRollup),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                )
+            }
+        }
         // P8.6: a failed sync is the one error this screen can surface, and it is retryable.
         state.syncError?.let { reason ->
             ErrorBanner(
@@ -108,10 +179,10 @@ private fun ActivitiesContent(
                 )
                 else -> LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = SCREEN_PADDING),
+                    contentPadding = PaddingValues(bottom = 88.dp),
                 ) {
                     state.groups.forEach { group ->
-                        item(key = "header-${group.label}") { MonthHeader(group.label) }
+                        item(key = "header-${group.label}") { MonthHeader(group) }
                         items(group.items, key = { it.id }) { activity ->
                             ActivityRow(activity = activity, onClick = { onOpenDetail(activity.id) })
                             HorizontalDivider()
@@ -124,22 +195,26 @@ private fun ActivitiesContent(
 }
 
 @Composable
-private fun FilterChipsRow(selected: SportGroup?, onSelect: (SportGroup?) -> Unit) {
+private fun FilterChipsRow(
+    selectedGroups: Set<SportGroup>,
+    onToggle: (SportGroup) -> Unit,
+    onClear: () -> Unit,
+) {
     LazyRow(
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item {
             FilterChip(
-                selected = selected == null,
-                onClick = { onSelect(null) },
+                selected = selectedGroups.isEmpty(),
+                onClick = onClear,
                 label = { Text(stringResource(Res.string.activities_filter_all)) },
             )
         }
         items(SportGroup.entries.toList()) { group ->
             FilterChip(
-                selected = selected == group,
-                onClick = { onSelect(group) },
+                selected = group in selectedGroups,
+                onClick = { onToggle(group) },
                 label = { Text(group.displayName()) },
             )
         }
@@ -147,13 +222,71 @@ private fun FilterChipsRow(selected: SportGroup?, onSelect: (SportGroup?) -> Uni
 }
 
 @Composable
-private fun MonthHeader(label: String) {
-    Text(
-        text = label,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-    )
+private fun SubSportChipsRow(
+    subSports: List<SportType>,
+    selected: SportType?,
+    onSelect: (SportType?) -> Unit,
+) {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item {
+            FilterChip(
+                selected = selected == null,
+                onClick = { onSelect(null) },
+                label = { Text(stringResource(Res.string.activities_subsport_all)) },
+            )
+        }
+        items(subSports) { sub ->
+            FilterChip(
+                selected = selected == sub,
+                onClick = { onSelect(sub) },
+                label = { Text(sub.displayName()) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun DateRangeChipsRow(
+    selected: ActivityDateRange,
+    onSelect: (ActivityDateRange) -> Unit,
+) {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(ActivityDateRange.entries.toList()) { range ->
+            val labelRes = when (range) {
+                ActivityDateRange.ALL -> Res.string.activities_range_all
+                ActivityDateRange.D30 -> Res.string.activities_range_30d
+                ActivityDateRange.D90 -> Res.string.activities_range_90d
+                ActivityDateRange.YEAR -> Res.string.activities_range_year
+            }
+            FilterChip(
+                selected = selected == range,
+                onClick = { onSelect(range) },
+                label = { Text(stringResource(labelRes)) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun MonthHeader(group: MonthGroup) {
+    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Text(
+            text = group.label,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        Text(
+            text = formatRollupLine(group.rollup),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 @Composable
@@ -213,7 +346,11 @@ private fun ActivitiesContentPreview() {
                     ),
                 ),
             ),
-            onFilterSelect = {},
+            onToggleGroup = {},
+            onClearGroups = {},
+            onSubSportSelect = {},
+            onSearchChange = {},
+            onDateRangeSelect = {},
             onSyncNow = {},
             onOpenDetail = {},
         )
@@ -226,7 +363,11 @@ private fun ActivitiesContentEmptyPreview() {
     MyHealthTheme(dynamicColor = false) {
         ActivitiesContent(
             state = ActivitiesUiState(isLoading = false, groups = emptyList()),
-            onFilterSelect = {},
+            onToggleGroup = {},
+            onClearGroups = {},
+            onSubSportSelect = {},
+            onSearchChange = {},
+            onDateRangeSelect = {},
             onSyncNow = {},
             onOpenDetail = {},
         )

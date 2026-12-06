@@ -62,6 +62,9 @@ data class PlannedSessionActions(
     val onDelete: (Long) -> Unit = {},
     /** P30: a tap on the card opens the session screen. */
     val onOpen: ((Long) -> Unit)? = null,
+    /** Plan 05: quick move/swap from the week board overflow menu. */
+    val onMoveToDay: ((PlannedSession) -> Unit)? = null,
+    val onSwapWith: ((PlannedSession) -> Unit)? = null,
 )
 
 /**
@@ -178,6 +181,8 @@ fun PlannedSessionCard(
                 skipLabel = stringResource(Res.string.training_skip),
                 reopenLabel = stringResource(Res.string.training_reopen),
                 editLabel = stringResource(Res.string.training_edit),
+                moveLabel = stringResource(Res.string.training_move_to_day),
+                swapLabel = stringResource(Res.string.training_swap_with),
                 deleteLabel = stringResource(Res.string.action_delete),
             ),
         )
@@ -191,6 +196,8 @@ private fun sessionMenu(
     skipLabel: String,
     reopenLabel: String,
     editLabel: String,
+    moveLabel: String,
+    swapLabel: String,
     deleteLabel: String,
 ): List<Pair<String, () -> Unit>> = buildList {
     if (session.status == PlannedStatus.PLANNED) {
@@ -199,6 +206,8 @@ private fun sessionMenu(
     } else {
         add(reopenLabel to { actions.onReopen(session.id) })
     }
+    actions.onMoveToDay?.let { move -> add(moveLabel to { move(session) }) }
+    actions.onSwapWith?.let { swap -> add(swapLabel to { swap(session) }) }
     add(editLabel to { actions.onEdit(session.id) })
     add(deleteLabel to { actions.onDelete(session.id) })
 }

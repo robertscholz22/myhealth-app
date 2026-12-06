@@ -69,6 +69,19 @@ internal class BackupMerge(private val dao: BackupDao) {
         // checks the row is still as it left it, so a merged entry can never undo the wrong row).
         written += mergeKeyed(file.aiConfig, existing.aiConfig, { it.id }, dao::insertAiConfig)
         written += mergeKeyed(file.aiChange.map { it.copy(id = 0L) }, existing.aiChange, { it.opId }, dao::insertAiChange)
+        written += mergeKeyed(file.dailyWellness, existing.dailyWellness, { it.day }, dao::insertDailyWellness)
+
+        val gear = mergeRoot(
+            file.gearItem, existing.gearItem, { it.id },
+            { "${it.sportGroup}|${it.name.lowercase()}|${it.brand.orEmpty().lowercase()}" },
+            { it.copy(id = 0L) }, dao::insertGearItem,
+        )
+        written += gear.inserted
+        written += mergeRoot(
+            file.trainingOverride, existing.trainingOverride, { it.id },
+            { "${it.startDay}|${it.endDay}|${it.kind}" },
+            { it.copy(id = 0L) }, dao::insertTrainingOverride,
+        ).inserted
 
         val ingredients = mergeRoot(
             file.ingredient, existing.ingredient, { it.id },
@@ -77,7 +90,9 @@ internal class BackupMerge(private val dao: BackupDao) {
         )
         val activities = mergeRoot(
             file.activitySession, existing.activitySession, { it.id },
-            { "${it.startAtMillis}|${it.sportGroup}" }, { it.copy(id = 0L) }, dao::insertActivitySession,
+            { "${it.startAtMillis}|${it.sportGroup}" },
+            { it.copy(id = 0L, gearId = gear.target(it.gearId)) },
+            dao::insertActivitySession,
         )
         val events = mergeRoot(
             file.calendarEvent, existing.calendarEvent, { it.id },

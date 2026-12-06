@@ -1,13 +1,20 @@
 package com.myhealth.ui.common.charts
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -62,18 +69,45 @@ fun BarChartCard(
         val gridColor = chartGridColor()
         val barColor = MaterialTheme.colorScheme.primary
         val highlightColor = MaterialTheme.colorScheme.tertiary
+        var selectedIndex by remember(values) { mutableStateOf<Int?>(null) }
+
+        selectedIndex?.let { idx ->
+            val v = values.getOrNull(idx)?.takeIf { it.isFinite() }
+            if (v != null) {
+                Text(
+                    text = "#${idx + 1}: ${yFormatter(v)}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
 
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(height)
-                .padding(top = 4.dp),
+                .padding(top = 4.dp)
+                .pointerInput(values) {
+                    detectTapGestures { offset ->
+                        val frac = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 0.9999f)
+                        val idx = (frac * values.size).toInt().coerceIn(0, values.lastIndex)
+                        selectedIndex = if (selectedIndex == idx) null else idx
+                    }
+                }
+                .pointerInput(values) {
+                    detectHorizontalDragGestures(
+                        onHorizontalDrag = { change, _ ->
+                            val frac = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 0.9999f)
+                            selectedIndex = (frac * values.size).toInt().coerceIn(0, values.lastIndex)
+                        },
+                    )
+                },
         ) {
             drawBarChart(
                 values = values,
                 xLabels = xLabels,
                 yFormatter = yFormatter,
-                highlightIndex = highlightIndex,
+                highlightIndex = selectedIndex ?: highlightIndex,
                 barColor = barColor,
                 highlightColor = highlightColor,
                 measurer = measurer,

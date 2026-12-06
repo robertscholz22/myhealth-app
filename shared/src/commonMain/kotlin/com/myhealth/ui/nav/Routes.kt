@@ -17,6 +17,7 @@ import kotlinx.serialization.Serializable
 @Serializable data class PlannedSessionRoute(val id: Long, val finish: Boolean = false)
 @Serializable data object ActivitiesRoute
 @Serializable data class ActivityDetailRoute(val id: Long)
+@Serializable data object GearRoute
 @Serializable data object NutritionRoute
 @Serializable data object NutritionTrendsRoute
 @Serializable data class NutritionDayRoute(val epochDay: Long)
@@ -34,6 +35,7 @@ const val CREATED_INGREDIENT_KEY: String = "created_ingredient_id"
 @Serializable data object LoadRoute
 @Serializable data object RunningPrsRoute
 @Serializable data object GoalsRoute
+@Serializable data class GoalDetailRoute(val id: Long)
 @Serializable data class GoalEditRoute(val id: Long = -1)
 @Serializable data object SettingsRoute
 @Serializable data object IntegrationsRoute

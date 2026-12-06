@@ -36,6 +36,8 @@ import com.myhealth.domain.model.LinkMethod
 import com.myhealth.domain.model.PlannedStatus
 import com.myhealth.ui.common.SCREEN_PADDING
 import com.myhealth.ui.theme.MyHealthTheme
+import com.myhealth.ui.wellness.WellnessCheckInDialog
+import com.myhealth.ui.wellness.WellnessSummaryCard
 import kotlinx.datetime.LocalDate
 
 /** Callbacks [DayDetailScreen] hands up to the NavHost (§4.1: day detail is a navigation hub).
@@ -64,7 +66,16 @@ fun DayDetailScreen(
     modifier: Modifier = Modifier,
 ) {
     val vm = rememberVmWithSavedState { graph, handle ->
-        DayDetailViewModel(epochDay, graph.calendarRepo, graph.planRepo, graph.syncScheduler, graph.cycleRepo, handle, graph.videoSessions)
+        DayDetailViewModel(
+            epochDay,
+            graph.calendarRepo,
+            graph.planRepo,
+            graph.syncScheduler,
+            graph.cycleRepo,
+            handle,
+            graph.videoSessions,
+            graph.wellnessRepo,
+        )
     }
     val state by vm.state.collectAsStateWithLifecycle()
 
@@ -76,9 +87,19 @@ fun DayDetailScreen(
         onDeleteEvent = vm::requestDeleteEvent,
         onOpenLinkSheet = vm::openLinkSheet,
         onSetSessionStatus = vm::setSessionStatus,
+        onEditWellness = vm::openWellnessDialog,
         onMessageShown = vm::consumeMessage,
         modifier = modifier,
     )
+
+    if (state.showWellnessDialog) {
+        WellnessCheckInDialog(
+            day = state.day,
+            initial = state.wellness,
+            onSave = vm::saveWellness,
+            onDismiss = vm::dismissWellnessDialog,
+        )
+    }
 
     if (state.pendingDeleteEventId != null) {
         DeleteEventDialog(
@@ -116,6 +137,7 @@ private fun DayDetailContent(
     onDeleteEvent: (Long) -> Unit,
     onOpenLinkSheet: (EventOccurrence) -> Unit,
     onSetSessionStatus: (Long, PlannedStatus) -> Unit,
+    onEditWellness: () -> Unit = {},
     onMessageShown: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -193,6 +215,9 @@ private fun DayDetailContent(
                 )
             }
             item("load") { LoadSection(state.data.load, onOpenLoad = nav.onOpenLoad) }
+            item("wellness") {
+                WellnessSummaryCard(wellness = state.wellness, onEdit = onEditWellness)
+            }
             if (state.cycleTrackingEnabled) {
                 item("cycle") { CycleSection(state.cycleStatus, onOpenCycle = nav.onOpenCycle) }
             }

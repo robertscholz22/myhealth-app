@@ -2,6 +2,7 @@ package com.myhealth.ui.training
 
 import com.myhealth.domain.engine.suggest.GoalRules
 import com.myhealth.domain.engine.suggest.PhaseOutlook
+import com.myhealth.domain.engine.suggest.RoadmapWeek
 import com.myhealth.domain.model.ActivitySummary
 import com.myhealth.domain.model.CalendarDay
 import com.myhealth.domain.model.EventOccurrence
@@ -9,6 +10,7 @@ import com.myhealth.domain.model.EventType
 import com.myhealth.domain.model.Intensity
 import com.myhealth.domain.model.PlannedSession
 import com.myhealth.domain.model.StrengthWorkout
+import com.myhealth.domain.model.TrainingOverride
 import com.myhealth.domain.model.TrainingPhase
 import com.myhealth.domain.util.minusDays
 import com.myhealth.domain.util.plusDays
@@ -67,6 +69,13 @@ data class TrainingUiState(
     /** `workoutId -> StrengthWorkout` (P14.7): the card's workout-name line reads a session's
      * workout off here, and "Mark done" whether it has one. */
     val workoutsById: Map<Long, StrengthWorkout> = emptyMap(),
+    /** Plan 05: active disruption overrides, multi-week roadmap, and quick move/swap dialogs. */
+    val activeOverrides: List<TrainingOverride> = emptyList(),
+    val roadmap: List<RoadmapWeek> = emptyList(),
+    val showRoadmap: Boolean = false,
+    val showOverridesDialog: Boolean = false,
+    val pendingMoveSession: PlannedSession? = null,
+    val pendingSwapSession: PlannedSession? = null,
 ) {
     val isCurrentWeek: Boolean get() = week.offset == 0
 

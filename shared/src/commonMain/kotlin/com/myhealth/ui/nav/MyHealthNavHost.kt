@@ -499,11 +499,23 @@ fun MyHealthNavHost(
                             onBack = { navController.popBackStack() },
                             onEditGoal = { id -> navController.navigate(GoalEditRoute(id = id)) },
                             onNewGoal = { navController.navigate(GoalEditRoute()) },
+                            onOpenGoal = { id -> navController.navigate(GoalDetailRoute(id = id)) },
+                        )
+                    }
+                    composable<GoalDetailRoute> { entry ->
+                        val route = entry.toRoute<GoalDetailRoute>()
+                        com.myhealth.ui.goals.GoalDetailScreen(
+                            goalId = route.id,
+                            onBack = { navController.popBackStack() },
+                            onEdit = { id -> navController.navigate(GoalEditRoute(id = id)) },
                         )
                     }
                     composable<GoalEditRoute> { entry ->
                         val route = entry.toRoute<GoalEditRoute>()
                         GoalEditScreen(id = route.id, onBack = { navController.popBackStack() })
+                    }
+                    composable<GearRoute> {
+                        com.myhealth.ui.activities.GearScreen(onBack = { navController.popBackStack() })
                     }
 
                     // ---- system ---------------------------------------------------------------

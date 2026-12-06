@@ -37,6 +37,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.myhealth.di.rememberVm
 import com.myhealth.domain.engine.goal.GoalProgress
 import com.myhealth.domain.engine.running.CanonicalDistances
+import com.myhealth.domain.engine.strength.ExerciseRegistry
 import com.myhealth.domain.model.GoalStatus
 import com.myhealth.domain.model.GoalType
 import com.myhealth.ui.common.DatePickerField
@@ -297,15 +298,34 @@ private fun TypeFields(
             isError = state.errors.containsKey(GoalField.VALUE),
             supportingText = state.errors[GoalField.VALUE]?.resolve(),
         )
-        // Watts / hours-per-week: a single number is the whole form (P12.4).
-        GoalType.STRENGTH_LIFT, GoalType.SOCCER_AVAILABILITY, GoalType.BIKE_FTP, GoalType.BIKE_VOLUME ->
+        GoalType.STRENGTH_LIFT -> {
+            val exercises = ExerciseRegistry.library.all.sortedBy { it.name }
+            val noneLabel = stringResource(Res.string.goal_edit_exercise_none)
+            DropdownField(
+                label = stringResource(Res.string.goal_edit_exercise_label),
+                options = listOf<String?>(null) + exercises.map { it.id },
+                selected = draft.linkedExerciseId,
+                optionLabel = { id ->
+                    if (id == null) noneLabel else exercises.firstOrNull { it.id == id }?.name ?: id
+                },
+                onSelect = { exId -> onChange { it.copy(linkedExerciseId = exId) } },
+            )
+            NumberField(
+                label = stringResource(Res.string.goal_edit_strength_target_label),
+                value = draft.targetValue,
+                onValueChange = { v -> onChange { it.copy(targetValue = v) } },
+                decimals = 1,
+                isError = state.errors.containsKey(GoalField.VALUE),
+                supportingText = state.errors[GoalField.VALUE]?.resolve(),
+            )
+        }
+        GoalType.SOCCER_AVAILABILITY, GoalType.BIKE_FTP, GoalType.BIKE_VOLUME ->
             NumberField(
                 label = stringResource(
                     when (draft.type) {
-                        GoalType.STRENGTH_LIFT -> Res.string.goal_edit_target_lift_label
                         GoalType.BIKE_FTP -> Res.string.goal_edit_target_ftp_label
                         GoalType.BIKE_VOLUME -> Res.string.goal_edit_target_ride_hours_label
-                        else -> Res.string.goal_edit_target_matches_label
+                        else -> Res.string.goal_edit_soccer_target_label
                     },
                 ),
                 value = draft.targetValue,
@@ -352,6 +372,24 @@ private fun TypeFields(
                     onValueChange = { v -> onChange { it.copy(targetSeconds = v?.toInt()) } },
                     decimals = 0,
                     modifier = Modifier.weight(1f),
+                )
+            }
+            if (state.races.isNotEmpty()) {
+                val notLinkedLabel = stringResource(Res.string.goal_edit_race_not_linked)
+                val raceOptionFormat = stringResource(Res.string.goal_edit_race_option_with_date)
+                val none = RaceOption(-1L, notLinkedLabel, 0L)
+                DropdownField(
+                    label = stringResource(Res.string.goal_edit_linked_race_label),
+                    options = listOf(none) + state.races,
+                    selected = state.races.firstOrNull { it.eventId == draft.linkedEventId } ?: none,
+                    optionLabel = { option ->
+                        if (option.eventId == -1L) {
+                            option.title
+                        } else {
+                            formatResourceString(raceOptionFormat, arrayOf(option.title, LocalDate.fromEpochDays(option.day).toString()))
+                        }
+                    },
+                    onSelect = { option -> onLinkRace(option.takeIf { it.eventId != -1L }) },
                 )
             }
         }

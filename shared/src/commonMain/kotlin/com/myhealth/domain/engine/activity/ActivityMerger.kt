@@ -64,6 +64,8 @@ object ActivityFields {
     const val TRIMP = "trimp"
     const val RPE = "rpe"
     const val NOTE = "note"
+    const val SPORT_STATS_JSON = "sportStatsJson"
+    const val GEAR_ID = "gearId"
 }
 
 /**
@@ -160,6 +162,10 @@ object ActivityMerger {
                 ?: candidates.minOfOrNull { it.createdAtMillis }
                 ?: nowMillis,
             updatedAtMillis = nowMillis,
+            sportStatsJson = pick(ActivityFields.SPORT_STATS_JSON, MergeFieldGroup.MANUAL_FIRST) {
+                it.sportStatsJson
+            },
+            gearId = pick(ActivityFields.GEAR_ID, MergeFieldGroup.MANUAL_FIRST) { it.gearId },
         )
     }
 

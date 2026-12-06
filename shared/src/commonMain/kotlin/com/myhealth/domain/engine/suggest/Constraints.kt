@@ -8,6 +8,7 @@ import com.myhealth.domain.model.RationaleEntry
 import com.myhealth.domain.model.RecoveryBand
 import com.myhealth.domain.model.SessionType
 import com.myhealth.domain.model.SportGroup
+import com.myhealth.domain.model.TrainingOverride
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlin.math.abs
@@ -46,6 +47,12 @@ enum class ConstraintId {
 
     /** 0.10.3: on a menstrual day only the session kinds the user left on (appended). */
     CYCLE_PERIOD_KIND,
+
+    /** Plan 05: disruption overrides (appended so existing ordinals are untouched). */
+    DISRUPTION_SICK,
+    DISRUPTION_RAMP_BACK,
+    DISRUPTION_INJURY_SPORT,
+    DISRUPTION_INJURY_MUSCLE,
 }
 
 /** A session the engine is considering for one day (§3.5.6 step 4). */
@@ -85,6 +92,8 @@ data class ConstraintContext(
     val periodSessionKinds: Set<PeriodSessionKind> = PeriodSessionKind.ALL,
     /** P14.5: the muscle-load facts `C15` reads; [MuscleContext.NONE] switches the rule off. */
     val muscle: MuscleContext = MuscleContext.NONE,
+    /** Plan 05: active disruption overrides; empty switches every disruption rule off. */
+    val overrides: List<TrainingOverride> = emptyList(),
 ) {
     companion object {
         /** Derives the context from the engine's inputs (§3.5.1). */
@@ -108,6 +117,7 @@ data class ConstraintContext(
                 cycleStatusByDay = input.cycleStatusByDay,
                 periodSessionKinds = input.periodSessionKinds,
                 muscle = MuscleContext.of(input),
+                overrides = input.overrides,
             )
         }
     }
@@ -224,6 +234,9 @@ object Constraints {
         }
         if (PeriodSessionKind.excludedOn(ctx.cycleStatusByDay[day], candidate.sessionType, ctx.periodSessionKinds)) {
             broken += ConstraintId.CYCLE_PERIOD_KIND
+        }
+        if (ctx.overrides.isNotEmpty()) {
+            broken += DisruptionRules.violations(candidate, day, ctx.overrides)
         }
         return broken
     }

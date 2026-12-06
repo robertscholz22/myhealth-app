@@ -40,6 +40,10 @@ data class ActivitySummary(
     /** All sources that contributed to this merged row (§2.4) — drives the list row's source badges. */
     val mergedSources: List<ActivitySource>,
     val hasStreams: Boolean,
+    /** Plan 05 (DB v18): optional sport-specific metadata JSON (e.g. soccer match stats). */
+    val sportStatsJson: String? = null,
+    /** Plan 05 (DB v18): optional linked [GearItem.id] (shoe/bike mileage tracking). */
+    val gearId: Long? = null,
 )
 
 /**
@@ -85,6 +89,10 @@ data class ActivitySession(
     val laps: List<Lap>,
     val createdAtMillis: Long,
     val updatedAtMillis: Long,
+    /** Plan 05 (DB v18): optional sport-specific metadata JSON (e.g. soccer match stats). */
+    val sportStatsJson: String? = null,
+    /** Plan 05 (DB v18): optional linked [GearItem.id] (shoe/bike mileage tracking). */
+    val gearId: Long? = null,
 )
 
 /** One point of a GPS track, as `1e7 * degrees` integers (matches the FIT/HC representation). */

@@ -49,6 +49,7 @@ import com.myhealth.ui.nav.BodyRoute
 import com.myhealth.ui.nav.CalendarImportRoute
 import com.myhealth.ui.nav.CycleRoute
 import com.myhealth.ui.nav.ExercisesRoute
+import com.myhealth.ui.nav.GearRoute
 import com.myhealth.ui.nav.GoalsRoute
 import com.myhealth.ui.nav.ImportRoute
 import com.myhealth.ui.nav.IngredientsRoute
@@ -90,6 +91,7 @@ fun moreSections(cycleTrackingEnabled: Boolean): List<MoreSection> = listOf(
             MoreEntry(Res.string.more_entry_bike, BikeRoute, Icons.Filled.PedalBike),
             MoreEntry(Res.string.more_entry_zones, ZonesRoute, Icons.Filled.Favorite),
             MoreEntry(Res.string.more_entry_load_recovery, LoadRoute, Icons.Filled.MonitorHeart),
+            MoreEntry(Res.string.more_gear_title, GearRoute, Icons.Filled.Inventory2),
         ),
     ),
     MoreSection(
@@ -140,6 +142,7 @@ fun MoreScreen(onNavigate: (Any) -> Unit, modifier: Modifier = Modifier) {
             shareRepo = graph.shareRepo,
             settingsRepo = graph.settings,
             clock = graph.clock,
+            gearRepo = graph.gearRepo,
         )
     }
     val state by vm.state.collectAsStateWithLifecycle()
@@ -207,6 +210,11 @@ private fun statusSubtitleFor(route: Any, state: MoreUiState): Pair<String?, Boo
         0 -> null to false
         1 -> stringResource(Res.string.more_status_calendar_one_active) to false
         else -> stringResource(Res.string.more_status_calendars_active, state.activeCalendarsCount) to false
+    }
+    GearRoute -> if (state.activeGearCount > 0) {
+        stringResource(Res.string.more_gear_subtitle_count, state.activeGearCount) to false
+    } else {
+        stringResource(Res.string.more_gear_subtitle_empty) to false
     }
     else -> null to false
 }

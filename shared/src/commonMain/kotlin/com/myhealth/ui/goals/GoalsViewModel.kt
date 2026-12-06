@@ -5,16 +5,21 @@ import androidx.lifecycle.viewModelScope
 import com.myhealth.data.time.today
 import com.myhealth.domain.engine.bike.FtpEstimator
 import com.myhealth.domain.engine.goal.GoalProgress
+import com.myhealth.domain.model.EventOccurrence
+import com.myhealth.domain.model.ExerciseProgress
 import com.myhealth.domain.model.GoalStatus
 import com.myhealth.domain.model.RideBest
 import com.myhealth.domain.model.RideBestKind
 import com.myhealth.domain.model.SportGroup
+import com.myhealth.domain.model.StrengthSetLog
 import com.myhealth.domain.repository.ActivityRepository
 import com.myhealth.domain.repository.BodyRepository
+import com.myhealth.domain.repository.CalendarRepository
 import com.myhealth.domain.repository.GoalRepository
 import com.myhealth.domain.repository.ProfileRepository
 import com.myhealth.domain.repository.RideBestRepository
 import com.myhealth.domain.repository.RunningBestRepository
+import com.myhealth.domain.repository.StrengthRepository
 import com.myhealth.domain.util.Outcome
 import com.myhealth.resources.*
 import com.myhealth.ui.common.UiMessage
@@ -23,6 +28,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import com.myhealth.data.time.PlatformClock
@@ -55,6 +62,8 @@ class GoalsViewModel(
     private val rideBestRepo: RideBestRepository,
     private val profileRepo: ProfileRepository,
     private val clock: PlatformClock,
+    private val strengthRepo: StrengthRepository? = null,
+    private val calendarRepo: CalendarRepository? = null,
 ) : ViewModel() {
 
     private val message = MutableStateFlow<UiMessage?>(null)
@@ -85,6 +94,27 @@ class GoalsViewModel(
         )
     }
 
+    private data class Plan05GoalInputs(
+        val setLogs: List<StrengthSetLog>,
+        val exerciseProgress: List<ExerciseProgress>,
+        val events: List<EventOccurrence>,
+    )
+
+    private val plan05Inputs = combine(
+        goalRepo.observeAll(),
+        calendarRepo?.observeOccurrences(today().toEpochDays() - ACTIVITY_WINDOW_DAYS, today().toEpochDays())
+            ?: flowOf(emptyList()),
+    ) { goals, events ->
+        val linkedIds = goals.mapNotNull { it.linkedExerciseId }.distinct()
+        val logs = if (strengthRepo != null && linkedIds.isNotEmpty()) {
+            linkedIds.flatMap { strengthRepo.getRecentSetLogs(it, 100) }
+        } else {
+            emptyList()
+        }
+        val progress = strengthRepo?.getAllProgress().orEmpty()
+        Plan05GoalInputs(setLogs = logs, exerciseProgress = progress, events = events)
+    }
+
     val state: StateFlow<GoalsUiState> = combine(
         goalRepo.observeAll(),
         // P19.1: the PR table (for the all-time note) plus every effort of the recent-form window.
@@ -94,15 +124,26 @@ class GoalsViewModel(
         ) { prs, recent -> (prs + recent).distinctBy { it.id } },
         bodyRepo.observeRange(today().toEpochDays() - WEIGHT_WINDOW_DAYS, today().toEpochDays()),
         activityRepo.observeRange(today().toEpochDays() - ACTIVITY_WINDOW_DAYS, today().toEpochDays()),
-        combine(bikeInputs, message) { bike, msg -> bike to msg },
-    ) { goals, bests, weights, activities, (bike, msg) ->
+        combine(bikeInputs, message, plan05Inputs) { bike, msg, p05 -> Triple(bike, msg, p05) },
+    ) { goals, bests, weights, activities, (bike, msg, p05) ->
         val ftp = FtpEstimator.estimateFromSummaries(
             manualWatts = bike.manualFtpWatts,
             powerBests = bike.twentyMinuteBests,
             rides = activities,
             todayDay = today().toEpochDays(),
         )
-        val rows = goalRows(goals, bests, weights, activities, today(), bike.prPerKind, ftp)
+        val rows = goalRows(
+            goals = goals,
+            bests = bests,
+            weights = weights,
+            activities = activities,
+            today = today(),
+            rideBests = bike.prPerKind,
+            ftp = ftp,
+            setLogs = p05.setLogs,
+            exerciseProgress = p05.exerciseProgress,
+            events = p05.events,
+        )
         val active = rows.activeOnly().sortedForDisplay()
         GoalsUiState(
             isLoading = false,

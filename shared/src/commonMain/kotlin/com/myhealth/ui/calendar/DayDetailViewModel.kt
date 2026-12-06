@@ -8,6 +8,7 @@ import com.myhealth.domain.engine.calendar.LinkProposal
 import com.myhealth.domain.engine.cycle.CycleEngine
 import com.myhealth.domain.model.CalendarDay
 import com.myhealth.domain.model.CycleStatus
+import com.myhealth.domain.model.DailyWellness
 import com.myhealth.domain.model.EventOccurrence
 import com.myhealth.domain.model.LinkMethod
 import com.myhealth.domain.model.PlannedStatus
@@ -15,6 +16,7 @@ import com.myhealth.domain.repository.CalendarRepository
 import com.myhealth.domain.repository.CycleRepository
 import com.myhealth.domain.repository.PlanRepository
 import com.myhealth.domain.repository.VideoSessions
+import com.myhealth.domain.repository.WellnessRepository
 import com.myhealth.domain.util.Outcome
 import com.myhealth.resources.*
 import com.myhealth.sync.SyncScheduler
@@ -26,6 +28,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -48,17 +51,21 @@ class DayDetailViewModel(
     private val savedState: SavedStateHandle,
     /** P26.5: a reopened / skipped session drops its video estimate. */
     private val videoSessions: VideoSessions? = null,
+    private val wellnessRepo: WellnessRepository? = null,
 ) : ViewModel() {
 
     private val dayFlow: StateFlow<Long> = savedState.getStateFlow(KEY_DAY, initialDay)
     private val pendingDelete = MutableStateFlow<Long?>(null)
     private val pendingDeleteRecurring = MutableStateFlow(false)
     private val linkSheetOccurrence = MutableStateFlow<EventOccurrence?>(null)
+    private val showWellnessDialog = MutableStateFlow(false)
     private val message = MutableStateFlow<UiMessage?>(null)
 
     private val dayData: Flow<CalendarDay> = dayFlow.flatMapLatest { day -> calendarRepo.observeDay(day) }
     private val proposals: Flow<List<LinkProposal>> =
         dayFlow.flatMapLatest { day -> calendarRepo.observeLinkProposals(day, day) }
+    private val wellnessFlow: Flow<DailyWellness?> =
+        dayFlow.flatMapLatest { day -> wellnessRepo?.observeByDay(day) ?: flowOf(null) }
 
     /** The "Cycle" line's source (P11.3): the day's status, computed straight from
      * [com.myhealth.domain.engine.cycle.CycleEngine] — reactive to both the shown day and the
@@ -71,10 +78,15 @@ class DayDetailViewModel(
         }
     }
 
-    private val extras: Flow<UiExtras> =
-        combine(pendingDelete, linkSheetOccurrence, message) { pending, linkSheet, msg ->
-            UiExtras(pending, linkSheet, msg)
-        }
+    private val extras: Flow<UiExtras> = combine(
+        pendingDelete,
+        linkSheetOccurrence,
+        message,
+        wellnessFlow,
+        showWellnessDialog,
+    ) { pending, linkSheet, msg, wellness, showWellness ->
+        UiExtras(pending, linkSheet, msg, wellness, showWellness)
+    }
 
     val state: StateFlow<DayDetailUiState> =
         combine(dayFlow, dayData, proposals, extras, cycle) { day, data, props, extra, cyc ->
@@ -89,6 +101,8 @@ class DayDetailViewModel(
                 message = extra.message,
                 cycleTrackingEnabled = cyc.trackingEnabled,
                 cycleStatus = cyc.status,
+                wellness = extra.wellness,
+                showWellnessDialog = extra.showWellnessDialog,
             )
         }.stateIn(
             viewModelScope,
@@ -205,9 +219,30 @@ class DayDetailViewModel(
         message.value = null
     }
 
+    fun openWellnessDialog() {
+        showWellnessDialog.value = true
+    }
+
+    fun dismissWellnessDialog() {
+        showWellnessDialog.value = false
+    }
+
+    fun saveWellness(wellness: DailyWellness) {
+        val repo = wellnessRepo ?: return
+        val day = dayFlow.value
+        viewModelScope.launch {
+            repo.upsert(wellness.copy(day = day))
+            showWellnessDialog.value = false
+            syncScheduler.requestLoadRecompute(day)
+            message.value = UiMessage.of(Res.string.wellness_saved_msg)
+        }
+    }
+
     private data class UiExtras(
         val pendingDelete: Long?,
         val linkSheetOccurrence: EventOccurrence?,
         val message: UiMessage?,
+        val wellness: DailyWellness?,
+        val showWellnessDialog: Boolean,
     )
 }

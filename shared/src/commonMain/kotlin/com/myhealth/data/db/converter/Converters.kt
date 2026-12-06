@@ -15,6 +15,7 @@ import com.myhealth.domain.model.LoadMethod
 import com.myhealth.domain.model.MealSlot
 import com.myhealth.domain.model.MeasureBasis
 import com.myhealth.domain.model.NeatLevel
+import com.myhealth.domain.model.OverrideKind
 import com.myhealth.domain.model.PlanStatus
 import com.myhealth.domain.model.PlannedStatus
 import com.myhealth.domain.model.QuantityUnit
@@ -27,6 +28,7 @@ import com.myhealth.domain.model.SportType
 import com.myhealth.domain.model.SessionType
 import com.myhealth.domain.model.SuggestionStatus
 import com.myhealth.domain.model.TrainingPhase
+import com.myhealth.domain.model.WellnessStatus
 
 private const val LOG_TAG = "MyHealth"
 
@@ -258,6 +260,22 @@ class Converters {
     @TypeConverter
     fun toImportKind(value: String): ImportKind =
         decode(value, ImportKind.entries.toTypedArray(), ImportKind.FIT_FILE)
+
+    // ---- Wellness / overrides (Plan 05, DB v18) ----------------------------------------------
+
+    @TypeConverter
+    fun fromWellnessStatus(value: WellnessStatus): String = value.name
+
+    @TypeConverter
+    fun toWellnessStatus(value: String): WellnessStatus =
+        decode(value, WellnessStatus.entries.toTypedArray(), WellnessStatus.HEALTHY)
+
+    @TypeConverter
+    fun fromOverrideKind(value: OverrideKind): String = value.name
+
+    @TypeConverter
+    fun toOverrideKind(value: String): OverrideKind =
+        decode(value, OverrideKind.entries.toTypedArray(), OverrideKind.MANUAL_DELOAD)
 
     // ---- List<String> <-> CSV ----------------------------------------------------------------
 
