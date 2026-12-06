@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -49,6 +50,7 @@ fun QuantityEditor(
     onChipClick: (QuickChip) -> Unit,
     onAdd: () -> Unit,
     onDismiss: () -> Unit,
+    onAddToBasket: (() -> Unit)? = null,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState()) {
         Column(
@@ -98,9 +100,18 @@ fun QuantityEditor(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text(stringResource(Res.string.action_cancel)) }
-                Button(onClick = onAdd, enabled = canAdd, modifier = Modifier.weight(1f)) {
-                    Text(stringResource(Res.string.quantity_add_button))
+                if (onAddToBasket != null) {
+                    OutlinedButton(onClick = onAddToBasket, enabled = canAdd, modifier = Modifier.weight(1f)) {
+                        Text(stringResource(Res.string.quantity_add_to_basket))
+                    }
+                    Button(onClick = onAdd, enabled = canAdd, modifier = Modifier.weight(1f)) {
+                        Text(stringResource(Res.string.quantity_log_now))
+                    }
+                } else {
+                    TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text(stringResource(Res.string.action_cancel)) }
+                    Button(onClick = onAdd, enabled = canAdd, modifier = Modifier.weight(1f)) {
+                        Text(stringResource(Res.string.quantity_add_button))
+                    }
                 }
             }
         }

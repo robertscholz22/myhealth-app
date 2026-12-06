@@ -216,6 +216,9 @@ class RoomNutritionRepository(
     override fun observeWaterLogs(day: Long): Flow<List<WaterLog>> =
         nutritionDao.observeWaterDay(day).map { rows -> rows.map { it.toDomain() } }
 
+    override fun observeWaterRange(fromDay: Long, toDay: Long): Flow<List<WaterLog>> =
+        nutritionDao.observeWaterRange(fromDay, toDay).map { rows -> rows.map { it.toDomain() } }
+
     override suspend fun addWater(day: Long, ml: Int, atMinuteOfDay: Int?): Outcome<Long> =
         withContext(ioDispatcher) {
             if (ml <= 0) {
@@ -228,6 +231,20 @@ class RoomNutritionRepository(
                 nutritionDao.upsertWater(
                     WaterLog(id = 0L, day = day, atMinuteOfDay = atMinuteOfDay, ml = ml).toEntity(),
                 )
+            }
+        }
+
+    override suspend fun updateWater(id: Long, ml: Int): Outcome<Unit> =
+        withContext(ioDispatcher) {
+            if (ml <= 0) {
+                return@withContext Outcome.Err(AppError.Validation("ml", "Amount must be positive."))
+            }
+            if (ml > MAX_WATER_ML) {
+                return@withContext Outcome.Err(AppError.Validation("ml", "That is more than 5 litres."))
+            }
+            runCatchingApp {
+                val existing = nutritionDao.getWaterById(id) ?: return@runCatchingApp
+                nutritionDao.upsertWater(existing.copy(ml = ml))
             }
         }
 

@@ -5,6 +5,8 @@ import com.myhealth.data.db.dao.MealDao
 import com.myhealth.data.db.entity.IngredientEntity
 import com.myhealth.data.db.entity.MealLogEntity
 import com.myhealth.data.db.entity.MealLogItemEntity
+import com.myhealth.data.db.entity.MealTemplateEntity
+import com.myhealth.data.db.entity.MealTemplateItemEntity
 import com.myhealth.data.mapper.toDomain
 import com.myhealth.domain.engine.nutrition.MealMath
 import com.myhealth.domain.engine.nutrition.MealQuantity
@@ -12,6 +14,8 @@ import com.myhealth.domain.model.MacroTotals
 import com.myhealth.domain.model.MealSlot
 import com.myhealth.domain.model.QuantityUnit
 import com.myhealth.domain.repository.MealItemInput
+import com.myhealth.domain.repository.QuickAddInput
+import com.myhealth.domain.repository.SaveSlotTemplateResult
 import com.myhealth.domain.util.AppError
 import com.myhealth.domain.util.Outcome
 import com.myhealth.domain.util.runCatchingApp
@@ -167,6 +171,192 @@ class MealLogWriter(
             if (source.items.isNotEmpty()) {
                 mealDao.upsertItems(source.items.map { it.copy(id = 0L, mealLogId = newId) })
             }
+        }
+    }
+
+    /** Plan 03 Task 3.1: logs an ad-hoc entry (`ingredientId = null`) without creating an ingredient. */
+    suspend fun logQuickAdd(
+        day: Long,
+        slot: MealSlot,
+        input: QuickAddInput,
+        atMinuteOfDay: Int?,
+    ): Outcome<Long> {
+        val trimmed = input.name.trim()
+        if (trimmed.isBlank()) {
+            return Outcome.Err(AppError.Validation("name", "Name is required."))
+        }
+        if (input.kcal < 0.0 || input.proteinG < 0.0 || input.carbsG < 0.0 || input.fatG < 0.0) {
+            return Outcome.Err(AppError.Validation("kcal", "Nutrition values cannot be negative."))
+        }
+        return runCatchingApp {
+            val now = clock.millis()
+            val logId = mealDao.upsert(
+                MealLogEntity(
+                    day = day,
+                    atMinuteOfDay = atMinuteOfDay,
+                    slot = slot,
+                    name = trimmed,
+                    templateId = null,
+                    note = input.note?.trim()?.ifBlank { null },
+                    createdAtMillis = now,
+                    updatedAtMillis = now,
+                ),
+            )
+            mealDao.upsertItem(
+                MealLogItemEntity(
+                    mealLogId = logId,
+                    ingredientId = null,
+                    nameSnapshot = trimmed,
+                    quantity = 1.0,
+                    unit = QuantityUnit.SERVING,
+                    kcal = input.kcal,
+                    proteinG = input.proteinG,
+                    carbsG = input.carbsG,
+                    sugarG = 0.0,
+                    fatG = input.fatG,
+                    satFatG = 0.0,
+                    fiberG = 0.0,
+                    saltG = 0.0,
+                ),
+            )
+            logId
+        }
+    }
+
+    /** Plan 03 Task 3.3: copies all logs from one slot onto a target day/slot verbatim. */
+    suspend fun copySlot(
+        fromDay: Long,
+        fromSlot: MealSlot,
+        toDay: Long,
+        toSlot: MealSlot,
+    ): Outcome<Int> = runCatchingApp {
+        val logs = mealDao.getSlotFull(fromDay, fromSlot)
+        val now = clock.millis()
+        logs.forEach { source ->
+            val newId = mealDao.upsert(
+                source.log.copy(
+                    id = 0L,
+                    day = toDay,
+                    slot = toSlot,
+                    createdAtMillis = now,
+                    updatedAtMillis = now,
+                ),
+            )
+            if (source.items.isNotEmpty()) {
+                mealDao.upsertItems(source.items.map { it.copy(id = 0L, mealLogId = newId) })
+            }
+        }
+        logs.size
+    }
+
+    /** Plan 03 Task 3.3: moves a meal log to another day and/or slot. */
+    suspend fun moveMeal(mealLogId: Long, targetDay: Long, targetSlot: MealSlot): Outcome<Unit> = runCatchingApp {
+        val log = mealDao.getById(mealLogId) ?: return@runCatchingApp
+        mealDao.upsert(log.copy(day = targetDay, slot = targetSlot, updatedAtMillis = clock.millis()))
+    }
+
+    /** Plan 03 Task 3.3: moves a single logged item into a new log on [targetSlot] of the same day. */
+    suspend fun moveItem(itemId: Long, targetSlot: MealSlot): Outcome<Unit> = runCatchingApp {
+        val item = mealDao.getItemById(itemId) ?: return@runCatchingApp
+        val sourceLog = mealDao.getById(item.mealLogId) ?: return@runCatchingApp
+        if (sourceLog.slot == targetSlot) return@runCatchingApp
+        val now = clock.millis()
+        val remaining = mealDao.countItemsFor(sourceLog.id) - 1
+        if (remaining <= 0) {
+            mealDao.upsert(sourceLog.copy(slot = targetSlot, updatedAtMillis = now))
+        } else {
+            val newLogId = mealDao.upsert(
+                MealLogEntity(
+                    day = sourceLog.day,
+                    atMinuteOfDay = sourceLog.atMinuteOfDay,
+                    slot = targetSlot,
+                    name = item.nameSnapshot,
+                    templateId = null,
+                    note = sourceLog.note,
+                    createdAtMillis = now,
+                    updatedAtMillis = now,
+                ),
+            )
+            mealDao.upsertItem(item.copy(mealLogId = newLogId))
+            touch(sourceLog.id)
+        }
+    }
+
+    /** Plan 03 Task 3.3: updates meal metadata (title, time, note). */
+    suspend fun updateMealMeta(
+        mealLogId: Long,
+        name: String?,
+        atMinuteOfDay: Int?,
+        note: String?,
+    ): Outcome<Unit> = runCatchingApp {
+        val log = mealDao.getById(mealLogId) ?: return@runCatchingApp
+        mealDao.upsert(
+            log.copy(
+                name = name?.trim()?.ifBlank { null },
+                atMinuteOfDay = atMinuteOfDay,
+                note = note?.trim()?.ifBlank { null },
+                updatedAtMillis = clock.millis(),
+            ),
+        )
+    }
+
+    /** Plan 03 Task 3.3: removes every meal log in [slot] on [day]. */
+    suspend fun clearSlot(day: Long, slot: MealSlot): Outcome<Unit> = runCatchingApp {
+        mealDao.deleteSlot(day, slot)
+    }
+
+    /**
+     * Plan 03 Task 3.3: converts ingredient-backed items logged in [slot] on [day] into a new
+     * [com.myhealth.domain.model.MealTemplate]. Quick-add items (`ingredientId == null`) cannot be
+     * stored in a template and are skipped, with their count returned in [SaveSlotTemplateResult].
+     */
+    suspend fun saveSlotAsTemplate(
+        day: Long,
+        slot: MealSlot,
+        templateName: String,
+        servings: Double,
+    ): Outcome<SaveSlotTemplateResult> {
+        val trimmed = templateName.trim()
+        if (trimmed.isBlank()) {
+            return Outcome.Err(AppError.Validation("name", "Name is required."))
+        }
+        if (servings <= 0.0) {
+            return Outcome.Err(AppError.Validation("servings", "Servings must be above zero."))
+        }
+        val logs = mealDao.getSlotFull(day, slot)
+        val allItems = logs.flatMap { it.items }
+        val backed = allItems.filter { it.ingredientId != null }
+        val skipped = allItems.size - backed.size
+        if (backed.isEmpty()) {
+            return Outcome.Err(
+                AppError.Validation("items", "Only ingredient-backed items can be saved as a template."),
+            )
+        }
+        return runCatchingApp {
+            val now = clock.millis()
+            val tplEntity = MealTemplateEntity(
+                name = trimmed,
+                defaultSlot = slot,
+                note = null,
+                isFavorite = false,
+                useCount = 0,
+                lastUsedAtMillis = null,
+                archived = false,
+                createdAtMillis = now,
+                updatedAtMillis = now,
+                servings = servings,
+            )
+            val tplItems = backed.mapIndexed { idx, item ->
+                MealTemplateItemEntity(
+                    templateId = 0L,
+                    ingredientId = item.ingredientId!!,
+                    quantity = item.quantity,
+                    unit = item.unit,
+                    sortOrder = idx,
+                )
+            }
+            val id = mealDao.replaceTemplate(tplEntity, tplItems)
+            SaveSlotTemplateResult(templateId = id, skippedQuickAddCount = skipped)
         }
     }
 

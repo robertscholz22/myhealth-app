@@ -14,6 +14,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -65,6 +67,9 @@ fun MealTemplateEditScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenCopy: (com.myhealth.domain.share.ShareRef) -> Unit = {},
+    onNewIngredient: (() -> Unit)? = null,
+    pickedIngredientId: Long? = null,
+    onPickedIngredientConsumed: () -> Unit = {},
 ) {
     val share = com.myhealth.ui.share.rememberShareCard(
         if (id > 0) com.myhealth.domain.share.ShareRef(com.myhealth.domain.share.ShareKind.MEAL, id.toString()) else null,
@@ -75,6 +80,12 @@ fun MealTemplateEditScreen(
     }
     val state by vm.state.collectAsStateWithLifecycle()
 
+    LaunchedEffect(pickedIngredientId) {
+        if (pickedIngredientId != null && pickedIngredientId > 0L) {
+            vm.addIngredientById(pickedIngredientId)
+            onPickedIngredientConsumed()
+        }
+    }
     LaunchedEffect(state.saved, state.deleted) {
         if (state.saved || state.deleted) onBack()
     }
@@ -123,6 +134,7 @@ fun MealTemplateEditScreen(
                     onQuantityChange = vm::setItemQuantity,
                     onUnitChange = vm::setItemUnit,
                     onRemoveItem = vm::removeItem,
+                    onMoveItem = vm::moveItem,
                     onAddItemClick = vm::openPicker,
                     onSave = vm::save,
                 ),
@@ -134,11 +146,19 @@ fun MealTemplateEditScreen(
     }
 
     if (state.pickerOpen) {
+        val addedCounts = state.draft.items.groupingBy { it.ingredientId }.eachCount()
         IngredientPickerSheet(
             query = state.pickerQuery,
             results = state.pickerResults,
+            addedCounts = addedCounts,
             onQueryChange = vm::setPickerQuery,
             onSelect = vm::addIngredient,
+            onNewIngredient = onNewIngredient?.let { openNew ->
+                {
+                    vm.closePicker()
+                    openNew()
+                }
+            },
             onDismiss = vm::closePicker,
         )
     }
@@ -166,6 +186,7 @@ data class TemplateEditActions(
     val onRemoveItem: (Int) -> Unit,
     val onAddItemClick: () -> Unit,
     val onSave: () -> Unit,
+    val onMoveItem: (Int, Int) -> Unit = { _, _ -> },
 )
 
 @Composable
@@ -249,6 +270,10 @@ private fun MealTemplateEditContent(
                 state.draft.items.forEachIndexed { index, item ->
                     TemplateItemRow(
                         item = item,
+                        canMoveUp = index > 0,
+                        canMoveDown = index < state.draft.items.lastIndex,
+                        onMoveUp = { actions.onMoveItem(index, -1) },
+                        onMoveDown = { actions.onMoveItem(index, 1) },
                         onQuantityChange = { value -> actions.onQuantityChange(index, value) },
                         onUnitChange = { unit -> actions.onUnitChange(index, unit) },
                         onRemove = { actions.onRemoveItem(index) },
@@ -292,6 +317,10 @@ private fun MealTemplateEditContent(
 @Composable
 private fun TemplateItemRow(
     item: TemplateItemDraft,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
     onQuantityChange: (Double?) -> Unit,
     onUnitChange: (QuantityUnit) -> Unit,
     onRemove: () -> Unit,
@@ -303,6 +332,12 @@ private fun TemplateItemRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(text = item.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            IconButton(onClick = onMoveUp, enabled = canMoveUp) {
+                Icon(Icons.Filled.ArrowUpward, contentDescription = stringResource(Res.string.mealtpl_move_up_cd))
+            }
+            IconButton(onClick = onMoveDown, enabled = canMoveDown) {
+                Icon(Icons.Filled.ArrowDownward, contentDescription = stringResource(Res.string.mealtpl_move_down_cd))
+            }
             IconButton(onClick = onRemove) {
                 Icon(Icons.Filled.Delete, contentDescription = stringResource(Res.string.mealtpl_remove_item_cd, item.name))
             }
@@ -346,8 +381,10 @@ private fun TemplateItemRow(
 private fun IngredientPickerSheet(
     query: String,
     results: List<Ingredient>,
+    addedCounts: Map<Long, Int>,
     onQueryChange: (String) -> Unit,
     onSelect: (Ingredient) -> Unit,
+    onNewIngredient: (() -> Unit)?,
     onDismiss: () -> Unit,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState()) {
@@ -359,6 +396,11 @@ private fun IngredientPickerSheet(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
+            if (onNewIngredient != null) {
+                TextButton(onClick = onNewIngredient) {
+                    Text(stringResource(Res.string.mealtpl_picker_new_ingredient))
+                }
+            }
             if (results.isEmpty()) {
                 Text(
                     text = stringResource(Res.string.mealtpl_picker_empty),
@@ -368,9 +410,21 @@ private fun IngredientPickerSheet(
             }
             LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
                 items(results, key = { it.id }) { ingredient ->
+                    val count = addedCounts[ingredient.id] ?: 0
                     ListItem(
                         headlineContent = { Text(ingredient.name) },
                         supportingContent = ingredient.brand?.takeIf { it.isNotBlank() }?.let { { Text(it) } },
+                        trailingContent = if (count > 0) {
+                            {
+                                Text(
+                                    text = stringResource(Res.string.mealtpl_picker_added_count, count),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        } else {
+                            null
+                        },
                         modifier = Modifier.fillMaxWidth().clickable { onSelect(ingredient) },
                     )
                     HorizontalDivider()

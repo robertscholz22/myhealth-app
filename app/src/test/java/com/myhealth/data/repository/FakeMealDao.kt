@@ -9,6 +9,7 @@ import com.myhealth.data.db.entity.MealTemplateEntity
 import com.myhealth.data.db.entity.MealTemplateItemEntity
 import com.myhealth.data.db.relation.MealLogWithItems
 import com.myhealth.data.db.relation.MealTemplateWithItems
+import com.myhealth.domain.model.MealSlot
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -64,6 +65,20 @@ internal class FakeMealDao : MealDao {
     override suspend fun getDayFull(day: Long): List<MealLogWithItems> =
         logs.value.filter { it.day == day }.sortedWith(compareBy({ it.atMinuteOfDay }, { it.id }))
             .map { log -> MealLogWithItems(log, items.value.filter { it.mealLogId == log.id }) }
+
+    override suspend fun getSlotFull(day: Long, slot: MealSlot): List<MealLogWithItems> =
+        logs.value.filter { it.day == day && it.slot == slot }
+            .sortedWith(compareBy({ it.atMinuteOfDay }, { it.id }))
+            .map { log -> MealLogWithItems(log, items.value.filter { it.mealLogId == log.id }) }
+
+    override suspend fun deleteSlot(day: Long, slot: MealSlot) {
+        val ids = logs.value.filter { it.day == day && it.slot == slot }.map { it.id }.toSet()
+        logs.value = logs.value.filterNot { it.id in ids }
+        items.value = items.value.filterNot { it.mealLogId in ids }
+    }
+
+    override suspend fun latestItemForIngredient(ingredientId: Long): MealLogItemEntity? =
+        items.value.filter { it.ingredientId == ingredientId }.maxByOrNull { it.id }
 
     override suspend fun upsertItems(items: List<MealLogItemEntity>) {
         items.forEach { upsertItem(it) }

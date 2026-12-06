@@ -72,6 +72,15 @@ internal class FakeNutritionDao : NutritionDao {
     override fun observeWaterDay(day: Long): Flow<List<WaterLogEntity>> =
         water.map { rows -> rows.filter { it.day == day }.sortedBy { it.atMinuteOfDay ?: 0 } }
 
+    override fun observeWaterRange(fromDay: Long, toDay: Long): Flow<List<WaterLogEntity>> =
+        water.map { rows ->
+            rows.filter { it.day in fromDay..toDay }
+                .sortedWith(compareBy({ it.day }, { it.atMinuteOfDay ?: 0 }))
+        }
+
+    override suspend fun getWaterById(id: Long): WaterLogEntity? =
+        water.value.firstOrNull { it.id == id }
+
     override fun observeWaterTotal(day: Long): Flow<Int> =
         water.map { rows -> rows.filter { it.day == day }.sumOf { it.ml } }
 

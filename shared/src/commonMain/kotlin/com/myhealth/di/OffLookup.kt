@@ -8,9 +8,11 @@ import com.myhealth.domain.util.AppError
 import com.myhealth.domain.util.Outcome
 import com.myhealth.ui.camera.ScanDraft
 
-/** Barcode → prefilled draft, so the scan and the manual "Look up barcode" paths share one call. */
+/** Barcode & text search → prefilled draft(s) from Open Food Facts (P4.10, Plan 03 Task 3.4). */
 interface OffLookup {
     suspend fun lookup(barcode: String): Outcome<ScanDraft>
+
+    suspend fun search(query: String, limit: Int = 20): Outcome<List<ScanDraft>> = Outcome.Ok(emptyList())
 }
 
 /** [OffLookup] backed by the real [OffClient]. */
@@ -19,17 +21,23 @@ class OffProductLookup(private val client: OffClient) : OffLookup {
     override suspend fun lookup(barcode: String): Outcome<ScanDraft> =
         when (val result = client.fetch(barcode)) {
             is Outcome.Err -> result
-            is Outcome.Ok -> Outcome.Ok(
-                ScanDraft(
-                    facts = result.value.facts,
-                    imagePath = null,
-                    name = result.value.name.orEmpty(),
-                    brand = result.value.brand.orEmpty(),
-                    barcode = result.value.barcode,
-                    source = ScanDraft.SOURCE_OFF,
-                ),
-            )
+            is Outcome.Ok -> Outcome.Ok(result.value.toDraft())
         }
+
+    override suspend fun search(query: String, limit: Int): Outcome<List<ScanDraft>> =
+        when (val result = client.search(query, limit)) {
+            is Outcome.Err -> result
+            is Outcome.Ok -> Outcome.Ok(result.value.map { it.toDraft() })
+        }
+
+    private fun com.myhealth.data.off.OffProduct.toDraft(): ScanDraft = ScanDraft(
+        facts = facts,
+        imagePath = null,
+        name = name.orEmpty(),
+        brand = brand.orEmpty(),
+        barcode = barcode,
+        source = ScanDraft.SOURCE_OFF,
+    )
 }
 
 /**

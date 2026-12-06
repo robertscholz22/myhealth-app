@@ -13,9 +13,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
@@ -23,16 +26,22 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.myhealth.resources.*
@@ -83,6 +92,16 @@ fun MealTemplatesScreen(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.action_back))
                     }
                 },
+                actions = {
+                    if (state.rows.isNotEmpty()) {
+                        IconButton(onClick = vm::openShoppingList) {
+                            Icon(
+                                Icons.Filled.ShoppingCart,
+                                contentDescription = stringResource(Res.string.mealtpl_shopping_list_cd),
+                            )
+                        }
+                    }
+                },
             )
         },
         snackbarHost = { SnackbarHost(snackbar) },
@@ -95,6 +114,7 @@ fun MealTemplatesScreen(
         MealTemplatesContent(
             state = state,
             actions = MealTemplateListActions(
+                onQueryChange = vm::setQuery,
                 onOpen = onEditTemplate,
                 onToggleFavorite = vm::toggleFavorite,
                 onLogNow = vm::openLogNow,
@@ -105,6 +125,16 @@ fun MealTemplatesScreen(
                 onConfirmLogNow = vm::confirmLogNow,
             ),
             modifier = Modifier.fillMaxSize().padding(innerPadding),
+        )
+    }
+
+    if (state.shoppingOpen) {
+        ShoppingListSheet(
+            rows = state.rows,
+            servingsByTemplate = state.shoppingServings,
+            items = state.shoppingItems,
+            onAdjustServings = vm::adjustShoppingServings,
+            onDismiss = vm::closeShoppingList,
         )
     }
 }
@@ -119,6 +149,7 @@ data class MealTemplateListActions(
     val onSetLogServings: (Double?) -> Unit,
     val onCancelLogNow: () -> Unit,
     val onConfirmLogNow: () -> Unit,
+    val onQueryChange: (String) -> Unit = {},
 )
 
 @Composable
@@ -128,7 +159,17 @@ private fun MealTemplatesContent(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier) {
-        if (state.rows.isEmpty()) {
+        if (state.rows.isNotEmpty()) {
+            OutlinedTextField(
+                value = state.query,
+                onValueChange = actions.onQueryChange,
+                label = { Text(stringResource(Res.string.mealtpl_search_label)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        }
+        val visible = state.filteredRows
+        if (visible.isEmpty()) {
             EmptyState(
                 title = stringResource(Res.string.addfood_empty_templates_title),
                 message = stringResource(Res.string.mealtpl_empty_message),
@@ -137,7 +178,7 @@ private fun MealTemplatesContent(
         } else {
             val badges = com.myhealth.ui.share.shareBadges(com.myhealth.domain.share.ShareKind.MEAL)
             LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp)) {
-                items(state.rows, key = { it.template.id }) { row ->
+                items(visible, key = { it.template.id }) { row ->
                     TemplateListRow(
                         row = row,
                         badge = badges[row.template.id.toString()],
@@ -244,6 +285,115 @@ private fun LogNowDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.action_cancel)) } },
     )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ShoppingListSheet(
+    rows: List<TemplateRow>,
+    servingsByTemplate: Map<Long, Double>,
+    items: List<com.myhealth.domain.engine.nutrition.ShoppingListItem>,
+    onAdjustServings: (Long, Double) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var checked by remember { mutableStateOf(emptySet<String>()) }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState()) {
+        LazyColumn(
+            modifier = Modifier.fillMaxWidth().heightIn(max = 560.dp).padding(horizontal = 16.dp),
+            contentPadding = PaddingValues(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            item {
+                Text(
+                    text = stringResource(Res.string.shopping_list_title),
+                    style = MaterialTheme.typography.titleLarge,
+                )
+            }
+            item {
+                Text(
+                    text = stringResource(Res.string.shopping_list_pick_templates),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            items(rows, key = { "tpl-${it.template.id}" }) { row ->
+                val count = servingsByTemplate[row.template.id] ?: 0.0
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = row.template.name,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = { onAdjustServings(row.template.id, -1.0) },
+                            enabled = count > 0.0,
+                        ) {
+                            Icon(Icons.Filled.Remove, contentDescription = null)
+                        }
+                        Text(
+                            text = stringResource(Res.string.shopping_list_servings_short, fmtServings(count)),
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                        IconButton(onClick = { onAdjustServings(row.template.id, 1.0) }) {
+                            Icon(Icons.Filled.Add, contentDescription = null)
+                        }
+                    }
+                }
+            }
+            item {
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                Text(
+                    text = stringResource(Res.string.shopping_list_items_heading),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            if (items.isEmpty()) {
+                item {
+                    Text(
+                        text = stringResource(Res.string.shopping_list_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                items(items, key = { "shop-${it.ingredientId}-${it.unit.name}" }) { item ->
+                    val key = "${item.ingredientId}-${item.unit.name}"
+                    val isChecked = key in checked
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                checked = if (isChecked) checked - key else checked + key
+                            },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(
+                            checked = isChecked,
+                            onCheckedChange = { on ->
+                                checked = if (on) checked + key else checked - key
+                            },
+                        )
+                        Text(
+                            text = item.name,
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = com.myhealth.ui.nutrition.quantityLabel(item.quantity, item.unit),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 
 /**

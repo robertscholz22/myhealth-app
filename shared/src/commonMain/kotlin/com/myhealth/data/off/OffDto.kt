@@ -24,8 +24,17 @@ data class OffResponse(
 )
 
 @Serializable
+data class OffSearchResponse(
+    val count: Int = 0,
+    val products: List<OffProductDto> = emptyList(),
+)
+
+@Serializable
 data class OffProductDto(
+    val code: String? = null,
     @SerialName("product_name") val productName: String? = null,
+    @SerialName("product_name_de") val productNameDe: String? = null,
+    @SerialName("product_name_en") val productNameEn: String? = null,
     val brands: String? = null,
     /** Net quantity as printed, e.g. `"500 ml"` or `"1 kg"`. */
     val quantity: String? = null,

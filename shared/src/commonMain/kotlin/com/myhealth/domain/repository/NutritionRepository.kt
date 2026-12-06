@@ -32,7 +32,11 @@ interface NutritionRepository {
 
     fun observeWaterLogs(day: Long): Flow<List<WaterLog>>
 
+    fun observeWaterRange(fromDay: Long, toDay: Long): Flow<List<WaterLog>> = kotlinx.coroutines.flow.flowOf(emptyList())
+
     suspend fun addWater(day: Long, ml: Int, atMinuteOfDay: Int?): Outcome<Long>
+
+    suspend fun updateWater(id: Long, ml: Int): Outcome<Unit> = Outcome.Ok(Unit)
 
     suspend fun deleteWater(id: Long): Outcome<Unit>
 }

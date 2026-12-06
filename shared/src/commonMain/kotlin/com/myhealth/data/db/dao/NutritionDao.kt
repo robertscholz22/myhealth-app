@@ -42,6 +42,12 @@ interface NutritionDao {
     @Query("SELECT * FROM water_log WHERE day = :day ORDER BY atMinuteOfDay ASC")
     fun observeWaterDay(day: Long): Flow<List<WaterLogEntity>>
 
+    @Query("SELECT * FROM water_log WHERE day BETWEEN :fromDay AND :toDay ORDER BY day ASC, atMinuteOfDay ASC")
+    fun observeWaterRange(fromDay: Long, toDay: Long): Flow<List<WaterLogEntity>>
+
+    @Query("SELECT * FROM water_log WHERE id = :id")
+    suspend fun getWaterById(id: Long): WaterLogEntity?
+
     @Query("SELECT COALESCE(SUM(ml), 0) FROM water_log WHERE day = :day")
     fun observeWaterTotal(day: Long): Flow<Int>
 

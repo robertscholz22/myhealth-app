@@ -12,6 +12,7 @@ import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
+import io.ktor.http.encodeURLParameter
 import io.ktor.http.isSuccess
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
@@ -59,6 +60,25 @@ class OffClient(
         }
     }
 
+    /** Text search against Open Food Facts, sharing the same token bucket and User-Agent (Plan 03 Task 3.4). */
+    suspend fun search(query: String, limit: Int = 20): Outcome<List<OffProduct>> = withContext(io) {
+        val trimmed = query.trim()
+        if (trimmed.isBlank()) {
+            return@withContext Outcome.Ok(emptyList())
+        }
+        if (!throttle.tryAcquire()) {
+            return@withContext Outcome.Err(AppError.Network(THROTTLED, null))
+        }
+        val safeLimit = limit.coerceIn(1, 50)
+        val encoded = trimmed.encodeURLParameter()
+        val url = "$baseUrl/cgi/search.pl?search_terms=$encoded&search_simple=1&action=process&json=1" +
+            "&page_size=$safeLimit&fields=$SEARCH_FIELDS"
+        when (val body = execute(url, userAgent(contact()))) {
+            is Outcome.Err -> body
+            is Outcome.Ok -> parseSearch(body.value)
+        }
+    }
+
     private suspend fun contact(): String =
         settings.settings.first().offUserAgentContact.trim().ifBlank { NO_CONTACT }
 
@@ -90,9 +110,19 @@ class OffClient(
         return Outcome.Ok(product)
     }
 
+    private fun parseSearch(body: String): Outcome<List<OffProduct>> {
+        val decoded = try {
+            OFF_JSON.decodeFromString<OffSearchResponse>(body)
+        } catch (e: SerializationException) {
+            return Outcome.Err(AppError.Parse("off-product", e.message ?: "Unreadable response"))
+        }
+        return Outcome.Ok(OffMapper.toSearchProducts(decoded))
+    }
+
     companion object {
         const val BASE_URL = "https://world.openfoodfacts.org"
-        const val FIELDS = "product_name,brands,quantity,serving_size,image_url,nutriments"
+        const val FIELDS = "product_name,product_name_de,product_name_en,brands,quantity,serving_size,image_url,nutriments"
+        const val SEARCH_FIELDS = "code,$FIELDS"
 
         /** `AppError.Network` codes this client produces on top of real HTTP status codes. */
         const val NOT_FOUND = 404

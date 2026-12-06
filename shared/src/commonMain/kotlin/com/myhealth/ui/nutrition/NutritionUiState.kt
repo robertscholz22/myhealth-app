@@ -41,7 +41,24 @@ data class QuantityEdit(
     val units: List<QuantityUnit>,
 )
 
-/** ViewModel state for [NutritionScreen] (PLAN §4.2 Nutrition diary, P4.5). */
+/** Dialog state for saving a logged slot as a reusable [com.myhealth.domain.model.MealTemplate] (Plan 03). */
+data class SaveSlotTemplateDraft(
+    val slot: MealSlot,
+    val name: String,
+    val servings: Double? = 1.0,
+)
+
+/** Target being moved to another slot/day (Plan 03 Task 3.3). */
+sealed interface MoveTarget {
+    val currentSlot: MealSlot
+    data class Meal(val mealLogId: Long, val day: Long, override val currentSlot: MealSlot) : MoveTarget
+    data class Item(val itemId: Long, override val currentSlot: MealSlot) : MoveTarget
+}
+
+/** Primary slots always shown expanded; empty optional slots collapse into quick-add chips (Plan 03). */
+val PRIMARY_MEAL_SLOTS: Set<MealSlot> = setOf(MealSlot.BREAKFAST, MealSlot.LUNCH, MealSlot.DINNER)
+
+/** ViewModel state for [NutritionScreen] (PLAN §4.2 Nutrition diary, P4.5, Plan 03). */
 data class NutritionUiState(
     val isLoading: Boolean = true,
     val day: Long = 0L,
@@ -53,14 +70,29 @@ data class NutritionUiState(
     /** Sum of the day's `water_log` rows (P4.13). */
     val waterMl: Int = 0,
     val waterLogs: List<WaterLog> = emptyList(),
-    /** The custom-amount dialog of the water card: `null` when closed. */
+    /** The custom-amount (or edit-entry) dialog of the water card. */
     val waterDraftMl: Double? = null,
+    val waterEditingId: Long? = null,
     val waterDialogOpen: Boolean = false,
+    /** Plan 03: confirmation dialog when copying yesterday onto a non-empty day. */
+    val copyYesterdayConfirmOpen: Boolean = false,
+    /** Plan 03: save slot as template dialog. */
+    val saveTemplateDraft: SaveSlotTemplateDraft? = null,
+    /** Plan 03: move meal or item dialog. */
+    val moveTarget: MoveTarget? = null,
     val message: UiMessage? = null,
 ) {
     val date: LocalDate get() = day.epochDayDate()
 
     val hasAnyMeal: Boolean get() = sections.any { !it.isEmpty }
+
+    /** Primary slots plus any optional slot that already has logged items. */
+    val visibleSections: List<SlotSection>
+        get() = sections.filter { it.slot in PRIMARY_MEAL_SLOTS || !it.isEmpty }
+
+    /** Empty optional slots shown as compact quick-add chips. */
+    val collapsedOptionalSlots: List<MealSlot>
+        get() = sections.filter { it.slot !in PRIMARY_MEAL_SLOTS && it.isEmpty }.map { it.slot }
 }
 
 /** Sums the denormalised snapshots of [items] — they are already absolute values (§2.2.5). */

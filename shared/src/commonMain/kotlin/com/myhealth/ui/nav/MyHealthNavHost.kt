@@ -49,6 +49,7 @@ import com.myhealth.ui.meals.MealTemplatesScreen
 import com.myhealth.ui.more.MoreScreen
 import com.myhealth.ui.nutrition.AddFoodScreen
 import com.myhealth.ui.nutrition.NutritionScreen
+import com.myhealth.ui.nutrition.NutritionTrendsScreen
 import com.myhealth.ui.onboarding.OnboardingScreen
 import com.myhealth.ui.running.RunningPrsScreen
 import com.myhealth.ui.settings.BackupScreen
@@ -181,6 +182,7 @@ fun MyHealthNavHost(
                                 navController.navigate(AddFoodRoute(epochDay = day, slot = slot.name))
                             },
                             onBack = null,
+                            onOpenTrends = { navController.navigate(NutritionTrendsRoute) },
                         )
                     }
                     composable<TrainingRoute> {
@@ -278,6 +280,9 @@ fun MyHealthNavHost(
                     }
 
                     // ---- nutrition ----------------------------------------------------------
+                    composable<NutritionTrendsRoute> {
+                        NutritionTrendsScreen(onBack = { navController.popBackStack() })
+                    }
                     composable<NutritionDayRoute> { entry ->
                         val route = entry.toRoute<NutritionDayRoute>()
                         NutritionScreen(
@@ -286,6 +291,7 @@ fun MyHealthNavHost(
                                 navController.navigate(AddFoodRoute(epochDay = day, slot = slot.name))
                             },
                             onBack = { navController.popBackStack() },
+                            onOpenTrends = { navController.navigate(NutritionTrendsRoute) },
                         )
                     }
                     composable<AddFoodRoute> { entry ->
@@ -298,6 +304,9 @@ fun MyHealthNavHost(
                             onBack = { navController.popBackStack() },
                             onScan = { navController.navigate(ScanRoute(returnResult = true)) },
                             onNewIngredient = { navController.navigate(IngredientEditRoute(returnResult = true)) },
+                            onOpenOffDraft = { code ->
+                                navController.navigate(IngredientEditRoute(barcode = code, returnResult = true))
+                            },
                             pickedIngredientId = picked,
                             onPickedIngredientConsumed = { entry.savedStateHandle[CREATED_INGREDIENT_KEY] = null },
                         )
@@ -373,7 +382,16 @@ fun MyHealthNavHost(
                     }
                     composable<MealTemplateEditRoute> { entry ->
                         val route = entry.toRoute<MealTemplateEditRoute>()
-                        MealTemplateEditScreen(id = route.id, onBack = { navController.popBackStack() }, onOpenCopy = navController::openShareCopy)
+                        val picked by entry.savedStateHandle.getStateFlow<Long?>(CREATED_INGREDIENT_KEY, null)
+                            .collectAsStateWithLifecycle()
+                        MealTemplateEditScreen(
+                            id = route.id,
+                            onBack = { navController.popBackStack() },
+                            onOpenCopy = navController::openShareCopy,
+                            onNewIngredient = { navController.navigate(IngredientEditRoute(returnResult = true)) },
+                            pickedIngredientId = picked,
+                            onPickedIngredientConsumed = { entry.savedStateHandle[CREATED_INGREDIENT_KEY] = null },
+                        )
                     }
 
                     // ---- body / load / goals -------------------------------------------------

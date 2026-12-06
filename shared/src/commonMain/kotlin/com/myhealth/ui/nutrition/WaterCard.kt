@@ -1,5 +1,6 @@
 package com.myhealth.ui.nutrition
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -7,6 +8,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -16,16 +19,20 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import com.myhealth.resources.*
-import com.myhealth.ui.common.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.myhealth.domain.model.NutritionTarget
 import com.myhealth.domain.model.WaterLog
+import com.myhealth.resources.*
 import com.myhealth.ui.common.NumberField
 import com.myhealth.ui.common.SectionCard
+import com.myhealth.ui.common.stringResource
 import com.myhealth.ui.common.zeroPad
 import com.myhealth.ui.theme.MyHealthTheme
 
@@ -37,12 +44,13 @@ data class WaterActions(
     val onAdd: (Int) -> Unit,
     val onOpenCustom: () -> Unit,
     val onDelete: (Long) -> Unit,
+    val onEdit: (WaterLog) -> Unit = {},
 )
 
 /**
- * Water logging for the shown day (PLAN P4.13): the day total against the target's `waterMl`, a
- * progress bar, the +250 / +500 ml quick buttons plus a custom amount, and the day's entries with
- * a delete affordance.
+ * Water logging for the shown day (PLAN P4.13, Plan 03 Task 3.3):
+ * compact card with progress bar, quick buttons, and individual drinks collapsed behind a toggle
+ * so Breakfast starts high on the screen. Tapping a drink edits its amount.
  */
 @Composable
 fun WaterCard(
@@ -52,7 +60,29 @@ fun WaterCard(
     actions: WaterActions,
     modifier: Modifier = Modifier,
 ) {
-    SectionCard(title = stringResource(Res.string.water_title), modifier = modifier) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    SectionCard(
+        title = stringResource(Res.string.water_title),
+        modifier = modifier,
+        action = if (logs.isNotEmpty()) {
+            {
+                TextButton(onClick = { expanded = !expanded }) {
+                    val label = if (logs.size == 1) {
+                        stringResource(Res.string.water_drinks_toggle_one)
+                    } else {
+                        stringResource(Res.string.water_drinks_toggle_many, logs.size)
+                    }
+                    Text(label)
+                    Icon(
+                        imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                        contentDescription = null,
+                    )
+                }
+            }
+        } else {
+            null
+        },
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -80,42 +110,49 @@ fun WaterCard(
             }
             OutlinedButton(onClick = actions.onOpenCustom) { Text(stringResource(Res.string.water_custom_button)) }
         }
-        logs.forEach { log ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(Res.string.water_entry_row, waterEntryTime(log), log.ml),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                IconButton(onClick = { actions.onDelete(log.id) }) {
-                    Icon(Icons.Filled.Delete, contentDescription = stringResource(Res.string.water_delete_drink_cd))
+        if (expanded) {
+            logs.forEach { log ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { actions.onEdit(log) }
+                        .padding(vertical = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(Res.string.water_entry_row, waterEntryTime(log), log.ml),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    IconButton(onClick = { actions.onDelete(log.id) }) {
+                        Icon(Icons.Filled.Delete, contentDescription = stringResource(Res.string.water_delete_drink_cd))
+                    }
                 }
             }
-        }
-        if (logs.isEmpty()) {
-            Text(
-                text = stringResource(Res.string.water_empty_message),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }
 
-/** The custom-amount dialog behind the card's "Custom" button. */
+/** The custom-amount (or edit-entry) dialog behind the card's "Custom" button or row tap. */
 @Composable
 fun WaterAmountDialog(
     amountMl: Double?,
     onAmountChange: (Double?) -> Unit,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
+    isEdit: Boolean = false,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(Res.string.water_dialog_title)) },
+        title = {
+            Text(
+                if (isEdit) {
+                    stringResource(Res.string.water_edit_dialog_title)
+                } else {
+                    stringResource(Res.string.water_dialog_title)
+                },
+            )
+        },
         text = {
             NumberField(
                 label = stringResource(Res.string.water_millilitres_label),
@@ -124,7 +161,11 @@ fun WaterAmountDialog(
                 decimals = 0,
             )
         },
-        confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(Res.string.quantity_add_button)) } },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(if (isEdit) stringResource(Res.string.action_save) else stringResource(Res.string.quantity_add_button))
+            }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.action_cancel)) } },
     )
 }
@@ -155,12 +196,6 @@ private fun WaterCardPreview() {
                     WaterLog(id = 1L, day = 20_000L, atMinuteOfDay = 7 * 60 + 20, ml = 500),
                     WaterLog(id = 2L, day = 20_000L, atMinuteOfDay = 12 * 60, ml = 1000),
                 ),
-                actions = WaterActions(onAdd = {}, onOpenCustom = {}, onDelete = {}),
-            )
-            WaterCard(
-                target = null,
-                totalMl = 0,
-                logs = emptyList(),
                 actions = WaterActions(onAdd = {}, onOpenCustom = {}, onDelete = {}),
             )
         }

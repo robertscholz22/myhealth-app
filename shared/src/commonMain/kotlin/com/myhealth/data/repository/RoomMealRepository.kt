@@ -12,6 +12,8 @@ import com.myhealth.domain.model.MealTemplate
 import com.myhealth.domain.model.QuantityUnit
 import com.myhealth.domain.repository.MealItemInput
 import com.myhealth.domain.repository.MealRepository
+import com.myhealth.domain.repository.QuickAddInput
+import com.myhealth.domain.repository.SaveSlotTemplateResult
 import com.myhealth.domain.util.AppError
 import com.myhealth.domain.util.Outcome
 import com.myhealth.domain.util.runCatchingApp
@@ -78,6 +80,54 @@ class RoomMealRepository(
 
     override suspend fun copyDay(fromDay: Long, toDay: Long): Outcome<Unit> =
         withContext(ioDispatcher) { writer.copyDay(fromDay, toDay) }
+
+    override suspend fun logQuickAdd(
+        day: Long,
+        slot: MealSlot,
+        input: QuickAddInput,
+        atMinuteOfDay: Int?,
+    ): Outcome<Long> = withContext(ioDispatcher) {
+        writer.logQuickAdd(day, slot, input, atMinuteOfDay)
+    }
+
+    override suspend fun lastLoggedQuantity(ingredientId: Long): Pair<Double, QuantityUnit>? =
+        withContext(ioDispatcher) {
+            mealDao.latestItemForIngredient(ingredientId)?.let { it.quantity to it.unit }
+        }
+
+    override suspend fun copySlot(
+        fromDay: Long,
+        fromSlot: MealSlot,
+        toDay: Long,
+        toSlot: MealSlot,
+    ): Outcome<Int> = withContext(ioDispatcher) {
+        writer.copySlot(fromDay, fromSlot, toDay, toSlot)
+    }
+
+    override suspend fun moveMeal(mealLogId: Long, targetDay: Long, targetSlot: MealSlot): Outcome<Unit> =
+        withContext(ioDispatcher) { writer.moveMeal(mealLogId, targetDay, targetSlot) }
+
+    override suspend fun moveItem(itemId: Long, targetSlot: MealSlot): Outcome<Unit> =
+        withContext(ioDispatcher) { writer.moveItem(itemId, targetSlot) }
+
+    override suspend fun updateMealMeta(
+        mealLogId: Long,
+        name: String?,
+        atMinuteOfDay: Int?,
+        note: String?,
+    ): Outcome<Unit> = withContext(ioDispatcher) { writer.updateMealMeta(mealLogId, name, atMinuteOfDay, note) }
+
+    override suspend fun clearSlot(day: Long, slot: MealSlot): Outcome<Unit> =
+        withContext(ioDispatcher) { writer.clearSlot(day, slot) }
+
+    override suspend fun saveSlotAsTemplate(
+        day: Long,
+        slot: MealSlot,
+        templateName: String,
+        servings: Double,
+    ): Outcome<SaveSlotTemplateResult> = withContext(ioDispatcher) {
+        writer.saveSlotAsTemplate(day, slot, templateName, servings)
+    }
 
     // ---- templates -------------------------------------------------------------------------------
 

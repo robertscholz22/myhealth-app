@@ -1,27 +1,41 @@
 package com.myhealth.ui.nutrition
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -30,9 +44,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import com.myhealth.resources.*
-import com.myhealth.ui.common.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -40,8 +53,12 @@ import com.myhealth.di.rememberVm
 import com.myhealth.domain.model.Ingredient
 import com.myhealth.domain.model.MealSlot
 import com.myhealth.domain.model.MealTemplate
+import com.myhealth.resources.*
 import com.myhealth.ui.calendar.displayName
+import com.myhealth.ui.camera.ScanDraft
 import com.myhealth.ui.common.EmptyState
+import com.myhealth.ui.common.NumberField
+import com.myhealth.ui.common.stringResource
 import com.myhealth.ui.ingredients.basisLabel
 import com.myhealth.ui.meals.ServingsEatenField
 import com.myhealth.ui.meals.fmtServings
@@ -49,10 +66,9 @@ import com.myhealth.ui.theme.MyHealthTheme
 import kotlin.math.roundToInt
 
 /**
- * Add food to one day + slot (PLAN §4.2 Add food, P4.6). Tabs: Recents · Favorites · Search ·
- * Templates · Scan — picking the Scan tab navigates to `ScanRoute` (the camera itself is P4.8)
- * rather than switching the list, so the tab row stays the single entry point for "where does the
- * next item come from".
+ * Add food to one day + slot (PLAN §4.2 Add food, P4.6, Plan 03):
+ * Recents · Favorites · Search (with Open Food Facts text search) · Templates · Quick add · Scan,
+ * plus a multi-item staging basket at the bottom so logging a multi-item meal takes one trip.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -63,11 +79,12 @@ fun AddFoodScreen(
     onScan: () -> Unit,
     onNewIngredient: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenOffDraft: (String?) -> Unit = { onNewIngredient() },
     pickedIngredientId: Long? = null,
     onPickedIngredientConsumed: () -> Unit = {},
 ) {
     val vm = rememberVm { graph ->
-        AddFoodViewModel(epochDay, slot, graph.mealRepo, graph.ingredientRepo)
+        AddFoodViewModel(epochDay, slot, graph.mealRepo, graph.ingredientRepo, graph.offLookup, graph.draftStore)
     }
     val state by vm.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
@@ -103,14 +120,33 @@ fun AddFoodScreen(
                 },
             )
         },
+        bottomBar = {
+            if (state.basket.isNotEmpty()) {
+                BasketBar(
+                    entries = state.basket,
+                    totals = state.basketTotals,
+                    isSaving = state.isSaving,
+                    onRemove = vm::removeFromBasket,
+                    onLogAll = vm::logBasket,
+                )
+            }
+        },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { innerPadding ->
         AddFoodContent(
             state = state,
             onTabSelected = { tab -> if (tab == AddFoodTab.SCAN) onScan() else vm.setTab(tab) },
             onQueryChange = vm::setQuery,
+            onTemplateQueryChange = vm::setTemplateQuery,
             onSelectIngredient = vm::select,
             onLogTemplate = vm::openTemplate,
+            onSearchOff = vm::searchOpenFoodFacts,
+            onPickOffDraft = { draft ->
+                vm.stageOffDraft(draft)
+                onOpenOffDraft(draft.barcode.ifBlank { null })
+            },
+            onUpdateQuickAdd = vm::updateQuickAdd,
+            onLogQuickAdd = vm::logQuickAdd,
             modifier = Modifier.fillMaxSize().padding(innerPadding),
         )
     }
@@ -128,6 +164,7 @@ fun AddFoodScreen(
             onUnitChange = vm::setUnit,
             onChipClick = vm::applyChip,
             onAdd = vm::add,
+            onAddToBasket = vm::addToBasket,
             onDismiss = vm::cancelSelection,
         )
     }
@@ -162,8 +199,13 @@ private fun AddFoodContent(
     state: AddFoodUiState,
     onTabSelected: (AddFoodTab) -> Unit,
     onQueryChange: (String) -> Unit,
+    onTemplateQueryChange: (String) -> Unit,
     onSelectIngredient: (Ingredient) -> Unit,
     onLogTemplate: (MealTemplate) -> Unit,
+    onSearchOff: () -> Unit,
+    onPickOffDraft: (ScanDraft) -> Unit,
+    onUpdateQuickAdd: ((QuickAddDraft) -> QuickAddDraft) -> Unit,
+    onLogQuickAdd: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier) {
@@ -176,18 +218,282 @@ private fun AddFoodContent(
                 )
             }
         }
-        if (state.tab == AddFoodTab.SEARCH) {
-            OutlinedTextField(
-                value = state.query,
-                onValueChange = onQueryChange,
-                label = { Text(stringResource(Res.string.addfood_search_label)) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth().padding(16.dp),
+        when (state.tab) {
+            AddFoodTab.SEARCH -> {
+                OutlinedTextField(
+                    value = state.query,
+                    onValueChange = onQueryChange,
+                    label = { Text(stringResource(Res.string.addfood_search_label)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                )
+                SearchIngredientList(
+                    state = state,
+                    onSelect = onSelectIngredient,
+                    onSearchOff = onSearchOff,
+                    onPickOffDraft = onPickOffDraft,
+                )
+            }
+            AddFoodTab.TEMPLATES -> {
+                OutlinedTextField(
+                    value = state.templateQuery,
+                    onValueChange = onTemplateQueryChange,
+                    label = { Text(stringResource(Res.string.addfood_template_search_label)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                )
+                TemplateList(state = state, onLogTemplate = onLogTemplate)
+            }
+            AddFoodTab.QUICK_ADD -> {
+                QuickAddForm(
+                    draft = state.quickAdd,
+                    canSave = state.canLogQuickAdd,
+                    onUpdate = onUpdateQuickAdd,
+                    onSave = onLogQuickAdd,
+                )
+            }
+            else -> IngredientList(state = state, onSelect = onSelectIngredient)
+        }
+    }
+}
+
+@Composable
+private fun BasketBar(
+    entries: List<BasketEntry>,
+    totals: com.myhealth.domain.model.MacroTotals,
+    isSaving: Boolean,
+    onRemove: (Long) -> Unit,
+    onLogAll: () -> Unit,
+) {
+    Surface(
+        tonalElevation = 4.dp,
+        shadowElevation = 4.dp,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                entries.forEach { entry ->
+                    InputChip(
+                        selected = false,
+                        onClick = { onRemove(entry.id) },
+                        label = {
+                            Text("${entry.ingredient.name} (${quantityLabel(entry.quantity, entry.unit)})")
+                        },
+                        trailingIcon = {
+                            Icon(
+                                Icons.Filled.Close,
+                                contentDescription = stringResource(Res.string.addfood_basket_remove_cd),
+                                modifier = Modifier.size(16.dp),
+                            )
+                        },
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val summary = if (entries.size == 1) {
+                    stringResource(
+                        Res.string.addfood_basket_summary_one,
+                        roundHalfUp(totals.kcal),
+                        totals.proteinG,
+                    )
+                } else {
+                    stringResource(
+                        Res.string.addfood_basket_summary,
+                        entries.size,
+                        roundHalfUp(totals.kcal),
+                        totals.proteinG,
+                    )
+                }
+                Text(text = summary, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                Button(onClick = onLogAll, enabled = !isSaving) {
+                    Text(stringResource(Res.string.addfood_basket_log_all))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickAddForm(
+    draft: QuickAddDraft,
+    canSave: Boolean,
+    onUpdate: ((QuickAddDraft) -> QuickAddDraft) -> Unit,
+    onSave: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = stringResource(Res.string.addfood_quick_helper),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        OutlinedTextField(
+            value = draft.name,
+            onValueChange = { v -> onUpdate { it.copy(name = v) } },
+            label = { Text(stringResource(Res.string.addfood_quick_name_label)) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        NumberField(
+            label = stringResource(Res.string.addfood_quick_kcal_label),
+            value = draft.kcal,
+            onValueChange = { v -> onUpdate { it.copy(kcal = v) } },
+            decimals = 0,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            NumberField(
+                label = stringResource(Res.string.addfood_quick_protein_label),
+                value = draft.proteinG,
+                onValueChange = { v -> onUpdate { it.copy(proteinG = v) } },
+                decimals = 1,
+                modifier = Modifier.weight(1f),
+            )
+            NumberField(
+                label = stringResource(Res.string.addfood_quick_carbs_label),
+                value = draft.carbsG,
+                onValueChange = { v -> onUpdate { it.copy(carbsG = v) } },
+                decimals = 1,
+                modifier = Modifier.weight(1f),
             )
         }
-        when (state.tab) {
-            AddFoodTab.TEMPLATES -> TemplateList(state = state, onLogTemplate = onLogTemplate)
-            else -> IngredientList(state = state, onSelect = onSelectIngredient)
+        NumberField(
+            label = stringResource(Res.string.addfood_quick_fat_label),
+            value = draft.fatG,
+            onValueChange = { v -> onUpdate { it.copy(fatG = v) } },
+            decimals = 1,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = draft.note,
+            onValueChange = { v -> onUpdate { it.copy(note = v) } },
+            label = { Text(stringResource(Res.string.addfood_quick_note_label)) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Button(
+            onClick = onSave,
+            enabled = canSave,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(stringResource(Res.string.addfood_quick_save_button))
+        }
+    }
+}
+
+@Composable
+private fun SearchIngredientList(
+    state: AddFoodUiState,
+    onSelect: (Ingredient) -> Unit,
+    onSearchOff: () -> Unit,
+    onPickOffDraft: (ScanDraft) -> Unit,
+) {
+    val canSearchOff = state.query.trim().length >= 2
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 16.dp),
+    ) {
+        if (state.ingredients.isEmpty() && state.offResults.isEmpty() && !state.offSearching) {
+            item {
+                EmptyState(
+                    title = stringResource(Res.string.addfood_empty_search_title),
+                    message = stringResource(Res.string.addfood_empty_ingredients_message),
+                    modifier = Modifier.padding(16.dp),
+                )
+            }
+        }
+        items(state.ingredients, key = { "local-${it.id}" }) { ingredient ->
+            IngredientRow(ingredient = ingredient, onSelect = { onSelect(ingredient) })
+            HorizontalDivider()
+        }
+        if (canSearchOff) {
+            item {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = onSearchOff,
+                        enabled = !state.offSearching,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        if (state.offSearching) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Text(
+                                text = stringResource(Res.string.addfood_off_searching),
+                                modifier = Modifier.padding(start = 8.dp),
+                            )
+                        } else {
+                            Icon(Icons.Filled.Search, contentDescription = null)
+                            Text(
+                                text = stringResource(Res.string.addfood_off_search_button),
+                                modifier = Modifier.padding(start = 8.dp),
+                            )
+                        }
+                    }
+                    state.offError?.let { err ->
+                        Text(
+                            text = err,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            }
+        }
+        if (state.offResults.isNotEmpty()) {
+            item {
+                Text(
+                    text = stringResource(Res.string.addfood_off_section_title),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                )
+            }
+            items(state.offResults.size, key = { idx -> "off-$idx-${state.offResults[idx].barcode}" }) { idx ->
+                val hit = state.offResults[idx]
+                ListItem(
+                    headlineContent = { Text(hit.name) },
+                    supportingContent = hit.brand.takeIf { it.isNotBlank() }?.let { { Text(it) } },
+                    trailingContent = hit.facts.energyKcal.value?.let { kcal ->
+                        {
+                            Text(
+                                stringResource(Res.string.addfood_kcal_value, kcal.roundToInt()),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().clickable { onPickOffDraft(hit) },
+                )
+                HorizontalDivider()
+            }
+        } else if (state.offSearchedQuery != null && !state.offSearching && state.offError == null) {
+            item {
+                Text(
+                    text = stringResource(Res.string.addfood_off_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
         }
     }
 }
@@ -208,24 +514,29 @@ private fun IngredientList(state: AddFoodUiState, onSelect: (Ingredient) -> Unit
     }
     LazyColumn(modifier = Modifier.fillMaxSize()) {
         items(state.ingredients, key = { it.id }) { ingredient ->
-            ListItem(
-                headlineContent = { Text(ingredient.name) },
-                supportingContent = {
-                    val brand = ingredient.brand
-                    val basis = ingredient.basisLabel()
-                    Text(if (brand.isNullOrBlank()) basis else "$brand · $basis")
-                },
-                trailingContent = {
-                    Text(
-                        stringResource(Res.string.addfood_kcal_value, ingredient.kcal.roundToInt()),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                },
-                modifier = Modifier.fillMaxWidth().clickable { onSelect(ingredient) },
-            )
+            IngredientRow(ingredient = ingredient, onSelect = { onSelect(ingredient) })
             HorizontalDivider()
         }
     }
+}
+
+@Composable
+private fun IngredientRow(ingredient: Ingredient, onSelect: () -> Unit) {
+    ListItem(
+        headlineContent = { Text(ingredient.name) },
+        supportingContent = {
+            val brand = ingredient.brand
+            val basis = ingredient.basisLabel()
+            Text(if (brand.isNullOrBlank()) basis else "$brand · $basis")
+        },
+        trailingContent = {
+            Text(
+                stringResource(Res.string.addfood_kcal_value, ingredient.kcal.roundToInt()),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        },
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onSelect),
+    )
 }
 
 @Composable
@@ -239,28 +550,33 @@ private fun TemplateList(state: AddFoodUiState, onLogTemplate: (MealTemplate) ->
         return
     }
     LazyColumn(modifier = Modifier.fillMaxSize()) {
-        items(state.templates, key = { it.id }) { template ->
+        items(state.templates, key = { it.template.id }) { row ->
+            val template = row.template
+            val perServing = row.perServing
             ListItem(
                 headlineContent = { Text(template.name) },
                 supportingContent = {
-                    Text(
-                        // POLISH-45: "1 ingredients".
-                        when {
-                            template.servings == 1.0 && template.items.size == 1 ->
-                                stringResource(Res.string.addfood_template_item_count_one)
-                            template.servings == 1.0 ->
-                                stringResource(Res.string.addfood_template_item_count, template.items.size)
-                            template.items.size == 1 -> stringResource(
-                                Res.string.addfood_template_item_count_one_servings,
-                                fmtServings(template.servings),
-                            )
-                            else -> stringResource(
-                                Res.string.addfood_template_item_count_servings,
-                                template.items.size,
-                                fmtServings(template.servings),
-                            )
-                        },
+                    val countText = when {
+                        template.servings == 1.0 && template.items.size == 1 ->
+                            stringResource(Res.string.addfood_template_item_count_one)
+                        template.servings == 1.0 ->
+                            stringResource(Res.string.addfood_template_item_count, template.items.size)
+                        template.items.size == 1 -> stringResource(
+                            Res.string.addfood_template_item_count_one_servings,
+                            fmtServings(template.servings),
+                        )
+                        else -> stringResource(
+                            Res.string.addfood_template_item_count_servings,
+                            template.items.size,
+                            fmtServings(template.servings),
+                        )
+                    }
+                    val macroText = stringResource(
+                        Res.string.addfood_template_per_serving,
+                        roundHalfUp(perServing.kcal),
+                        perServing.proteinG,
                     )
+                    Text("$macroText · $countText")
                 },
                 modifier = Modifier.fillMaxWidth().clickable { onLogTemplate(template) },
             )
@@ -277,8 +593,13 @@ private fun AddFoodContentPreview() {
             state = AddFoodUiState(day = 20_000L, slot = MealSlot.LUNCH, tab = AddFoodTab.RECENTS),
             onTabSelected = {},
             onQueryChange = {},
+            onTemplateQueryChange = {},
             onSelectIngredient = {},
             onLogTemplate = {},
+            onSearchOff = {},
+            onPickOffDraft = {},
+            onUpdateQuickAdd = {},
+            onLogQuickAdd = {},
         )
     }
 }

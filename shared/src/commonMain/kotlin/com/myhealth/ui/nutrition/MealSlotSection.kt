@@ -23,8 +23,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import com.myhealth.resources.*
-import com.myhealth.ui.common.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -33,14 +31,17 @@ import com.myhealth.domain.model.MealLog
 import com.myhealth.domain.model.MealLogItem
 import com.myhealth.domain.model.MealSlot
 import com.myhealth.domain.model.QuantityUnit
+import com.myhealth.resources.*
 import com.myhealth.ui.calendar.displayName
 import com.myhealth.ui.common.SectionCard
+import com.myhealth.ui.common.stringResource
 import com.myhealth.ui.theme.MyHealthTheme
 
 /**
- * One slot of the diary (PLAN §4.2 Nutrition diary, P4.5): its logged items, the per-slot totals
- * and the "+ Add" entry point into `AddFoodRoute`. Tapping an item row opens the quantity dialog;
- * the row's overflow deletes the item, and a named meal's overflow deletes the whole log.
+ * One slot of the diary (PLAN §4.2 Nutrition diary, P4.5, Plan 03):
+ * - Suppresses redundant header when a single-item [MealLog] has `name == item.nameSnapshot`.
+ * - Adds slot-level overflow menu: copy yesterday's slot, save as template, clear slot.
+ * - Adds item/meal move actions.
  */
 @Composable
 fun MealSlotSection(
@@ -50,11 +51,38 @@ fun MealSlotSection(
     onDeleteItem: (Long) -> Unit,
     onDeleteLog: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    onCopyYesterdaySlot: (() -> Unit)? = null,
+    onSaveAsTemplate: (() -> Unit)? = null,
+    onClearSlot: (() -> Unit)? = null,
+    onMoveLog: ((MealLog) -> Unit)? = null,
+    onMoveItem: ((MealLogItem) -> Unit)? = null,
 ) {
+    val slotName = section.slot.displayName()
     SectionCard(
-        title = section.slot.displayName(),
+        title = slotName,
         modifier = modifier,
-        action = { TextButton(onClick = onAdd) { Text(stringResource(Res.string.mealslot_add_button)) } },
+        action = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onAdd) { Text(stringResource(Res.string.mealslot_add_button)) }
+                val menuActions = buildList {
+                    if (onCopyYesterdaySlot != null) {
+                        add(stringResource(Res.string.mealslot_menu_copy_yesterday, slotName) to onCopyYesterdaySlot)
+                    }
+                    if (!section.isEmpty && onSaveAsTemplate != null) {
+                        add(stringResource(Res.string.mealslot_menu_save_template) to onSaveAsTemplate)
+                    }
+                    if (!section.isEmpty && onClearSlot != null) {
+                        add(stringResource(Res.string.mealslot_menu_clear) to onClearSlot)
+                    }
+                }
+                if (menuActions.isNotEmpty()) {
+                    ItemOverflow(
+                        actions = menuActions,
+                        contentDescription = stringResource(Res.string.mealslot_menu_cd),
+                    )
+                }
+            }
+        },
     ) {
         if (section.isEmpty) {
             Text(
@@ -70,6 +98,8 @@ fun MealSlotSection(
                 onEditItem = onEditItem,
                 onDeleteItem = onDeleteItem,
                 onDeleteLog = onDeleteLog,
+                onMoveLog = onMoveLog,
+                onMoveItem = onMoveItem,
             )
         }
         Text(
@@ -79,23 +109,38 @@ fun MealSlotSection(
     }
 }
 
+/** True when [log] should show its own title header above its items (Plan 03 Task 3.2). */
+fun shouldShowMealHeader(log: MealLog): Boolean {
+    val name = log.name?.trim()?.takeIf { it.isNotBlank() } ?: return false
+    if (log.items.size == 1 && log.items.single().nameSnapshot.trim() == name) return false
+    return true
+}
+
 @Composable
 private fun MealLogBlock(
     log: MealLog,
     onEditItem: (MealLogItem) -> Unit,
     onDeleteItem: (Long) -> Unit,
     onDeleteLog: (Long) -> Unit,
+    onMoveLog: ((MealLog) -> Unit)? = null,
+    onMoveItem: ((MealLogItem) -> Unit)? = null,
 ) {
-    val name = log.name?.takeIf { it.isNotBlank() }
-    if (name != null) {
+    if (shouldShowMealHeader(log)) {
+        val name = log.name!!.trim()
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(text = name, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            val actions = buildList {
+                if (onMoveLog != null) {
+                    add(stringResource(Res.string.mealslot_move_meal) to { onMoveLog(log) })
+                }
+                add(stringResource(Res.string.mealslot_remove_meal) to { onDeleteLog(log.id) })
+            }
             ItemOverflow(
-                actions = listOf(stringResource(Res.string.mealslot_remove_meal) to { onDeleteLog(log.id) }),
+                actions = actions,
                 contentDescription = stringResource(Res.string.mealslot_meal_actions_cd),
             )
         }
@@ -105,12 +150,18 @@ private fun MealLogBlock(
             item = item,
             onClick = { onEditItem(item) },
             onDelete = { onDeleteItem(item.id) },
+            onMove = onMoveItem?.let { move -> { move(item) } },
         )
     }
 }
 
 @Composable
-private fun ItemRow(item: MealLogItem, onClick: () -> Unit, onDelete: () -> Unit) {
+private fun ItemRow(
+    item: MealLogItem,
+    onClick: () -> Unit,
+    onDelete: () -> Unit,
+    onMove: (() -> Unit)? = null,
+) {
     Row(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -122,8 +173,13 @@ private fun ItemRow(item: MealLogItem, onClick: () -> Unit, onDelete: () -> Unit
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            val subtitle = if (item.ingredientId == null && item.quantity == 1.0 && item.unit == QuantityUnit.SERVING) {
+                stringResource(Res.string.mealslot_quick_add_badge)
+            } else {
+                quantityLabel(item.quantity, item.unit)
+            }
             Text(
-                text = quantityLabel(item.quantity, item.unit),
+                text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -132,8 +188,12 @@ private fun ItemRow(item: MealLogItem, onClick: () -> Unit, onDelete: () -> Unit
             text = stringResource(Res.string.mealslot_item_kcal_protein, roundHalfUp(item.kcal), item.proteinG),
             style = MaterialTheme.typography.bodySmall,
         )
+        val actions = buildList {
+            if (onMove != null) add(stringResource(Res.string.mealslot_move_item) to onMove)
+            add(stringResource(Res.string.action_delete) to onDelete)
+        }
         ItemOverflow(
-            actions = listOf(stringResource(Res.string.action_delete) to onDelete),
+            actions = actions,
             contentDescription = stringResource(Res.string.mealslot_item_actions_cd),
         )
     }

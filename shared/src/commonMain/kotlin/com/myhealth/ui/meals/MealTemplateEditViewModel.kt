@@ -91,9 +91,26 @@ class MealTemplateEditViewModel(
         draft.copy(items = draft.items.filterIndexed { i, _ -> i != index })
     }
 
+    /** Plan 03 Task 3.4: reorder template items up or down. */
+    fun moveItem(index: Int, delta: Int) = updateDraft { draft ->
+        val target = index + delta
+        if (index !in draft.items.indices || target !in draft.items.indices) return@updateDraft draft
+        val list = draft.items.toMutableList()
+        val item = list.removeAt(index)
+        list.add(target, item)
+        draft.copy(items = list)
+    }
+
+    /** Plan 03 Task 3.4: keeps the picker open so multiple ingredients can be added in one visit. */
     fun addIngredient(ingredient: Ingredient) {
-        closePicker()
         updateDraft { draft -> draft.copy(items = draft.items + itemDraftFor(ingredient)) }
+    }
+
+    /** Adds an ingredient created via the "+ New ingredient" shortcut. */
+    fun addIngredientById(ingredientId: Long) {
+        viewModelScope.launch {
+            ingredientRepo.getById(ingredientId)?.let { addIngredient(it) }
+        }
     }
 
     // ---- ingredient picker ------------------------------------------------------------------------

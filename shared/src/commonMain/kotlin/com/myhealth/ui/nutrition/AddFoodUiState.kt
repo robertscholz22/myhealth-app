@@ -1,22 +1,24 @@
 package com.myhealth.ui.nutrition
 
 import androidx.compose.runtime.Composable
-import com.myhealth.resources.*
-import com.myhealth.ui.common.stringResource
 import com.myhealth.domain.engine.nutrition.MealMath
 import com.myhealth.domain.engine.nutrition.MealQuantity
 import com.myhealth.domain.model.Ingredient
 import com.myhealth.domain.model.MacroTotals
 import com.myhealth.domain.model.MealSlot
 import com.myhealth.domain.model.MealTemplate
-import com.myhealth.ui.meals.servingsPreview
 import com.myhealth.domain.model.MeasureBasis
 import com.myhealth.domain.model.QuantityUnit
+import com.myhealth.resources.*
+import com.myhealth.ui.camera.ScanDraft
 import com.myhealth.ui.common.UiMessage
 import com.myhealth.ui.common.fmtDecimal
+import com.myhealth.ui.common.stringResource
+import com.myhealth.ui.meals.TemplateRow
+import com.myhealth.ui.meals.servingsPreview
 
-/** The Add-food tabs of §4.2 in display order; `SCAN` navigates out to `ScanRoute` (P4.8). */
-enum class AddFoodTab { RECENTS, FAVORITES, SEARCH, TEMPLATES, SCAN }
+/** The Add-food tabs of §4.2 + Plan 03 Quick Add; `SCAN` navigates out to `ScanRoute` (P4.8). */
+enum class AddFoodTab { RECENTS, FAVORITES, SEARCH, TEMPLATES, QUICK_ADD, SCAN }
 
 @Composable
 fun AddFoodTab.label(): String = when (this) {
@@ -24,6 +26,7 @@ fun AddFoodTab.label(): String = when (this) {
     AddFoodTab.FAVORITES -> stringResource(Res.string.addfood_tab_favorites)
     AddFoodTab.SEARCH -> stringResource(Res.string.addfood_tab_search)
     AddFoodTab.TEMPLATES -> stringResource(Res.string.addfood_tab_templates)
+    AddFoodTab.QUICK_ADD -> stringResource(Res.string.addfood_tab_quick_add)
     AddFoodTab.SCAN -> stringResource(Res.string.addfood_tab_scan)
 }
 
@@ -38,14 +41,43 @@ fun QuantityUnit.label(): String = when (this) {
 /** A one-tap quantity preset in [QuantityEditor] (§4.2 Add food: "quick-add chips"). */
 data class QuickChip(val label: String, val quantity: Double, val unit: QuantityUnit)
 
-/** ViewModel state for [AddFoodScreen] (PLAN §4.2 Add food, P4.6). */
+/** One staged item in the multi-item basket on [AddFoodScreen] (Plan 03, Task 3.2). */
+data class BasketEntry(
+    val id: Long,
+    val ingredient: Ingredient,
+    val quantity: Double,
+    val unit: QuantityUnit,
+    val totals: MacroTotals,
+)
+
+/** Form state for the Quick-Add tab (Plan 03, Task 3.1). */
+data class QuickAddDraft(
+    val name: String = "",
+    val kcal: Double? = null,
+    val proteinG: Double? = null,
+    val carbsG: Double? = null,
+    val fatG: Double? = null,
+    val note: String = "",
+)
+
+/** ViewModel state for [AddFoodScreen] (PLAN §4.2 Add food, P4.6, Plan 03). */
 data class AddFoodUiState(
     val day: Long,
     val slot: MealSlot,
     val tab: AddFoodTab = AddFoodTab.RECENTS,
     val query: String = "",
+    val templateQuery: String = "",
     val ingredients: List<Ingredient> = emptyList(),
-    val templates: List<MealTemplate> = emptyList(),
+    val templates: List<TemplateRow> = emptyList(),
+    /** Online Open Food Facts results for the current [query] (Plan 03 Task 3.4). */
+    val offResults: List<ScanDraft> = emptyList(),
+    val offSearching: Boolean = false,
+    val offSearchedQuery: String? = null,
+    val offError: String? = null,
+    /** Multi-item staging basket (Plan 03 Task 3.2). */
+    val basket: List<BasketEntry> = emptyList(),
+    /** Ad-hoc quick-add form (Plan 03 Task 3.1). */
+    val quickAdd: QuickAddDraft = QuickAddDraft(),
     /** Non-null while the [QuantityEditor] for this ingredient is open. */
     val selected: Ingredient? = null,
     val quantity: Double? = null,
@@ -72,7 +104,7 @@ data class AddFoodUiState(
         get() = selected?.let { validUnitsFor(it.basis, it) } ?: listOf(QuantityUnit.G)
 
     val quickChips: List<QuickChip>
-        get() = selected?.let { quickChipsFor(it) } ?: emptyList()
+        get() = selected?.let { quickChipsFor(it, unit) } ?: emptyList()
 
     /** Live macro preview of the pending item (§4.2), or `null` until a quantity is typed. */
     val preview: MacroTotals?
@@ -82,20 +114,17 @@ data class AddFoodUiState(
             return MealMath.nutrientsFor(MealQuantity(amount, unit), ingredient).totals
         }
 
+    val basketTotals: MacroTotals
+        get() = basket.fold(MacroTotals.ZERO) { acc, item -> acc + item.totals }
+
     val canAdd: Boolean get() = selected != null && (quantity ?: 0.0) > 0.0 && !isSaving
+
+    val canLogQuickAdd: Boolean
+        get() = quickAdd.name.isNotBlank() && (quickAdd.kcal ?: -1.0) >= 0.0 && !isSaving
 }
 
 /**
  * The units that make sense for an ingredient priced on [basis] (§3.7 / §4.2 Add food).
- *
- * - The basis' own mass unit is always offered: `g` for `PER_100G`, `ml` for `PER_100ML`, and
- *   `piece` for `PER_PIECE`.
- * - `PIECE` needs a `pieceGrams` to resolve to a mass at all (`MealMath` counts a piece without
- *   one as 0 g), so it is only offered when that weight is known.
- * - A `PER_PIECE` ingredient can be weighed in grams only when `pieceGrams` is known — that is
- *   the divisor `MealMath.factor` uses.
- * - `SERVING` is offered only with an explicit `servingGrams`; `MealMath`'s 100 g fallback is a
- *   safety net for old data, not something the UI should invite.
  */
 fun validUnitsFor(basis: MeasureBasis, ingredient: Ingredient): List<QuantityUnit> {
     val units = mutableListOf<QuantityUnit>()
@@ -113,11 +142,12 @@ fun validUnitsFor(basis: MeasureBasis, ingredient: Ingredient): List<QuantityUni
 }
 
 /**
- * Quick-add chips for [ingredient] (§4.2 Add food): 100 g / 100 ml of the basis' mass unit, one
- * serving when `servingGrams` is known (labelled with `servingLabel` when there is one), and one
- * piece when `pieceGrams` is known.
+ * Quick-add chips for [ingredient] (§4.2 Add food + Plan 03 fraction chips):
+ * 100 g / 100 ml of the basis' mass unit, one serving when `servingGrams` is known, one piece
+ * when `pieceGrams` is known, plus `0.5× / 1× / 1.5× / 2×` presets when [activeUnit] is `PIECE`
+ * or `SERVING`.
  */
-fun quickChipsFor(ingredient: Ingredient): List<QuickChip> {
+fun quickChipsFor(ingredient: Ingredient, activeUnit: QuantityUnit? = null): List<QuickChip> {
     val units = validUnitsFor(ingredient.basis, ingredient)
     val chips = mutableListOf<QuickChip>()
     when {
@@ -130,6 +160,11 @@ fun quickChipsFor(ingredient: Ingredient): List<QuickChip> {
         chips += QuickChip(label, 1.0, QuantityUnit.SERVING)
     }
     if (ingredient.pieceGrams != null) chips += QuickChip("1 piece", 1.0, QuantityUnit.PIECE)
+    if (activeUnit == QuantityUnit.PIECE || activeUnit == QuantityUnit.SERVING) {
+        chips += QuickChip("0.5×", 0.5, activeUnit)
+        chips += QuickChip("1.5×", 1.5, activeUnit)
+        chips += QuickChip("2×", 2.0, activeUnit)
+    }
     return chips
 }
 

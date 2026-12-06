@@ -3,6 +3,7 @@ package com.myhealth.ui.meals
 import com.myhealth.domain.engine.nutrition.MealLine
 import com.myhealth.domain.engine.nutrition.MealMath
 import com.myhealth.domain.engine.nutrition.MealQuantity
+import com.myhealth.domain.engine.nutrition.ShoppingListItem
 import com.myhealth.domain.model.Ingredient
 import com.myhealth.domain.model.MacroTotals
 import com.myhealth.domain.model.MealSlot
@@ -32,7 +33,12 @@ data class TemplateRow(
 /** ViewModel state for [MealTemplatesScreen] (PLAN §4.2 Meal templates, P4.4). */
 data class MealTemplatesUiState(
     val isLoading: Boolean = true,
+    val query: String = "",
     val rows: List<TemplateRow> = emptyList(),
+    /** Plan 03 Task 3.6: shopping list modal state. */
+    val shoppingOpen: Boolean = false,
+    val shoppingServings: Map<Long, Double> = emptyMap(),
+    val shoppingItems: List<ShoppingListItem> = emptyList(),
     /** Non-null while the "Log now" dialog is open. */
     val logTemplate: MealTemplate? = null,
     val logDay: Long = 0L,
@@ -41,6 +47,15 @@ data class MealTemplatesUiState(
     val logServings: Double? = 1.0,
     val message: UiMessage? = null,
 ) {
+    /** Filtered list matching [query]. */
+    val filteredRows: List<TemplateRow>
+        get() = if (query.isBlank()) {
+            rows
+        } else {
+            val q = query.trim()
+            rows.filter { it.template.name.contains(q, ignoreCase = true) }
+        }
+
     /** Live totals of the pending "Log now", or `null` until [logServings] is above zero. */
     val logPreview: MacroTotals?
         get() {

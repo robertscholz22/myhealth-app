@@ -43,13 +43,31 @@ object OffMapper {
         if (response.status != 1) return null
         val product = response.product ?: return null
         return OffProduct(
-            barcode = response.code?.ifBlank { null } ?: barcode,
-            name = product.productName?.trim()?.ifBlank { null },
+            barcode = response.code?.ifBlank { null } ?: product.code?.ifBlank { null } ?: barcode,
+            name = bestName(product),
             brand = product.brands?.split(',')?.firstOrNull()?.trim()?.ifBlank { null },
             imageUrl = product.imageUrl?.ifBlank { null },
             facts = toDraft(product),
         )
     }
+
+    /** Maps a search response into usable products, dropping unnamed rows (Plan 03 Task 3.4). */
+    fun toSearchProducts(response: OffSearchResponse): List<OffProduct> =
+        response.products.mapNotNull { product ->
+            val name = bestName(product) ?: return@mapNotNull null
+            OffProduct(
+                barcode = product.code?.trim().orEmpty(),
+                name = name,
+                brand = product.brands?.split(',')?.firstOrNull()?.trim()?.ifBlank { null },
+                imageUrl = product.imageUrl?.ifBlank { null },
+                facts = toDraft(product),
+            )
+        }
+
+    /** Prefers default product_name, falling back to German / English localized names (Plan 03). */
+    fun bestName(product: OffProductDto): String? =
+        listOf(product.productName, product.productNameDe, product.productNameEn)
+            .firstNotNullOfOrNull { it?.trim()?.ifBlank { null } }
 
     /** The nutriment half of [toProduct], exposed for tests that only care about the numbers. */
     fun toDraft(product: OffProductDto): NutritionFactsDraft {

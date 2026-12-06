@@ -10,6 +10,7 @@ import com.myhealth.data.db.entity.MealTemplateEntity
 import com.myhealth.data.db.entity.MealTemplateItemEntity
 import com.myhealth.data.db.relation.MealLogWithItems
 import com.myhealth.data.db.relation.MealTemplateWithItems
+import com.myhealth.domain.model.MealSlot
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -43,6 +44,16 @@ interface MealDao {
     @Transaction
     @Query("SELECT * FROM meal_log WHERE day = :day ORDER BY atMinuteOfDay ASC, id ASC")
     suspend fun getDayFull(day: Long): List<MealLogWithItems>
+
+    @Transaction
+    @Query("SELECT * FROM meal_log WHERE day = :day AND slot = :slot ORDER BY atMinuteOfDay ASC, id ASC")
+    suspend fun getSlotFull(day: Long, slot: MealSlot): List<MealLogWithItems>
+
+    @Query("DELETE FROM meal_log WHERE day = :day AND slot = :slot")
+    suspend fun deleteSlot(day: Long, slot: MealSlot)
+
+    @Query("SELECT * FROM meal_log_item WHERE ingredientId = :ingredientId ORDER BY id DESC LIMIT 1")
+    suspend fun latestItemForIngredient(ingredientId: Long): MealLogItemEntity?
 
     @Upsert
     suspend fun upsertItems(items: List<MealLogItemEntity>)
