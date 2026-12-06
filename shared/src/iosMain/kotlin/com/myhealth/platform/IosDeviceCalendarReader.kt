@@ -12,7 +12,7 @@ import platform.EventKit.EKEntityType
 import platform.EventKit.EKEvent
 import platform.EventKit.EKEventStatusCanceled
 import platform.EventKit.EKEventStore
-import platform.EventKit.EKSourceTypeLocal
+import platform.EventKit.EKSourceType
 import platform.Foundation.NSDate
 import platform.Foundation.dateWithTimeIntervalSince1970
 import platform.Foundation.timeIntervalSince1970
@@ -50,7 +50,7 @@ class IosDeviceCalendarReader(
                 DeviceCalendar(
                     id = stableId(cal.calendarIdentifier),
                     name = cal.title,
-                    isLocal = cal.source?.sourceType == EKSourceTypeLocal,
+                    isLocal = cal.source?.sourceType == EKSourceType.EKSourceTypeLocal,
                 )
             }
             .sortedBy { it.name.lowercase() }
