@@ -113,6 +113,21 @@ fun EventEditScreen(id: Long, epochDay: Long, onBack: () -> Unit, modifier: Modi
             onCancel = vm::cancelDelete,
         )
     }
+
+    if (state.pendingSaveScope) {
+        AlertDialog(
+            onDismissRequest = vm::cancelSaveScope,
+            title = { Text(stringResource(Res.string.event_dialog_save_recurring_title)) },
+            text = { Text(stringResource(Res.string.event_dialog_save_recurring_text)) },
+            confirmButton = {
+                Row {
+                    TextButton(onClick = vm::saveOccurrence) { Text(stringResource(Res.string.event_action_this_occurrence)) }
+                    TextButton(onClick = vm::saveSeries) { Text(stringResource(Res.string.event_action_whole_series)) }
+                }
+            },
+            dismissButton = { TextButton(onClick = vm::cancelSaveScope) { Text(stringResource(Res.string.action_cancel)) } },
+        )
+    }
 }
 
 @Composable

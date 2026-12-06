@@ -27,6 +27,8 @@ data class BackupUiState(
     val isRunning: Boolean = false,
     /** The mode the next import runs in; the export path ignores it. */
     val importMode: BackupMode = BackupMode.MERGE,
+    /** Opt-in: export AI & Family Sharing tokens (off by default so plain-text files stay safe). */
+    val includeCredentials: Boolean = false,
     val result: BackupResult? = null,
     val error: UiMessage? = null,
 ) {
@@ -44,12 +46,15 @@ class BackupViewModel(private val backupRepo: BackupRepository) : ViewModel() {
 
     fun setImportMode(mode: BackupMode) = _state.update { it.copy(importMode = mode) }
 
+    fun setIncludeCredentials(include: Boolean) = _state.update { it.copy(includeCredentials = include) }
+
     fun dismissError() = _state.update { it.copy(error = null) }
 
     /** The user picked (or created) a destination document: write the whole database into it. */
     fun export(uri: String?) {
         if (uri == null || _state.value.isRunning) return
-        run(isImport = false, mode = null) { backupRepo.export(uri) }
+        val includeCredentials = _state.value.includeCredentials
+        run(isImport = false, mode = null) { backupRepo.export(uri, includeCredentials) }
     }
 
     /** The user picked a backup file: apply it in the currently selected [BackupUiState.importMode]. */

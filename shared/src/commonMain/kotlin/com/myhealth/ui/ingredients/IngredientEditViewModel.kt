@@ -116,8 +116,8 @@ class IngredientEditViewModel(
         }
         viewModelScope.launch {
             _state.update { it.copy(isSaving = true, saveError = null) }
-            when (ingredientRepo.upsert(current.draft.toIngredient(clock))) {
-                is Outcome.Ok -> _state.update { it.copy(isSaving = false, saved = true) }
+            when (val res = ingredientRepo.upsert(current.draft.toIngredient(clock))) {
+                is Outcome.Ok -> _state.update { it.copy(isSaving = false, saved = true, savedId = res.value) }
                 is Outcome.Err -> _state.update {
                     it.copy(isSaving = false, saveError = UiMessage.of(Res.string.ingredient_edit_save_error))
                 }

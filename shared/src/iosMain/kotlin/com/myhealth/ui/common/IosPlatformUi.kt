@@ -17,8 +17,12 @@ import platform.UIKit.UIApplicationOpenSettingsURLString
 class IosPlatformUi(private val graph: IosAppGraph) : PlatformUi {
 
     @Composable
-    override fun ScanScreen(onBack: () -> Unit, onReview: () -> Unit, onIngredient: (barcode: String) -> Unit) =
-        IosScanScreen(onBack, onReview, onIngredient)
+    override fun ScanScreen(
+        onBack: () -> Unit,
+        onReview: () -> Unit,
+        onIngredient: (barcode: String) -> Unit,
+        onExistingIngredient: (ingredientId: Long) -> Unit,
+    ) = IosScanScreen(onBack, onReview, onIngredient, onExistingIngredient)
 
     /**
      * Shows HealthKit's own sheet (it only lists types not answered yet). The result is "all"

@@ -327,7 +327,11 @@ private fun SyncStatusBanner(state: TodayUiState, onSyncNow: () -> Unit, onOpenI
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = lastSyncedLabel(state.lastSyncSuccessAtMillis, TimeZone.currentSystemDefault()),
+                    text = lastSyncedLabel(
+                        state.lastSyncSuccessAtMillis,
+                        TimeZone.currentSystemDefault(),
+                        todayEpochDay = state.day.takeIf { it > 0L },
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Button(onClick = onSyncNow, enabled = !state.isSyncing) {

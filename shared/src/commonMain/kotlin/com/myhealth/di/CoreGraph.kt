@@ -451,6 +451,7 @@ abstract class CoreGraph : UiGraph {
             appVersion = appVersion,
             clock = clock,
             onImported = { syncScheduler.requestLoadRecompute(clock.todayEpochDay()) },
+            settingsRepo = settings,
         )
     }
 

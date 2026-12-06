@@ -7,6 +7,7 @@ import com.myhealth.di.ScanMessages
 import com.myhealth.domain.engine.label.LabelParseResult
 import com.myhealth.domain.engine.label.NutritionLabelParser
 import com.myhealth.domain.engine.label.OcrLine
+import com.myhealth.domain.repository.IngredientRepository
 import com.myhealth.platform.IosVision
 import com.myhealth.domain.util.Outcome
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,6 +28,7 @@ class IosScanViewModel(
     private val off: OffLookup,
     private val store: DraftStore,
     private val imageDir: String,
+    private val ingredientRepo: IngredientRepository? = null,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ScanUiState())
@@ -118,8 +120,15 @@ class IosScanViewModel(
         }
     }
 
-    /** A found product opens the editor prefilled; a miss offers "Enter it manually". */
+    /** Checks local active ingredients first; falls back to Open Food Facts, or "Enter it manually". */
     private suspend fun lookUp(barcode: String) {
+        val existing = ingredientRepo?.getByBarcode(barcode)?.takeIf { !it.archived }
+        if (existing != null) {
+            _state.update {
+                it.copy(isProcessing = false, isFromPhoto = false, nav = ScanNav.ExistingIngredient(existing.id))
+            }
+            return
+        }
         when (val result = off.lookup(barcode)) {
             is Outcome.Ok -> {
                 store.put(result.value)
@@ -129,7 +138,7 @@ class IosScanViewModel(
                 it.copy(
                     isProcessing = false,
                     isFromPhoto = false,
-                    lastError = ScanMessages.of(result.error),
+                    lastError = ScanMessages.of(result.error, isBarcode = true),
                     manualBarcode = barcode,
                 )
             }

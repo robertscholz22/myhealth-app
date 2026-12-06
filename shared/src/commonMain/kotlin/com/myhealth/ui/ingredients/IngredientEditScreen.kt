@@ -56,6 +56,7 @@ fun IngredientEditScreen(
     onScan: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenCopy: (com.myhealth.domain.share.ShareRef) -> Unit = {},
+    onSavedId: ((Long) -> Unit)? = null,
 ) {
     val share = com.myhealth.ui.share.rememberShareCard(
         if (id > 0) com.myhealth.domain.share.ShareRef(com.myhealth.domain.share.ShareKind.INGREDIENT, id.toString()) else null,
@@ -74,7 +75,12 @@ fun IngredientEditScreen(
     val state by vm.state.collectAsStateWithLifecycle()
 
     LaunchedEffect(state.saved, state.deleted) {
-        if (state.saved || state.deleted) onBack()
+        if (state.saved) {
+            val savedId = state.savedId
+            if (onSavedId != null && savedId != null) onSavedId(savedId) else onBack()
+        } else if (state.deleted) {
+            onBack()
+        }
     }
 
     Scaffold(

@@ -16,6 +16,7 @@ import com.myhealth.domain.model.HrZoneScheme
 import com.myhealth.domain.model.LinkMethod
 import com.myhealth.domain.model.Profile
 import com.myhealth.domain.model.RideBestKind
+import com.myhealth.domain.model.SportType
 import com.myhealth.domain.repository.ActivityRepository
 import com.myhealth.domain.repository.CalendarRepository
 import com.myhealth.domain.repository.StrengthRepository
@@ -171,6 +172,17 @@ class ActivityDetailViewModel(
 
     fun saveNote(note: String) {
         viewModelScope.launch { activityRepo.setNote(activityId, note.trim().ifBlank { null }) }
+    }
+
+    /** Plan 01: lets the user fix a misclassified sport type and recomputes load + nutrition targets. */
+    fun saveSportType(sportType: SportType) {
+        val activity = state.value.activity ?: return
+        if (activity.sportType == sportType) return
+        viewModelScope.launch {
+            activityRepo.setSportType(activityId, sportType)
+            syncScheduler.requestLoadRecompute(activity.day)
+            syncScheduler.requestTargetRecompute()
+        }
     }
 
     /** 1–10 RPE entry (§4.2 Activity detail, P5.9): pins `rpe` in `userEditedFields` (via

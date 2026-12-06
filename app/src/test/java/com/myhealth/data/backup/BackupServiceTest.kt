@@ -56,7 +56,7 @@ class BackupServiceTest {
     fun export_writes_every_table_and_reports_the_counts() = runTest {
         seed()
 
-        val summary = (service.export(URI) as Outcome.Ok).value
+        val summary = (service.export(URI, includeCredentials = true) as Outcome.Ok).value
 
         assertThat(summary.totalRows).isEqualTo(21)
         assertThat(summary.rowsWritten).isEqualTo(21)
@@ -68,9 +68,23 @@ class BackupServiceTest {
     }
 
     @Test
+    fun default_export_strips_credentials_and_tokens() = runTest {
+        seed()
+
+        val summary = (service.export(URI) as Outcome.Ok).value
+
+        assertThat(summary.totalRows).isEqualTo(19)
+        assertThat(summary.rowsPerTable).doesNotContainKey("share_config")
+        assertThat(summary.rowsPerTable).doesNotContainKey("ai_config")
+        assertThat(content.text()).doesNotContain("fake-space-token")
+        assertThat(content.text()).doesNotContain("spaceToken")
+        assertThat(content.text()).doesNotContain("refreshToken")
+    }
+
+    @Test
     fun replace_wipes_the_device_and_restores_the_backup_verbatim() = runTest {
         seed()
-        service.export(URI)
+        service.export(URI, includeCredentials = true)
         dao.activitySession.clear()
         dao.activitySession += BackupFixtures.activity(id = 99L, startAtMillis = 1L, title = "Stale")
         dao.ingredient += BackupFixtures.ingredient(id = 42L, name = "Stale food")
@@ -86,7 +100,7 @@ class BackupServiceTest {
     @Test
     fun merge_into_an_empty_database_inserts_everything_and_remaps_foreign_keys() = runTest {
         seed()
-        service.export(URI)
+        service.export(URI, includeCredentials = true)
         clearDevice()
 
         val summary = (service.import(URI, BackupMode.MERGE) as Outcome.Ok).value
@@ -191,7 +205,7 @@ class BackupServiceTest {
     @Test
     fun p27_share_links_follow_their_rows_through_a_merge() = runTest {
         seed()
-        service.export(URI)
+        service.export(URI, includeCredentials = true)
         clearDevice()
 
         service.import(URI, BackupMode.MERGE)
@@ -221,7 +235,7 @@ class BackupServiceTest {
     @Test
     fun p28_ai_links_and_changes_follow_through_replace_and_merge() = runTest {
         seed()
-        service.export(URI)
+        service.export(URI, includeCredentials = true)
         clearDevice()
 
         service.import(URI, BackupMode.REPLACE)

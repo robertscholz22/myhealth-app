@@ -47,7 +47,11 @@ import com.myhealth.ui.theme.MyHealthTheme
 import kotlinx.datetime.LocalDate
 
 @Composable
-fun OnboardingScreen(onDone: () -> Unit, modifier: Modifier = Modifier) {
+fun OnboardingScreen(
+    onDone: () -> Unit,
+    modifier: Modifier = Modifier,
+    onRestoreBackup: (() -> Unit)? = null,
+) {
     val vm = rememberVm { graph -> OnboardingViewModel(graph.profileRepo, graph.bodyRepo, graph.settings, graph.syncScheduler, graph.clock) }
     val state by vm.state.collectAsStateWithLifecycle()
 
@@ -62,6 +66,7 @@ fun OnboardingScreen(onDone: () -> Unit, modifier: Modifier = Modifier) {
         onDraftChange = vm::updateDraft,
         onBack = vm::back,
         onNext = vm::next,
+        onRestoreBackup = onRestoreBackup,
         modifier = modifier,
     )
 }
@@ -72,6 +77,7 @@ private fun OnboardingContent(
     onDraftChange: ((OnboardingDraft) -> OnboardingDraft) -> Unit,
     onBack: () -> Unit,
     onNext: () -> Unit,
+    onRestoreBackup: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val steps = OnboardingStep.entries
@@ -98,6 +104,16 @@ private fun OnboardingContent(
                     OnboardingStep.IDENTITY -> IdentityStep(state.draft, state.errors, onDraftChange)
                     OnboardingStep.BODY -> BodyStep(state.draft, state.errors, onDraftChange)
                     OnboardingStep.PREFERENCES -> PreferencesStep(state.draft, onDraftChange)
+                }
+            }
+            if (state.step == OnboardingStep.IDENTITY && onRestoreBackup != null) {
+                item {
+                    OutlinedButton(
+                        onClick = onRestoreBackup,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(stringResource(Res.string.onboarding_restore_backup))
+                    }
                 }
             }
             if (state.saveError != null) {

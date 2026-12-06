@@ -11,10 +11,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -24,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.myhealth.resources.*
 import com.myhealth.ui.common.stringResource
@@ -42,6 +45,7 @@ import com.myhealth.ui.common.NumberField
 import com.myhealth.ui.common.SCREEN_PADDING
 import com.myhealth.ui.common.SectionCard
 import com.myhealth.ui.common.charts.LineChartCard
+import com.myhealth.ui.common.rememberDeleteConfirmation
 import com.myhealth.ui.theme.MyHealthTheme
 import kotlinx.datetime.LocalDate
 
@@ -50,12 +54,15 @@ fun RunningPrsScreen(onOpenActivity: (Long) -> Unit, modifier: Modifier = Modifi
     val vm = rememberDayVm { graph -> RunningPrsViewModel(graph.runningBestRepo, graph.clock) }
     val state by vm.state.collectAsStateWithLifecycle()
 
+    val confirmDelete = rememberDeleteConfirmation(stringResource(Res.string.running_pr_delete_confirm), vm::deleteManualPr)
+
     RunningPrsContent(
         state = state,
         onOpenActivity = onOpenActivity,
         onAddClick = vm::openAddDialog,
         onDismissAdd = vm::dismissAddDialog,
         onSaveManualPr = vm::addManualPr,
+        onDeleteManualPr = confirmDelete,
         modifier = modifier,
     )
 }
@@ -67,6 +74,7 @@ private fun RunningPrsContent(
     onAddClick: () -> Unit,
     onDismissAdd: () -> Unit,
     onSaveManualPr: (Double, Int, Long) -> Unit,
+    onDeleteManualPr: (Long) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Scaffold(
@@ -91,7 +99,7 @@ private fun RunningPrsContent(
                     )
                 }
             } else {
-                item { PrTableCard(state.bests, onOpenActivity) }
+                item { PrTableCard(state.bests, onOpenActivity, onDeleteManualPr) }
             }
             item { PrProgressionCard(state.progression) }
             if (state.predictions.isNotEmpty()) {
@@ -119,7 +127,11 @@ private fun PrProgressionCard(progression: List<com.myhealth.ui.common.charts.Ch
 }
 
 @Composable
-private fun PrTableCard(bests: List<RunningBest>, onOpenActivity: (Long) -> Unit) {
+private fun PrTableCard(
+    bests: List<RunningBest>,
+    onOpenActivity: (Long) -> Unit,
+    onDeleteManualPr: (Long) -> Unit,
+) {
     SectionCard(title = stringResource(Res.string.running_pr_table_title)) {
         bests.forEach { best ->
             Row(
@@ -129,8 +141,9 @@ private fun PrTableCard(bests: List<RunningBest>, onOpenActivity: (Long) -> Unit
                         best.activityId?.let(onOpenActivity)
                     },
                 horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(distanceLabel(best.distanceMeters), style = MaterialTheme.typography.bodyLarge)
                     Text(
                         text = best.day.epochDayDate().toString(),
@@ -138,10 +151,15 @@ private fun PrTableCard(bests: List<RunningBest>, onOpenActivity: (Long) -> Unit
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Column(horizontalAlignment = androidx.compose.ui.Alignment.End) {
+                Column(horizontalAlignment = Alignment.End) {
                     val estimatedSuffix = if (best.isEstimated) stringResource(Res.string.running_pr_estimated_suffix) else ""
                     Text(formatRaceTime(best.timeSec) + estimatedSuffix, style = MaterialTheme.typography.bodyLarge)
                     Text(formatPaceSecPerKm(best.paceSecPerKm), style = MaterialTheme.typography.bodySmall)
+                }
+                if (best.activityId == null) {
+                    IconButton(onClick = { onDeleteManualPr(best.id) }) {
+                        Icon(Icons.Filled.Delete, contentDescription = stringResource(Res.string.action_delete))
+                    }
                 }
             }
         }
@@ -167,11 +185,12 @@ private fun PredictionsCard(predictions: List<RacePrediction>) {
 @Composable
 private fun AddManualPrDialog(onDismiss: () -> Unit, onSave: (Double, Int, Long) -> Unit) {
     var distance by remember { mutableStateOf(CanonicalDistances.FIVE_KM) }
+    var hours by remember { mutableStateOf<Double?>(null) }
     var minutes by remember { mutableStateOf<Double?>(null) }
     var seconds by remember { mutableStateOf<Double?>(null) }
     var date by remember { mutableStateOf<LocalDate?>(null) }
 
-    val timeSec = ((minutes ?: 0.0) * 60 + (seconds ?: 0.0)).toInt()
+    val timeSec = (((hours ?: 0.0) * 3600) + ((minutes ?: 0.0) * 60) + (seconds ?: 0.0)).toInt()
     val canSave = timeSec > 0 && date != null
 
     AlertDialog(
@@ -187,6 +206,13 @@ private fun AddManualPrDialog(onDismiss: () -> Unit, onSave: (Double, Int, Long)
                     onSelect = { distance = it },
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NumberField(
+                        label = stringResource(Res.string.running_pr_hours_field),
+                        value = hours,
+                        onValueChange = { hours = it },
+                        decimals = 0,
+                        modifier = Modifier.weight(1f),
+                    )
                     NumberField(
                         label = stringResource(Res.string.running_pr_minutes_field),
                         value = minutes,

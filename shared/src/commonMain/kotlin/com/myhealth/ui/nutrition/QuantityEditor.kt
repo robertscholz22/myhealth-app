@@ -78,7 +78,7 @@ fun QuantityEditor(
                     label = stringResource(Res.string.quantity_label),
                     value = quantity,
                     onValueChange = onQuantityChange,
-                    decimals = 0,
+                    decimals = quantityDecimals(quantity),
                     modifier = Modifier.weight(1f),
                 )
                 DropdownField(

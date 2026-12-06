@@ -8,6 +8,7 @@ import com.myhealth.data.time.today
 import com.myhealth.domain.engine.load.HrZoneModel
 import com.myhealth.domain.engine.strength.ExerciseRegistry
 import com.myhealth.domain.engine.strength.LoadLadder
+import com.myhealth.domain.model.ActivitySummary
 import com.myhealth.domain.model.ExercisePrescription
 import com.myhealth.domain.model.Feedback
 import com.myhealth.domain.model.PlannedSession
@@ -71,6 +72,9 @@ data class SessionUiState(
     val restVibrates: Boolean = true,
     val finishOpen: Boolean = false,
     val videoDoneOpen: Boolean = false,
+    /** Plan 01: manual recording link picker for this planned session (same day ±1 day). */
+    val linkPickerOpen: Boolean = false,
+    val nearbyActivities: List<ActivitySummary> = emptyList(),
     val message: UiMessage? = null,
 ) {
     val status: PlannedStatus? get() = session?.status
@@ -160,6 +164,15 @@ class SessionViewModel(
                 if (!timer) skipRest()
             }
             ?.launchIn(viewModelScope)
+
+        if (activityRepo != null) {
+            session.map { it?.day }.distinctUntilChanged()
+                .flatMapLatest { day ->
+                    if (day == null) flowOf(emptyList()) else activityRepo.observeRange(day - 1, day + 1)
+                }
+                .onEach { list -> _state.update { it.copy(nearbyActivities = list) } }
+                .launchIn(viewModelScope)
+        }
 
         handle.get<Long>(KEY_REST_END)?.let { end ->
             val total = handle.get<Int>(KEY_REST_TOTAL) ?: 0
@@ -443,6 +456,38 @@ class SessionViewModel(
     private fun message(outcome: Outcome<*>, success: UiMessage) {
         val text = if (outcome is Outcome.Ok) success else UiMessage.of(Res.string.training_update_error)
         _state.update { it.copy(message = text) }
+    }
+
+    fun openLinkPicker() = _state.update { it.copy(linkPickerOpen = true) }
+
+    fun closeLinkPicker() = _state.update { it.copy(linkPickerOpen = false) }
+
+    /** Plan 01: manually links this planned session to a synced recording and recomputes its load. */
+    fun linkRecording(activityId: Long) {
+        val day = _state.value.session?.day
+        _state.update { it.copy(linkPickerOpen = false) }
+        viewModelScope.launch {
+            val outcome = planRepo.linkActivity(sessionId, activityId)
+            if (outcome is Outcome.Ok) {
+                day?.let { syncScheduler.requestLoadRecompute(it - 1) }
+                syncScheduler.requestTargetRecompute()
+            }
+            message(outcome, UiMessage.of(Res.string.session_msg_recording_linked))
+        }
+    }
+
+    /** Plan 01: unlinks the recording from this planned session and recomputes load. */
+    fun unlinkRecording() {
+        val day = _state.value.session?.day
+        _state.update { it.copy(linkPickerOpen = false) }
+        viewModelScope.launch {
+            val outcome = planRepo.linkActivity(sessionId, null)
+            if (outcome is Outcome.Ok) {
+                day?.let { syncScheduler.requestLoadRecompute(it - 1) }
+                syncScheduler.requestTargetRecompute()
+            }
+            message(outcome, UiMessage.of(Res.string.session_msg_recording_unlinked))
+        }
     }
 
     fun consumeMessage() = _state.update { it.copy(message = null) }

@@ -39,7 +39,62 @@ import com.myhealth.data.db.entity.SuggestionBatchEntity
 import com.myhealth.data.db.entity.SyncStateEntity
 import com.myhealth.data.db.entity.TrainingPlanEntity
 import com.myhealth.data.db.entity.WaterLogEntity
+import com.myhealth.domain.model.AppSettings
+import com.myhealth.domain.model.PeriodSessionKind
+import com.myhealth.domain.model.ThemeMode
 import kotlinx.serialization.Serializable
+
+/** Non-secret [AppSettings] included in a backup so device migrations keep preferences intact. */
+@Serializable
+data class AppSettingsBackup(
+    val sleepTargetHours: Double = 8.0,
+    val includeTreadmillInPrs: Boolean = false,
+    val mobilityOnRestDays: Boolean = true,
+    val syncIntervalHours: Int = 6,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val useDynamicColor: Boolean = false,
+    val suggestionHorizonDays: Int = 7,
+    val offUserAgentContact: String = "",
+    val cycleTrackingEnabled: Boolean = false,
+    val calendarImportJson: String = "",
+    val periodSessionKinds: Set<PeriodSessionKind> = PeriodSessionKind.ALL,
+    val restTimerEnabled: Boolean = true,
+    val restTimerVibrates: Boolean = true,
+) {
+    fun applyTo(current: AppSettings): AppSettings = current.copy(
+        sleepTargetHours = sleepTargetHours,
+        includeTreadmillInPrs = includeTreadmillInPrs,
+        mobilityOnRestDays = mobilityOnRestDays,
+        syncIntervalHours = syncIntervalHours,
+        themeMode = themeMode,
+        useDynamicColor = useDynamicColor,
+        suggestionHorizonDays = suggestionHorizonDays,
+        offUserAgentContact = offUserAgentContact,
+        cycleTrackingEnabled = cycleTrackingEnabled,
+        calendarImportJson = calendarImportJson,
+        periodSessionKinds = periodSessionKinds,
+        restTimerEnabled = restTimerEnabled,
+        restTimerVibrates = restTimerVibrates,
+    )
+
+    companion object {
+        fun from(settings: AppSettings): AppSettingsBackup = AppSettingsBackup(
+            sleepTargetHours = settings.sleepTargetHours,
+            includeTreadmillInPrs = settings.includeTreadmillInPrs,
+            mobilityOnRestDays = settings.mobilityOnRestDays,
+            syncIntervalHours = settings.syncIntervalHours,
+            themeMode = settings.themeMode,
+            useDynamicColor = settings.useDynamicColor,
+            suggestionHorizonDays = settings.suggestionHorizonDays,
+            offUserAgentContact = settings.offUserAgentContact,
+            cycleTrackingEnabled = settings.cycleTrackingEnabled,
+            calendarImportJson = settings.calendarImportJson,
+            periodSessionKinds = settings.periodSessionKinds,
+            restTimerEnabled = settings.restTimerEnabled,
+            restTimerVibrates = settings.restTimerVibrates,
+        )
+    }
+}
 
 /**
  * The whole database as one JSON document (PLAN P8.4).
@@ -113,6 +168,8 @@ data class BackupFile(
     val aiConfig: List<AiConfigEntity> = emptyList(),
     val aiLink: List<AiLinkEntity> = emptyList(),
     val aiChange: List<AiChangeEntity> = emptyList(),
+    /** Non-secret DataStore preferences (Plan 01); nullable for backwards compatibility with older backups. */
+    val settings: AppSettingsBackup? = null,
 ) {
 
     /** Rows per SQLite table name, empty tables omitted — what the screen reports after a run. */

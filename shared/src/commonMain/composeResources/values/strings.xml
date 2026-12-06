@@ -1562,4 +1562,38 @@
     <string name="session_menu_rest_timer_on">Turn on rest timer</string>
     <string name="session_menu_vibrate_off">Turn off vibration</string>
     <string name="session_menu_vibrate_on">Turn on vibration</string>
+    <!-- Plan 01: trust, bugs & surfacing built capabilities -->
+    <string name="backup_include_credentials_label">Include AI &amp; family tokens (sensitive)</string>
+    <string name="backup_include_credentials_hint">Off by default so the file is safe to save or share. Reconnect AI planning and family sharing after restoring without tokens.</string>
+    <string name="onboarding_restore_backup">Restore from backup</string>
+    <string name="diary_more_nutrients_show">More nutrients</string>
+    <string name="diary_more_nutrients_hide">Hide more nutrients</string>
+    <string name="diary_nutrient_fiber">Fiber</string>
+    <string name="diary_nutrient_sugar">Sugar cap</string>
+    <string name="diary_nutrient_sat_fat">Sat. fat cap</string>
+    <string name="diary_nutrient_salt">Salt cap</string>
+    <string name="ingredient_edit_piece_weight_hint">Optional — lets you log by piece (e.g. 1 slice = 45 g)</string>
+    <string name="running_pr_hours_field">Hours</string>
+    <string name="running_pr_delete_confirm">Delete this manual PR?</string>
+    <string name="event_dialog_save_recurring_title">Save recurring event</string>
+    <string name="event_dialog_save_recurring_text">Apply changes to this occurrence only, or to the whole series?</string>
+    <string name="activity_detail_sport_label">Sport</string>
+    <string name="session_menu_link_recording">Link recording…</string>
+    <string name="session_menu_manage_recording">Manage recording link…</string>
+    <string name="session_link_sheet_title">Link a recording</string>
+    <string name="session_link_empty">No recordings around this day yet.</string>
+    <string name="session_link_unlink">Unlink recording</string>
+    <string name="session_msg_recording_linked">Recording linked.</string>
+    <string name="session_msg_recording_unlinked">Recording unlinked.</string>
+    <string name="body_edit_weight_title">Edit measurement</string>
+    <string name="body_date_field">Date</string>
+    <string name="body_more_fields_show">More body composition</string>
+    <string name="body_more_fields_hide">Hide body composition</string>
+    <string name="body_muscle_mass_field">Muscle mass</string>
+    <string name="body_bone_mass_field">Bone mass</string>
+    <string name="body_water_field">Body water</string>
+    <string name="body_note_field">Note</string>
+    <string name="daydetail_action_add_event">Add</string>
+    <string name="daydetail_action_add_session">Add</string>
+    <string name="daydetail_action_open_diary">Diary</string>
 </resources>

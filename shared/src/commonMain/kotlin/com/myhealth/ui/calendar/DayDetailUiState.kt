@@ -69,6 +69,9 @@ data class MacroProgressRow(
     val label: String,
     val valueLabel: String,
     val fraction: Float,
+    /** True for upper-bound nutrients (sugar, sat. fat, salt) where exceeding the target is a warning. */
+    val isCap: Boolean = false,
+    val exceeded: Boolean = false,
 )
 
 /**
@@ -94,10 +97,38 @@ fun targetProgressRows(target: NutritionTarget?, intake: MacroTotals): List<Macr
     )
 }
 
-private fun progressRow(label: String, current: Double, target: Double, unit: String) = MacroProgressRow(
+/**
+ * Plan 01: secondary nutrients already computed by `NutritionTargetEngine` and summed in `MacroTotals`
+ * — fiber (minimum target) and sugar / saturated fat / salt (upper caps).
+ */
+fun secondaryNutrientRows(target: NutritionTarget?, intake: MacroTotals): List<MacroProgressRow> {
+    if (target == null) return emptyList()
+    return listOf(
+        progressRow("Fiber", intake.fiberG, target.fiberG.toDouble(), "g"),
+        progressRow("Sugar", intake.sugarG, target.sugarCapG.toDouble(), "g", isCap = true),
+        progressRow("Sat. fat", intake.satFatG, target.satFatCapG.toDouble(), "g", isCap = true),
+        MacroProgressRow(
+            label = "Salt",
+            valueLabel = "${fmtDecimal(intake.saltG, 1)} / ${fmtDecimal(target.saltG, 1)} g",
+            fraction = progressFraction(intake.saltG, target.saltG),
+            isCap = true,
+            exceeded = target.saltG > 0.0 && intake.saltG > target.saltG,
+        ),
+    )
+}
+
+private fun progressRow(
+    label: String,
+    current: Double,
+    target: Double,
+    unit: String,
+    isCap: Boolean = false,
+) = MacroProgressRow(
     label = label,
     valueLabel = "${fmtDecimal(current, 0)} / ${fmtDecimal(target, 0)} $unit",
     fraction = progressFraction(current, target),
+    isCap = isCap,
+    exceeded = isCap && target > 0.0 && current > target,
 )
 
 /**

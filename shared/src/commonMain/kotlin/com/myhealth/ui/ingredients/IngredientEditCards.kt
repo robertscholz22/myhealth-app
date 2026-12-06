@@ -123,17 +123,20 @@ internal fun BasisCard(
             optionLabel = { suffixes.getValue(it) },
             onSelect = { basis -> onDraftChange { it.copy(basis = basis) } },
         )
-        if (draft.basis == MeasureBasis.PER_PIECE) {
-            NumberField(
-                label = stringResource(Res.string.ingredient_edit_piece_weight_label),
-                value = draft.pieceGrams,
-                onValueChange = { v -> onDraftChange { it.copy(pieceGrams = v) } },
-                suffix = stringResource(Res.string.ingredient_edit_grams_suffix),
-                decimals = 1,
-                isError = errors.containsKey(IngredientField.PIECE_GRAMS),
-                supportingText = errors[IngredientField.PIECE_GRAMS]?.resolve(),
-            )
-        }
+        NumberField(
+            label = stringResource(Res.string.ingredient_edit_piece_weight_label),
+            value = draft.pieceGrams,
+            onValueChange = { v -> onDraftChange { it.copy(pieceGrams = v) } },
+            suffix = stringResource(Res.string.ingredient_edit_grams_suffix),
+            decimals = 1,
+            isError = errors.containsKey(IngredientField.PIECE_GRAMS),
+            supportingText = errors[IngredientField.PIECE_GRAMS]?.resolve()
+                ?: if (draft.basis != MeasureBasis.PER_PIECE) {
+                    stringResource(Res.string.ingredient_edit_piece_weight_hint)
+                } else {
+                    null
+                },
+        )
         NumberField(
             label = stringResource(Res.string.ingredient_edit_default_serving_label),
             value = draft.servingGrams,

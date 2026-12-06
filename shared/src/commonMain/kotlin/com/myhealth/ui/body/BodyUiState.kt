@@ -35,6 +35,8 @@ data class BodyUiState(
     /** Today as an epoch day, so the charts' x domain does not depend on the data. */
     val today: Long = 0L,
     val showLogDialog: Boolean = false,
+    /** Plan 01: non-null when editing an existing manual measurement in the dialog. */
+    val editingMeasurement: BodyMeasurement? = null,
 ) {
     val fromDay: Long get() = today - range.days + 1
     val sleepFromNight: Long get() = today - SLEEP_BAR_NIGHTS + 1

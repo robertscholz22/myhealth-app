@@ -10,9 +10,11 @@ data class EventEditUiState(
     val errors: Map<EventField, UiMessage> = emptyMap(),
     /** Whether the loaded event carries a recurrence rule — gates the delete-choice dialog. */
     val isRecurring: Boolean = false,
-    /** The occurrence day "delete this occurrence only" writes its `event_override` against. */
+    /** The occurrence day "delete/edit this occurrence only" writes its `event_override` against. */
     val occurrenceDay: Long = -1L,
     val pendingDelete: Boolean = false,
+    /** Plan 01: asks "This occurrence" vs "Whole series" when saving an existing recurring event. */
+    val pendingSaveScope: Boolean = false,
     val isSaving: Boolean = false,
     val saveError: UiMessage? = null,
     val loadError: UiMessage? = null,

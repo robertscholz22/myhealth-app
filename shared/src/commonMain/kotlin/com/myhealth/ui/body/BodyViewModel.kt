@@ -34,6 +34,7 @@ class BodyViewModel(
 ) : ViewModel() {
 
     private val dialogOpen = MutableStateFlow(false)
+    private val editingMeasurement = MutableStateFlow<BodyMeasurement?>(null)
     private val range = MutableStateFlow(BodyRange.D90)
     private fun today(): LocalDate = clock.today()
 
@@ -55,7 +56,8 @@ class BodyViewModel(
         windowed,
         sleep,
         dialogOpen,
-    ) { profile, (selected, data), nights, showDialog ->
+        editingMeasurement,
+    ) { profile, (selected, data), nights, showDialog, editing ->
         val (measurements, health) = data
         BodyUiState(
             isLoading = false,
@@ -66,6 +68,7 @@ class BodyViewModel(
             sleep = nights,
             today = today().toEpochDays(),
             showLogDialog = showDialog,
+            editingMeasurement = editing,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), BodyUiState())
 
@@ -74,34 +77,65 @@ class BodyViewModel(
     }
 
     fun openLogDialog() {
+        editingMeasurement.value = null
+        dialogOpen.value = true
+    }
+
+    fun openEditDialog(measurement: BodyMeasurement) {
+        editingMeasurement.value = measurement
         dialogOpen.value = true
     }
 
     fun dismissLogDialog() {
         dialogOpen.value = false
+        editingMeasurement.value = null
     }
 
-    fun logWeight(weightKg: Double, bodyFatPercent: Double?) {
+    fun logWeight(
+        weightKg: Double,
+        bodyFatPercent: Double?,
+        day: Long = today().toEpochDays(),
+        muscleMassKg: Double? = null,
+        boneMassKg: Double? = null,
+        bodyWaterPercent: Double? = null,
+        note: String? = null,
+        editingId: Long = 0L,
+    ) {
+        val existing = editingMeasurement.value?.takeIf { it.id == editingId && editingId > 0L }
+        val measuredAt = when {
+            existing != null && existing.day == day -> existing.measuredAtMillis
+            day == today().toEpochDays() -> clock.millis()
+            // Noon UTC on a backdated day so recency sorting matches the chosen date cleanly.
+            else -> day * 86_400_000L + 43_200_000L
+        }
         viewModelScope.launch {
             bodyRepo.insert(
                 BodyMeasurement(
-                    measuredAtMillis = clock.millis(),
-                    day = today().toEpochDays(),
+                    id = existing?.id ?: 0L,
+                    measuredAtMillis = measuredAt,
+                    day = day,
                     weightKg = weightKg,
                     bodyFatPercent = bodyFatPercent,
-                    muscleMassKg = null,
-                    boneMassKg = null,
-                    bodyWaterPercent = null,
-                    source = ActivitySource.MANUAL,
+                    muscleMassKg = muscleMassKg,
+                    boneMassKg = boneMassKg,
+                    bodyWaterPercent = bodyWaterPercent,
+                    source = existing?.source ?: ActivitySource.MANUAL,
+                    externalId = existing?.externalId,
+                    note = note?.trim()?.ifBlank { null },
                 ),
             )
             dialogOpen.value = false
+            editingMeasurement.value = null
             // A new weight changes BMR, TDEE and every macro floor (P4.12).
             syncScheduler.requestTargetRecompute()
         }
     }
 
     fun delete(id: Long) {
-        viewModelScope.launch { bodyRepo.delete(id) }
+        viewModelScope.launch {
+            bodyRepo.delete(id)
+            // Plan 01: deleting a weight can change the latest weight and therefore today's targets.
+            syncScheduler.requestTargetRecompute()
+        }
     }
 }

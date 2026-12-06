@@ -63,6 +63,8 @@ fun AddFoodScreen(
     onScan: () -> Unit,
     onNewIngredient: () -> Unit,
     modifier: Modifier = Modifier,
+    pickedIngredientId: Long? = null,
+    onPickedIngredientConsumed: () -> Unit = {},
 ) {
     val vm = rememberVm { graph ->
         AddFoodViewModel(epochDay, slot, graph.mealRepo, graph.ingredientRepo)
@@ -70,6 +72,12 @@ fun AddFoodScreen(
     val state by vm.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
 
+    LaunchedEffect(pickedIngredientId) {
+        if (pickedIngredientId != null && pickedIngredientId > 0L) {
+            vm.selectById(pickedIngredientId)
+            onPickedIngredientConsumed()
+        }
+    }
     LaunchedEffect(state.added) { if (state.added) onBack() }
     LaunchedEffect(state.message) {
         state.message?.let {

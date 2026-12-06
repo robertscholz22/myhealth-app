@@ -251,7 +251,7 @@ private fun QuantityDialog(
                     label = stringResource(Res.string.quantity_label),
                     value = edit.quantity,
                     onValueChange = onQuantityChange,
-                    decimals = 0,
+                    decimals = quantityDecimals(edit.quantity),
                 )
                 DropdownField(
                     label = stringResource(Res.string.quantity_unit_label),

@@ -80,12 +80,13 @@ fun ScanScreen(
     onReview: () -> Unit,
     onIngredient: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onExistingIngredient: (Long) -> Unit = {},
 ) {
     val context = LocalContext.current
     val graphVm = rememberVm { graph ->
         // The camera sources and cacheDir are Android-only, so they live on AppGraph, not UiGraph.
         val android = graph as AppGraph
-        ScanViewModel(android.scanSources, android.offLookup, android.draftStore, android.cacheDir)
+        ScanViewModel(android.scanSources, android.offLookup, android.draftStore, android.cacheDir, android.ingredientRepo)
     }
     val state by graphVm.state.collectAsStateWithLifecycle()
 
@@ -129,6 +130,10 @@ fun ScanScreen(
             is ScanNav.Ingredient -> {
                 graphVm.consumeNav()
                 onIngredient(nav.barcode)
+            }
+            is ScanNav.ExistingIngredient -> {
+                graphVm.consumeNav()
+                onExistingIngredient(nav.ingredientId)
             }
         }
     }

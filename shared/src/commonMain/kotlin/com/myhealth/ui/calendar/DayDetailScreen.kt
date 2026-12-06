@@ -49,6 +49,12 @@ data class DayDetailNavActions(
     val onOpenNutrition: (Long) -> Unit,
     /** P30: a planned session's screen; `finish` opens its Finish sheet at once (Mark done of a workout). */
     val onOpenSession: (id: Long, finish: Boolean) -> Unit = { _, _ -> },
+    /** Plan 01: quick-add & drill-down actions from Day Detail. */
+    val onAddEvent: (Long) -> Unit = {},
+    val onAddSession: (Long) -> Unit = {},
+    val onOpenSleep: () -> Unit = {},
+    val onOpenLoad: () -> Unit = {},
+    val onOpenCycle: () -> Unit = {},
 )
 
 @Composable
@@ -156,6 +162,7 @@ private fun DayDetailContent(
                     onEdit = { occurrence -> nav.onEditEvent(occurrence.eventId, occurrence.occurrenceDay) },
                     onDelete = onDeleteEvent,
                     onLink = onOpenLinkSheet,
+                    onAdd = { nav.onAddEvent(state.day) },
                 )
             }
             item("planned") {
@@ -164,6 +171,7 @@ private fun DayDetailContent(
                     onSetStatus = onSetSessionStatus,
                     onEdit = nav.onEditSession,
                     onOpen = nav.onOpenSession,
+                    onAdd = { nav.onAddSession(state.day) },
                 )
             }
             item("activities") {
@@ -176,7 +184,7 @@ private fun DayDetailContent(
                     onOpenNutrition = { nav.onOpenNutrition(state.day) },
                 )
             }
-            item("sleep") { SleepSection(state.data.sleep) }
+            item("sleep") { SleepSection(state.data.sleep, onOpenSleep = nav.onOpenSleep) }
             item("targets") {
                 TargetsSection(
                     target = state.data.target,
@@ -184,9 +192,9 @@ private fun DayDetailContent(
                     onOpenNutrition = { nav.onOpenNutrition(state.day) },
                 )
             }
-            item("load") { LoadSection(state.data.load) }
+            item("load") { LoadSection(state.data.load, onOpenLoad = nav.onOpenLoad) }
             if (state.cycleTrackingEnabled) {
-                item("cycle") { CycleSection(state.cycleStatus) }
+                item("cycle") { CycleSection(state.cycleStatus, onOpenCycle = nav.onOpenCycle) }
             }
         }
     }

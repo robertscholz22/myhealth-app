@@ -62,8 +62,15 @@ private enum class CameraAccess { ASKING, DENIED, NONE, READY }
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun IosScanScreen(onBack: () -> Unit, onReview: () -> Unit, onIngredient: (String) -> Unit) {
-    val vm = rememberVm { graph -> IosScanViewModel(graph.offLookup, graph.draftStore, IosDocuments.cacheDir("Scans")) }
+fun IosScanScreen(
+    onBack: () -> Unit,
+    onReview: () -> Unit,
+    onIngredient: (String) -> Unit,
+    onExistingIngredient: (Long) -> Unit = {},
+) {
+    val vm = rememberVm { graph ->
+        IosScanViewModel(graph.offLookup, graph.draftStore, IosDocuments.cacheDir("Scans"), graph.ingredientRepo)
+    }
     val state by vm.state.collectAsStateWithLifecycle()
 
     var access by remember {
@@ -101,6 +108,10 @@ fun IosScanScreen(onBack: () -> Unit, onReview: () -> Unit, onIngredient: (Strin
             is ScanNav.Ingredient -> {
                 vm.consumeNav()
                 onIngredient(nav.barcode)
+            }
+            is ScanNav.ExistingIngredient -> {
+                vm.consumeNav()
+                onExistingIngredient(nav.ingredientId)
             }
         }
     }

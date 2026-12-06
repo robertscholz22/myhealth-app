@@ -44,9 +44,13 @@ object ScanMessages {
     const val NO_NUTRIENTS =
         "No nutrition table was recognised. Fill the frame with the table and try again."
 
-    fun of(error: AppError): String = when {
+    fun of(error: AppError, isBarcode: Boolean = false): String = when {
         error is AppError.Network && error.code == OcrErrorCodes.MODEL_NOT_READY ->
-            "Text recognition model is still downloading, try again in a moment."
+            if (isBarcode) {
+                "Barcode scanner model is still downloading, try again in a moment."
+            } else {
+                "Text recognition model is still downloading, try again in a moment."
+            }
         error is AppError.Network && error.code == OcrErrorCodes.RECOGNITION_FAILED ->
             "The camera could not read that. Try again with more light and less glare."
         error is AppError.Network && error.code == OffClient.NOT_FOUND ->

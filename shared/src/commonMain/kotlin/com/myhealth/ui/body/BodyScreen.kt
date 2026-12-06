@@ -1,6 +1,7 @@
 package com.myhealth.ui.body
 
 import com.myhealth.ui.common.rememberDeleteConfirmation
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -10,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MonitorWeight
@@ -21,6 +24,7 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -41,6 +45,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.myhealth.di.rememberDayVm
 import com.myhealth.domain.model.ActivitySource
 import com.myhealth.domain.model.BodyMeasurement
+import com.myhealth.ui.common.DatePickerField
 import com.myhealth.ui.common.NumberField
 import com.myhealth.ui.common.EmptyState
 import com.myhealth.ui.common.LoadingBox
@@ -68,6 +73,7 @@ fun BodyScreen(modifier: Modifier = Modifier) {
         state = state,
         onRangeSelect = vm::setRange,
         onLogWeightClick = vm::openLogDialog,
+        onEditMeasurement = vm::openEditDialog,
         onDismissDialog = vm::dismissLogDialog,
         onSaveWeight = vm::logWeight,
         onDelete = confirmDelete,
@@ -81,9 +87,10 @@ private fun BodyContent(
     onRangeSelect: (BodyRange) -> Unit,
     onLogWeightClick: () -> Unit,
     onDismissDialog: () -> Unit,
-    onSaveWeight: (Double, Double?) -> Unit,
+    onSaveWeight: (Double, Double?, Long, Double?, Double?, Double?, String?, Long) -> Unit,
     onDelete: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    onEditMeasurement: (BodyMeasurement) -> Unit = {},
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -127,14 +134,27 @@ private fun BodyContent(
                 }
             } else {
                 items(state.measurements, key = { it.id }) { measurement ->
-                    MeasurementRow(measurement = measurement, onDelete = { onDelete(measurement.id) })
+                    MeasurementRow(
+                        measurement = measurement,
+                        onEdit = if (measurement.source == ActivitySource.MANUAL) {
+                            { onEditMeasurement(measurement) }
+                        } else {
+                            null
+                        },
+                        onDelete = { onDelete(measurement.id) },
+                    )
                 }
             }
         }
     }
 
     if (state.showLogDialog) {
-        LogWeightDialog(onDismiss = onDismissDialog, onSave = onSaveWeight)
+        LogWeightDialog(
+            initial = state.editingMeasurement,
+            defaultDay = state.today,
+            onDismiss = onDismissDialog,
+            onSave = onSaveWeight,
+        )
     }
 }
 
@@ -246,17 +266,36 @@ private fun CurrentWeightCard(latest: BodyMeasurement?, goalWeightKg: Double?, d
 }
 
 @Composable
-private fun MeasurementRow(measurement: BodyMeasurement, onDelete: () -> Unit) {
+private fun MeasurementRow(
+    measurement: BodyMeasurement,
+    onEdit: (() -> Unit)? = null,
+    onDelete: () -> Unit,
+) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (onEdit != null) Modifier.clickable(onClick = onEdit) else Modifier),
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Column {
+        Column(modifier = Modifier.weight(1f)) {
             Text(measurement.day.epochDayDate().toString())
             Text(
                 text = measurementValueLabel(measurement.weightKg, measurement.bodyFatPercent),
                 style = MaterialTheme.typography.bodyMedium,
             )
+            val extras = listOfNotNull(
+                measurement.muscleMassKg?.let { "${fmtKg(it)} muscle" },
+                measurement.bodyWaterPercent?.let { "${fmtDecimal(it, 1)} % water" },
+                measurement.boneMassKg?.let { "${fmtKg(it)} bone" },
+                measurement.note?.takeIf { it.isNotBlank() },
+            )
+            if (extras.isNotEmpty()) {
+                Text(
+                    text = extras.joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         IconButton(onClick = onDelete) {
             Icon(Icons.Filled.Delete, contentDescription = stringResource(Res.string.action_delete))
@@ -265,15 +304,49 @@ private fun MeasurementRow(measurement: BodyMeasurement, onDelete: () -> Unit) {
 }
 
 @Composable
-private fun LogWeightDialog(onDismiss: () -> Unit, onSave: (Double, Double?) -> Unit) {
-    var weightKg by remember { mutableStateOf<Double?>(null) }
-    var bodyFatPercent by remember { mutableStateOf<Double?>(null) }
+private fun LogWeightDialog(
+    initial: BodyMeasurement? = null,
+    defaultDay: Long = 0L,
+    onDismiss: () -> Unit,
+    onSave: (Double, Double?, Long, Double?, Double?, Double?, String?, Long) -> Unit,
+) {
+    var weightKg by remember(initial) { mutableStateOf(initial?.weightKg) }
+    var bodyFatPercent by remember(initial) { mutableStateOf(initial?.bodyFatPercent) }
+    var date by remember(initial, defaultDay) {
+        mutableStateOf((initial?.day ?: defaultDay).takeIf { it > 0L }?.epochDayDate())
+    }
+    var showMore by remember(initial) {
+        mutableStateOf(
+            initial?.muscleMassKg != null ||
+                initial?.boneMassKg != null ||
+                initial?.bodyWaterPercent != null ||
+                !initial?.note.isNullOrBlank(),
+        )
+    }
+    var muscleMassKg by remember(initial) { mutableStateOf(initial?.muscleMassKg) }
+    var boneMassKg by remember(initial) { mutableStateOf(initial?.boneMassKg) }
+    var bodyWaterPercent by remember(initial) { mutableStateOf(initial?.bodyWaterPercent) }
+    var note by remember(initial) { mutableStateOf(initial?.note.orEmpty()) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(Res.string.body_log_weight_title)) },
+        title = {
+            Text(
+                stringResource(
+                    if (initial != null) Res.string.body_edit_weight_title else Res.string.body_log_weight_title,
+                ),
+            )
+        },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                DatePickerField(
+                    label = stringResource(Res.string.body_date_field),
+                    value = date,
+                    onValueChange = { date = it },
+                )
                 NumberField(
                     label = stringResource(Res.string.body_weight_field),
                     value = weightKg,
@@ -294,11 +367,59 @@ private fun LogWeightDialog(onDismiss: () -> Unit, onSave: (Double, Double?) -> 
                     max = 60.0,
                     supportingText = stringResource(Res.string.body_fat_range_hint),
                 )
+                TextButton(onClick = { showMore = !showMore }) {
+                    Text(
+                        stringResource(
+                            if (showMore) Res.string.body_more_fields_hide else Res.string.body_more_fields_show,
+                        ),
+                    )
+                }
+                if (showMore) {
+                    NumberField(
+                        label = stringResource(Res.string.body_muscle_mass_field),
+                        value = muscleMassKg,
+                        onValueChange = { muscleMassKg = it },
+                        suffix = "kg",
+                        decimals = 1,
+                        min = 10.0,
+                        max = 150.0,
+                    )
+                    NumberField(
+                        label = stringResource(Res.string.body_water_field),
+                        value = bodyWaterPercent,
+                        onValueChange = { bodyWaterPercent = it },
+                        suffix = "%",
+                        decimals = 1,
+                        min = 20.0,
+                        max = 85.0,
+                    )
+                    NumberField(
+                        label = stringResource(Res.string.body_bone_mass_field),
+                        value = boneMassKg,
+                        onValueChange = { boneMassKg = it },
+                        suffix = "kg",
+                        decimals = 1,
+                        min = 0.5,
+                        max = 15.0,
+                    )
+                    OutlinedTextField(
+                        value = note,
+                        onValueChange = { note = it },
+                        label = { Text(stringResource(Res.string.body_note_field)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
         },
         confirmButton = {
             Button(
-                onClick = { weightKg?.let { onSave(it, bodyFatPercent) } },
+                onClick = {
+                    val chosenDay = date?.toEpochDays() ?: defaultDay
+                    weightKg?.let {
+                        onSave(it, bodyFatPercent, chosenDay, muscleMassKg, boneMassKg, bodyWaterPercent, note, initial?.id ?: 0L)
+                    }
+                },
                 enabled = weightKg != null && weightKg!! in 30.0..250.0,
             ) { Text(stringResource(Res.string.action_save)) }
         },
@@ -332,7 +453,7 @@ private fun BodyContentPreview() {
             onRangeSelect = {},
             onLogWeightClick = {},
             onDismissDialog = {},
-            onSaveWeight = { _, _ -> },
+            onSaveWeight = { _, _, _, _, _, _, _, _ -> },
             onDelete = {},
         )
     }

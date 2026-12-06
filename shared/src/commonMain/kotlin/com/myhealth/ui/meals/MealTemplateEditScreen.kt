@@ -323,7 +323,7 @@ private fun TemplateItemRow(
                 label = stringResource(Res.string.quantity_label),
                 value = item.quantity,
                 onValueChange = onQuantityChange,
-                decimals = 0,
+                decimals = com.myhealth.ui.nutrition.quantityDecimals(item.quantity),
                 modifier = Modifier.weight(1f),
             )
             val units = item.ingredient?.let { validUnitsFor(it.basis, it) } ?: listOf(item.unit)

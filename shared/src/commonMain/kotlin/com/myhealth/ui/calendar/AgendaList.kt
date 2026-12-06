@@ -64,6 +64,9 @@ fun AgendaList(
     modifier: Modifier = Modifier,
     /** P30: a planned session opens its session screen. */
     onOpenSession: (Long) -> Unit = {},
+    /** Plan 01: agenda event & meal rows open their destinations. */
+    onEditEvent: (eventId: Long, occurrenceDay: Long) -> Unit = { _, _ -> },
+    onOpenNutrition: (Long) -> Unit = {},
 ) {
     val events = day?.events.orEmpty()
     val planned = day?.planned.orEmpty()
@@ -88,6 +91,7 @@ fun AgendaList(
                 lead = formatMinuteOfDay(occurrence.effectiveStartMinuteOfDay) ?: stringResource(Res.string.agenda_all_day),
                 title = occurrence.effectiveTitle,
                 subtitle = occurrence.type.displayName(),
+                onClick = { onEditEvent(occurrence.eventId, occurrence.occurrenceDay) },
             )
         }
         items(planned, key = { "planned-${it.id}" }) { session -> PlannedAgendaRow(session, onClick = { onOpenSession(session.id) }) }
@@ -100,6 +104,7 @@ fun AgendaList(
                     lead = stringResource(Res.string.agenda_meals_lead),
                     title = stringResource(Res.string.agenda_meals_logged_count, meals.size),
                     subtitle = stringResource(Res.string.agenda_meals_kcal, day?.intake?.kcal ?: 0.0),
+                    onClick = { onOpenNutrition(date.toEpochDays()) },
                 )
             }
         }

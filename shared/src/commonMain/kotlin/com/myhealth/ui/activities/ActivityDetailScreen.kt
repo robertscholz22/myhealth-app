@@ -48,6 +48,7 @@ import com.myhealth.domain.model.Lap
 import com.myhealth.domain.model.LoadMethod
 import com.myhealth.domain.model.SportGroup
 import com.myhealth.domain.model.SportType
+import com.myhealth.ui.common.DropdownField
 import com.myhealth.ui.common.SCREEN_PADDING
 import com.myhealth.ui.common.SectionCard
 import com.myhealth.ui.common.SourceBadgeRow
@@ -110,6 +111,7 @@ fun ActivityDetailScreen(id: Long, onBack: () -> Unit, modifier: Modifier = Modi
         ActivityDetailBody(
             state = state,
             onSaveTitle = vm::saveTitle,
+            onSaveSportType = vm::saveSportType,
             onSaveNote = vm::saveNote,
             onOpenEventPicker = vm::openEventPicker,
             onUnlinkEvent = vm::unlinkEvent,
@@ -146,6 +148,7 @@ internal fun ActivityDetailBody(
     modifier: Modifier = Modifier,
     workoutLink: WorkoutLinkUi = WorkoutLinkUi(),
     onPickWorkout: () -> Unit = {},
+    onSaveSportType: (SportType) -> Unit = {},
 ) {
     val activity = state.activity
     if (activity == null) {
@@ -162,6 +165,17 @@ internal fun ActivityDetailBody(
     ) {
         item { HeaderStatsCard(activity) }
         item { SourceBadgeRow(activity.mergedSources) }
+        item {
+            SectionCard(title = stringResource(Res.string.activity_detail_sport_label)) {
+                DropdownField(
+                    label = stringResource(Res.string.activity_detail_sport_label),
+                    options = SportType.entries.filter { it != SportType.UNKNOWN },
+                    selected = activity.sportType,
+                    optionLabel = { it.displayName() },
+                    onSelect = onSaveSportType,
+                )
+            }
+        }
         item { TitleEditCard(activity.title, onSaveTitle) }
         item { NoteEditCard(activity.note, onSaveNote) }
         item { LinkedEventCard(state.linkedEvent, onOpenEventPicker, onUnlinkEvent) }

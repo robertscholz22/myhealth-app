@@ -80,15 +80,22 @@ fun linkProposalKey(proposal: LinkProposal): String =
     "${proposal.eventOccurrence.eventId}|${proposal.eventOccurrence.occurrenceDay}|${proposal.activity.id}"
 
 private const val LAST_SYNCED_TIME_FORMAT = "HH:mm"
+private const val LAST_SYNCED_DATE_TIME_FORMAT = "d MMM, HH:mm"
 
 /**
- * "Last synced 14:05" / "Not yet synced" for the sync-status banner. Pure — unit-tested in
- * `TodayUiStateTest`.
+ * "Last synced 14:05" (today), "Last synced yesterday 14:05", "Last synced 9 Sep, 14:05" (older),
+ * or "Not yet synced" for the sync-status banner. Pure — unit-tested in `TodayUiStateTest`.
  */
-fun lastSyncedLabel(lastSuccessAtMillis: Long?, zone: TimeZone): String {
+fun lastSyncedLabel(lastSuccessAtMillis: Long?, zone: TimeZone, todayEpochDay: Long? = null): String {
     if (lastSuccessAtMillis == null) return "Not yet synced"
-    val time = Instant.fromEpochMilliseconds(lastSuccessAtMillis).toLocalDateTime(zone).usText(LAST_SYNCED_TIME_FORMAT)
-    return "Last synced $time"
+    val local = Instant.fromEpochMilliseconds(lastSuccessAtMillis).toLocalDateTime(zone)
+    val syncDay = local.date.toEpochDays()
+    val time = local.usText(LAST_SYNCED_TIME_FORMAT)
+    return when {
+        todayEpochDay == null || syncDay == todayEpochDay -> "Last synced $time"
+        syncDay == todayEpochDay - 1 -> "Last synced yesterday $time"
+        else -> "Last synced ${local.usText(LAST_SYNCED_DATE_TIME_FORMAT)}"
+    }
 }
 
 /**

@@ -89,4 +89,9 @@ class RunningPrsViewModel(
             showAddDialog.value = false
         }
     }
+
+    /** Plan 01: deletes a manually entered PR (`activityId == null`). */
+    fun deleteManualPr(id: Long) {
+        viewModelScope.launch { runningBestRepo.delete(id) }
+    }
 }

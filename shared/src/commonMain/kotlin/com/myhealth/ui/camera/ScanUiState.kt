@@ -10,6 +10,9 @@ sealed interface ScanNav {
 
     /** A barcode was read (and looked up, or not) — continue in the ingredient editor. */
     data class Ingredient(val barcode: String) : ScanNav
+
+    /** A scanned barcode matched an active local ingredient — skip Open Food Facts and reuse it. */
+    data class ExistingIngredient(val ingredientId: Long) : ScanNav
 }
 
 /**

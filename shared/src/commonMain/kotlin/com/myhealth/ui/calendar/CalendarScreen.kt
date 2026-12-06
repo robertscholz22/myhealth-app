@@ -52,6 +52,9 @@ fun CalendarScreen(
     modifier: Modifier = Modifier,
     /** P30: a planned session in the agenda opens its session screen. */
     onOpenSession: (Long) -> Unit = {},
+    /** Plan 01: agenda event & meal rows navigate directly. */
+    onEditEvent: (eventId: Long, occurrenceDay: Long) -> Unit = { _, _ -> },
+    onOpenNutrition: (Long) -> Unit = {},
 ) {
     val vm = rememberDayVmWithSavedState { graph, handle ->
         CalendarViewModel(graph.calendarRepo, graph.cycleRepo, handle, graph.clock)
@@ -69,6 +72,8 @@ fun CalendarScreen(
         onOpenActivity = onOpenActivity,
         modifier = modifier,
         onOpenSession = onOpenSession,
+        onEditEvent = onEditEvent,
+        onOpenNutrition = onOpenNutrition,
     )
 }
 
@@ -85,6 +90,8 @@ private fun CalendarContent(
     onOpenActivity: (Long) -> Unit,
     modifier: Modifier = Modifier,
     onOpenSession: (Long) -> Unit = {},
+    onEditEvent: (eventId: Long, occurrenceDay: Long) -> Unit = { _, _ -> },
+    onOpenNutrition: (Long) -> Unit = {},
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -123,6 +130,8 @@ private fun CalendarContent(
                     onOpenDay = onOpenDay,
                     onOpenActivity = onOpenActivity,
                     onOpenSession = onOpenSession,
+                    onEditEvent = onEditEvent,
+                    onOpenNutrition = onOpenNutrition,
                 )
             }
         }
@@ -196,6 +205,8 @@ private fun WeekPager(
     onOpenDay: (Long) -> Unit,
     onOpenActivity: (Long) -> Unit,
     onOpenSession: (Long) -> Unit,
+    onEditEvent: (Long, Long) -> Unit,
+    onOpenNutrition: (Long) -> Unit,
 ) {
     val base = remember { weekDays(state.anchorDate).first() }
     val pagerState = rememberPagerState(initialPage = PAGE_CENTER) { PAGE_COUNT }
@@ -233,6 +244,8 @@ private fun WeekPager(
             onOpenActivity = onOpenActivity,
             modifier = Modifier.fillMaxSize(),
             onOpenSession = onOpenSession,
+            onEditEvent = onEditEvent,
+            onOpenNutrition = onOpenNutrition,
         )
     }
 }

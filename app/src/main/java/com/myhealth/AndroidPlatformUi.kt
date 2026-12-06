@@ -36,8 +36,18 @@ class AndroidPlatformUi(
 ) : PlatformUi {
 
     @Composable
-    override fun ScanScreen(onBack: () -> Unit, onReview: () -> Unit, onIngredient: (barcode: String) -> Unit) {
-        com.myhealth.ui.camera.ScanScreen(onBack = onBack, onReview = onReview, onIngredient = onIngredient)
+    override fun ScanScreen(
+        onBack: () -> Unit,
+        onReview: () -> Unit,
+        onIngredient: (barcode: String) -> Unit,
+        onExistingIngredient: (ingredientId: Long) -> Unit,
+    ) {
+        com.myhealth.ui.camera.ScanScreen(
+            onBack = onBack,
+            onReview = onReview,
+            onIngredient = onIngredient,
+            onExistingIngredient = onExistingIngredient,
+        )
     }
 
     @Composable

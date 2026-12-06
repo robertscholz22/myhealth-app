@@ -10,6 +10,7 @@ import com.myhealth.di.ScanSources
 import com.myhealth.domain.engine.label.LabelParseResult
 import com.myhealth.domain.engine.label.OcrLine
 import com.myhealth.domain.engine.label.NutritionLabelParser
+import com.myhealth.domain.repository.IngredientRepository
 import com.myhealth.domain.util.Outcome
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -33,6 +34,7 @@ class ScanViewModel(
     private val off: OffLookup,
     private val store: DraftStore,
     private val cacheDir: File,
+    private val ingredientRepo: IngredientRepository? = null,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ScanUiState())
@@ -124,7 +126,7 @@ class ScanViewModel(
 
     private suspend fun handleFrame(frame: ImageProxy) {
         when (val code = sources.readBarcode(frame)) {
-            is Outcome.Err -> fail(ScanMessages.of(code.error))
+            is Outcome.Err -> fail(ScanMessages.of(code.error, isBarcode = true))
             is Outcome.Ok -> {
                 val barcode = code.value
                 if (barcode == null) {
@@ -138,10 +140,21 @@ class ScanViewModel(
     }
 
     /**
-     * A found product opens the editor prefilled; a miss keeps the user on the scan screen with
-     * the reason plus an "Enter it manually" way forward — never a dead end.
+     * Checks local active ingredients first to avoid duplicate entries and unnecessary OFF calls;
+     * otherwise a found product opens the editor prefilled and a miss offers "Enter it manually".
      */
     private suspend fun lookUp(barcode: String) {
+        val existing = ingredientRepo?.getByBarcode(barcode)?.takeIf { !it.archived }
+        if (existing != null) {
+            _state.update {
+                it.copy(
+                    isProcessing = false,
+                    isFromPhoto = false,
+                    nav = ScanNav.ExistingIngredient(existing.id),
+                )
+            }
+            return
+        }
         when (val result = off.lookup(barcode)) {
             is Outcome.Ok -> {
                 store.put(result.value)
@@ -153,7 +166,7 @@ class ScanViewModel(
                 it.copy(
                     isProcessing = false,
                     isFromPhoto = false,
-                    lastError = ScanMessages.of(result.error),
+                    lastError = ScanMessages.of(result.error, isBarcode = true),
                     manualBarcode = barcode,
                 )
             }
@@ -190,7 +203,7 @@ class ScanViewModel(
 
     private suspend fun handlePhotoBarcode(uri: Uri) {
         when (val code = sources.scanBarcode(uri)) {
-            is Outcome.Err -> _state.update { it.photoFailed(ScanMessages.of(code.error)) }
+            is Outcome.Err -> _state.update { it.photoFailed(ScanMessages.of(code.error, isBarcode = true)) }
             is Outcome.Ok -> {
                 val barcode = code.value
                 if (barcode == null) {

@@ -12,9 +12,14 @@ import androidx.compose.ui.graphics.ImageBitmap
  */
 interface PlatformUi {
 
-    /** The camera scanner (PLAN P4.8): a label goes to OCR review, a barcode to the ingredient editor. */
+    /** The camera scanner (PLAN P4.8): a label goes to OCR review, a barcode to the ingredient editor or an existing local match. */
     @Composable
-    fun ScanScreen(onBack: () -> Unit, onReview: () -> Unit, onIngredient: (barcode: String) -> Unit)
+    fun ScanScreen(
+        onBack: () -> Unit,
+        onReview: () -> Unit,
+        onIngredient: (barcode: String) -> Unit,
+        onExistingIngredient: (ingredientId: Long) -> Unit = {},
+    )
 
     /** Remembers the health-permission request; calling the result asks for the given permissions. */
     @Composable

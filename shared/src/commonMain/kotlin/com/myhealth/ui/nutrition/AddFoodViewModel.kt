@@ -115,6 +115,13 @@ class AddFoodViewModel(
         )
     }
 
+    /** Plan 01: opens [QuantityEditor] directly after scanning or creating an ingredient. */
+    fun selectById(ingredientId: Long) {
+        viewModelScope.launch {
+            ingredientRepo.getById(ingredientId)?.let(::select)
+        }
+    }
+
     fun setQuantity(value: Double?) {
         editor.update { it.copy(quantity = value) }
     }

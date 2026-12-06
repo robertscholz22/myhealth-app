@@ -60,12 +60,16 @@ class EventEditViewModel(
                 _state.update { it.copy(isLoading = false, loadError = UiMessage.of(Res.string.event_load_not_found)) }
                 return@launch
             }
+            val baseDraft = eventDraftFrom(event)
+            val occDay = if (epochDay >= 0) epochDay else event.startDay
+            val isRecurring = event.recurrenceRule != null
+            val draft = if (isRecurring && epochDay >= 0) baseDraft.copy(date = occDay.epochDayDate()) else baseDraft
             _state.update {
                 it.copy(
                     isLoading = false,
-                    draft = eventDraftFrom(event),
-                    isRecurring = event.recurrenceRule != null,
-                    occurrenceDay = if (epochDay >= 0) epochDay else event.startDay,
+                    draft = draft,
+                    isRecurring = isRecurring,
+                    occurrenceDay = occDay,
                 )
             }
         }
@@ -85,12 +89,67 @@ class EventEditViewModel(
             _state.update { it.copy(errors = errors) }
             return
         }
+        if (!current.isNew && current.isRecurring && current.occurrenceDay >= 0L) {
+            _state.update { it.copy(pendingSaveScope = true) }
+            return
+        }
+        saveSeries()
+    }
+
+    fun cancelSaveScope() {
+        _state.update { it.copy(pendingSaveScope = false) }
+    }
+
+    /** Saves changes to the whole event definition (or creates a new event). */
+    fun saveSeries() {
+        val current = _state.value
+        _state.update { it.copy(pendingSaveScope = false) }
+        val errors = validate(current.draft)
+        if (errors.isNotEmpty()) {
+            _state.update { it.copy(errors = errors) }
+            return
+        }
         viewModelScope.launch {
             _state.update { it.copy(isSaving = true, saveError = null) }
             val event = current.draft.toCalendarEvent(clock)
             when (calendarRepo.upsertEvent(event)) {
                 is Outcome.Ok -> {
                     // A match/race on this day or the next one changes its DayType (P4.12).
+                    syncScheduler.requestTargetRecompute()
+                    _state.update { it.copy(isSaving = false, saved = true) }
+                }
+                is Outcome.Err -> _state.update {
+                    it.copy(isSaving = false, saveError = UiMessage.of(Res.string.event_save_failed))
+                }
+            }
+        }
+    }
+
+    /** Plan 01: writes a `MOVE` or `EDIT` override for [EventEditUiState.occurrenceDay] only. */
+    fun saveOccurrence() {
+        val current = _state.value
+        _state.update { it.copy(pendingSaveScope = false) }
+        val errors = validate(current.draft)
+        if (errors.isNotEmpty()) {
+            _state.update { it.copy(errors = errors) }
+            return
+        }
+        val newDay = current.draft.date?.toEpochDays() ?: current.occurrenceDay
+        val moved = newDay != current.occurrenceDay
+        val override = EventOverride(
+            id = 0L,
+            eventId = id,
+            occurrenceDay = current.occurrenceDay,
+            action = if (moved) "MOVE" else "EDIT",
+            newStartDay = if (moved) newDay else null,
+            newStartMinuteOfDay = if (current.draft.hasTime) current.draft.startMinuteOfDay else null,
+            newDurationMin = current.draft.durationMin,
+            newTitle = current.draft.title.trim().ifBlank { null },
+        )
+        viewModelScope.launch {
+            _state.update { it.copy(isSaving = true, saveError = null) }
+            when (calendarRepo.upsertOverride(override)) {
+                is Outcome.Ok -> {
                     syncScheduler.requestTargetRecompute()
                     _state.update { it.copy(isSaving = false, saved = true) }
                 }

@@ -15,12 +15,14 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.myhealth.data.time.systemClock
 import com.myhealth.data.time.today
@@ -85,6 +87,7 @@ fun BackupScreen(modifier: Modifier = Modifier) {
             else importDocument(listOf(BACKUP_MIME, "*/*"))
         },
         onMode = vm::setImportMode,
+        onIncludeCredentials = vm::setIncludeCredentials,
         onDismissError = vm::dismissError,
         modifier = modifier.fillMaxSize(),
     )
@@ -97,6 +100,7 @@ internal fun BackupContent(
     onExport: () -> Unit,
     onImport: () -> Unit,
     onMode: (BackupMode) -> Unit,
+    onIncludeCredentials: (Boolean) -> Unit = {},
     onDismissError: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -116,6 +120,27 @@ internal fun BackupContent(
                 Text(
                     text = stringResource(Res.string.backup_export_description),
                     style = MaterialTheme.typography.bodyMedium,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(Res.string.backup_include_credentials_label),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Switch(
+                        checked = state.includeCredentials,
+                        onCheckedChange = onIncludeCredentials,
+                        enabled = state.canStart,
+                    )
+                }
+                Text(
+                    text = stringResource(Res.string.backup_include_credentials_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Button(
                     onClick = onExport,

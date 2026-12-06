@@ -5,12 +5,14 @@ import com.myhealth.data.time.PlatformClock
 import com.myhealth.domain.repository.BackupMode
 import com.myhealth.domain.repository.BackupRepository
 import com.myhealth.domain.repository.BackupSummary
+import com.myhealth.domain.repository.SettingsRepository
 import com.myhealth.domain.util.AppError
 import com.myhealth.domain.util.Outcome
 import com.myhealth.domain.util.runCatchingApp
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 /**
@@ -39,15 +41,29 @@ class BackupService(
      * `daily_load` rows are whatever the exporting version computed, including zero-seeded ones.
      */
     private val onImported: () -> Unit = {},
+    /** Non-secret app preferences exported alongside tables and restored on [BackupMode.REPLACE]. */
+    private val settingsRepo: SettingsRepository? = null,
 ) : BackupRepository {
 
-    override suspend fun export(uri: String): Outcome<BackupSummary> = withContext(ioDispatcher) {
-        runCatchingApp {
-            val file = readAll().copy(exportedAtMillis = clock.millis(), appVersion = appVersion)
-            BackupSerializer.encode(file, content.openOutput(uri))
-            file.summaryOf(rowsWritten = file.totalRows)
+    override suspend fun export(uri: String, includeCredentials: Boolean): Outcome<BackupSummary> =
+        withContext(ioDispatcher) {
+            runCatchingApp {
+                val raw = readAll()
+                val sanitized = if (includeCredentials) {
+                    raw
+                } else {
+                    raw.copy(shareConfig = emptyList(), aiConfig = emptyList())
+                }
+                val settingsBackup = settingsRepo?.let { AppSettingsBackup.from(it.settings.first()) }
+                val file = sanitized.copy(
+                    exportedAtMillis = clock.millis(),
+                    appVersion = appVersion,
+                    settings = settingsBackup,
+                )
+                BackupSerializer.encode(file, content.openOutput(uri))
+                file.summaryOf(rowsWritten = file.totalRows)
+            }
         }
-    }
 
     override suspend fun import(uri: String, mode: BackupMode): Outcome<BackupSummary> =
         withContext(ioDispatcher) {
@@ -73,6 +89,19 @@ class BackupService(
                     when (mode) {
                         BackupMode.REPLACE -> replaceAll(file)
                         BackupMode.MERGE -> BackupMerge(dao).merge(file, readAll())
+                    }
+                }
+                if (mode == BackupMode.REPLACE) {
+                    file.settings?.let { restored ->
+                        settingsRepo?.update { current ->
+                            restored.applyTo(current).copy(
+                                hasCompletedOnboarding = current.hasCompletedOnboarding || file.profile.isNotEmpty(),
+                            )
+                        }
+                    } ?: run {
+                        if (file.profile.isNotEmpty()) {
+                            settingsRepo?.setHasCompletedOnboarding(true)
+                        }
                     }
                 }
                 file.summaryOf(rowsWritten = written)

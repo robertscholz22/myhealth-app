@@ -101,6 +101,16 @@ fun MyHealthNavHost(
         is ProfileLoadState.Loaded -> {
             val backStackEntry by navController.currentBackStackEntryAsState()
             val onOnboarding = backStackEntry?.destination?.hasRoute(OnboardingRoute::class) == true
+            val onBackup = backStackEntry?.destination?.hasRoute(BackupRoute::class) == true
+
+            // Plan 01: if a backup restore from Onboarding created a profile, exit Onboarding straight to Today.
+            LaunchedEffect(current.hasProfile, onOnboarding) {
+                if (current.hasProfile && onOnboarding) {
+                    navController.navigate(TodayRoute) {
+                        popUpTo(OnboardingRoute) { inclusive = true }
+                    }
+                }
+            }
 
             // P7.6: a file shared into the app (or opened from a file manager) is parked in the
             // graph by MainActivity; the Import screen picks it up and clears it.
@@ -121,7 +131,7 @@ fun MyHealthNavHost(
 
             Scaffold(
                 modifier = modifier.fillMaxSize(),
-                bottomBar = { if (!onOnboarding) MyHealthBottomBar(navController) },
+                bottomBar = { if (!onOnboarding && !(onBackup && !current.hasProfile)) MyHealthBottomBar(navController) },
             ) { innerPadding ->
                 // The shell already applies the system-bar insets to the whole NavHost, so they
                 // are consumed here: without this every screen with its own `TopAppBar` would add
@@ -157,6 +167,8 @@ fun MyHealthNavHost(
                             onAddEvent = { day -> navController.navigate(EventEditRoute(epochDay = day)) },
                             onOpenActivity = { id -> navController.navigate(ActivityDetailRoute(id)) },
                             onOpenSession = { id -> navController.navigate(PlannedSessionRoute(id = id)) },
+                            onEditEvent = { id, day -> navController.navigate(EventEditRoute(id = id, epochDay = day)) },
+                            onOpenNutrition = { day -> navController.navigate(NutritionDayRoute(day)) },
                         )
                     }
                     composable<NutritionRoute> {
@@ -193,6 +205,7 @@ fun MyHealthNavHost(
                                     popUpTo(OnboardingRoute) { inclusive = true }
                                 }
                             },
+                            onRestoreBackup = { navController.navigate(BackupRoute) },
                         )
                     }
 
@@ -208,6 +221,11 @@ fun MyHealthNavHost(
                                 onOpenActivity = { id -> navController.navigate(ActivityDetailRoute(id)) },
                                 onOpenNutrition = { day -> navController.navigate(NutritionDayRoute(day)) },
                                 onOpenSession = { id, finish -> navController.navigate(PlannedSessionRoute(id = id, finish = finish)) },
+                                onAddEvent = { day -> navController.navigate(EventEditRoute(epochDay = day)) },
+                                onAddSession = { day -> navController.navigate(PlannedSessionEditRoute(epochDay = day)) },
+                                onOpenSleep = { navController.navigate(SleepRoute) },
+                                onOpenLoad = { navController.navigate(LoadRoute) },
+                                onOpenCycle = { navController.navigate(CycleRoute) },
                             ),
                         )
                     }
@@ -269,12 +287,16 @@ fun MyHealthNavHost(
                     }
                     composable<AddFoodRoute> { entry ->
                         val route = entry.toRoute<AddFoodRoute>()
+                        val picked by entry.savedStateHandle.getStateFlow<Long?>(CREATED_INGREDIENT_KEY, null)
+                            .collectAsStateWithLifecycle()
                         AddFoodScreen(
                             epochDay = route.epochDay,
                             slot = mealSlotOf(route.slot),
                             onBack = { navController.popBackStack() },
-                            onScan = { navController.navigate(ScanRoute) },
-                            onNewIngredient = { navController.navigate(IngredientEditRoute()) },
+                            onScan = { navController.navigate(ScanRoute(returnResult = true)) },
+                            onNewIngredient = { navController.navigate(IngredientEditRoute(returnResult = true)) },
+                            pickedIngredientId = picked,
+                            onPickedIngredientConsumed = { entry.savedStateHandle[CREATED_INGREDIENT_KEY] = null },
                         )
                     }
                     composable<IngredientsRoute> {
@@ -291,30 +313,50 @@ fun MyHealthNavHost(
                             id = route.id,
                             barcode = route.barcode,
                             onBack = { navController.popBackStack() },
-                            onScan = { navController.navigate(ScanRoute) },
+                            onScan = { navController.navigate(ScanRoute(returnResult = route.returnResult)) },
                             onOpenCopy = navController::openShareCopy,
+                            onSavedId = if (route.returnResult) {
+                                { savedId ->
+                                    navController.previousBackStackEntry?.savedStateHandle?.set(CREATED_INGREDIENT_KEY, savedId)
+                                    navController.popBackStack()
+                                }
+                            } else {
+                                null
+                            },
                         )
                     }
-                    composable<ScanRoute> {
+                    composable<ScanRoute> { entry ->
+                        val route = entry.toRoute<ScanRoute>()
                         platform.ScanScreen(
                             onBack = { navController.popBackStack() },
-                            onReview = { navController.navigate(OcrReviewRoute) },
+                            onReview = { navController.navigate(OcrReviewRoute(returnResult = route.returnResult)) },
                             // A barcode lookup is done with the camera: drop Scan from the stack
                             // so "back" out of the editor returns to whatever opened the scanner.
                             onIngredient = { barcode ->
-                                navController.navigate(IngredientEditRoute(barcode = barcode)) {
-                                    popUpTo(ScanRoute) { inclusive = true }
+                                navController.navigate(IngredientEditRoute(barcode = barcode, returnResult = route.returnResult)) {
+                                    popUpTo<ScanRoute> { inclusive = true }
+                                }
+                            },
+                            onExistingIngredient = { existingId ->
+                                if (route.returnResult) {
+                                    navController.previousBackStackEntry?.savedStateHandle?.set(CREATED_INGREDIENT_KEY, existingId)
+                                    navController.popBackStack()
+                                } else {
+                                    navController.navigate(IngredientEditRoute(id = existingId)) {
+                                        popUpTo<ScanRoute> { inclusive = true }
+                                    }
                                 }
                             },
                         )
                     }
-                    composable<OcrReviewRoute> {
+                    composable<OcrReviewRoute> { entry ->
+                        val route = entry.toRoute<OcrReviewRoute>()
                         OcrReviewScreen(
                             onBack = { navController.popBackStack() },
                             onRetake = { navController.popBackStack() },
                             onAccept = {
-                                navController.navigate(IngredientEditRoute()) {
-                                    popUpTo(ScanRoute) { inclusive = true }
+                                navController.navigate(IngredientEditRoute(returnResult = route.returnResult)) {
+                                    popUpTo<ScanRoute> { inclusive = true }
                                 }
                             },
                         )

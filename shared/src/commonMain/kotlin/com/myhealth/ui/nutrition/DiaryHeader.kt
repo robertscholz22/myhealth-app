@@ -10,6 +10,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.myhealth.resources.*
 import com.myhealth.ui.common.stringResource
@@ -21,6 +25,7 @@ import com.myhealth.domain.model.MacroTotals
 import com.myhealth.domain.model.NutritionTarget
 import com.myhealth.domain.util.EngineWarning
 import com.myhealth.ui.calendar.MacroProgressRow
+import com.myhealth.ui.calendar.secondaryNutrientRows
 import com.myhealth.ui.calendar.targetProgressRows
 import com.myhealth.ui.common.SectionCard
 import com.myhealth.ui.theme.MyHealthTheme
@@ -67,6 +72,7 @@ fun DiaryHeader(
             return@SectionCard
         }
 
+        val overEnergy = isOverEnergyTarget(target, intake)
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(
                 text = stringResource(Res.string.diary_kcal_over_target, roundHalfUp(intake.kcal), target.kcal),
@@ -75,11 +81,12 @@ fun DiaryHeader(
             Text(
                 text = remainingLabel(target, intake).orEmpty(),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary,
+                color = if (overEnergy) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
             )
         }
         LinearProgressIndicator(
             progress = { energyFraction(target, intake) },
+            color = if (overEnergy) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
             modifier = Modifier.fillMaxWidth(),
         )
         Text(
@@ -88,14 +95,29 @@ fun DiaryHeader(
             color = MaterialTheme.colorScheme.primary,
         )
         targetProgressRows(target, intake).drop(1).forEach { row -> MacroBarRow(row) }
-        TextButton(onClick = onToggleExplanation) {
-            Text(
-                if (explanationExpanded) {
-                    stringResource(Res.string.diary_hide_explanation)
-                } else {
-                    stringResource(Res.string.diary_why_target)
-                },
-            )
+        var moreExpanded by remember { mutableStateOf(false) }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            TextButton(onClick = { moreExpanded = !moreExpanded }) {
+                Text(
+                    if (moreExpanded) {
+                        stringResource(Res.string.diary_more_nutrients_hide)
+                    } else {
+                        stringResource(Res.string.diary_more_nutrients_show)
+                    },
+                )
+            }
+            TextButton(onClick = onToggleExplanation) {
+                Text(
+                    if (explanationExpanded) {
+                        stringResource(Res.string.diary_hide_explanation)
+                    } else {
+                        stringResource(Res.string.diary_why_target)
+                    },
+                )
+            }
+        }
+        if (moreExpanded) {
+            secondaryNutrientRows(target, intake).forEach { row -> MacroBarRow(row) }
         }
         if (explanationExpanded) {
             Text(
@@ -115,13 +137,19 @@ fun DiaryHeader(
 
 @Composable
 private fun MacroBarRow(row: MacroProgressRow) {
+    val tint = if (row.exceeded) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(text = row.label, style = MaterialTheme.typography.bodyMedium)
-            Text(text = row.valueLabel, style = MaterialTheme.typography.bodySmall)
+            Text(
+                text = row.valueLabel,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (row.exceeded) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+            )
         }
         LinearProgressIndicator(
             progress = { row.fraction },
+            color = tint,
             modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
         )
     }

@@ -152,5 +152,19 @@ fun waterLabel(target: NutritionTarget?, totalMl: Int): String {
     return "${waterAmountLabel(totalMl)} / ${waterAmountLabel(goal)}"
 }
 
+/** Precision for quantity fields: preserves tenths/hundredths without truncating on reopen (Plan 01). */
+fun quantityDecimals(value: Double?): Int {
+    if (value == null) return 0
+    val rounded0 = kotlin.math.round(value)
+    if (kotlin.math.abs(value - rounded0) < 1e-6) return 0
+    val rounded1 = kotlin.math.round(value * 10.0) / 10.0
+    if (kotlin.math.abs(value - rounded1) < 1e-6) return 1
+    return 2
+}
+
+/** True when logged calories exceed the day's target. */
+fun isOverEnergyTarget(target: NutritionTarget?, intake: MacroTotals): Boolean =
+    target != null && roundHalfUp(intake.kcal) > target.kcal
+
 /** Half-up rounding (amendment A4) — `kotlin.math.round` is half-to-even. */
 internal fun roundHalfUp(value: Double): Int = kotlin.math.floor(value + 0.5).toInt()

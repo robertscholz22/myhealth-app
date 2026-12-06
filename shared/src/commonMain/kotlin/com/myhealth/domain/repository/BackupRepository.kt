@@ -32,13 +32,15 @@ data class BackupSummary(
 }
 
 /**
- * JSON backup of the whole database (PLAN P8.4). Never includes the DataStore settings or any
- * credential — those are re-entered on a new device by design.
+ * JSON backup of the whole database (PLAN P8.4). Connection credentials (`share_config`,
+ * `ai_config`) are omitted by default so the file stays safe to save or share; pass
+ * `includeCredentials = true` only when explicitly requested. Non-secret app preferences are
+ * included alongside the tables.
  */
 interface BackupRepository {
 
     /** Streams the whole database into the document at [uri] as one JSON object. */
-    suspend fun export(uri: String): Outcome<BackupSummary>
+    suspend fun export(uri: String, includeCredentials: Boolean = false): Outcome<BackupSummary>
 
     /** Reads the document at [uri] and applies it with [mode]. */
     suspend fun import(uri: String, mode: BackupMode): Outcome<BackupSummary>

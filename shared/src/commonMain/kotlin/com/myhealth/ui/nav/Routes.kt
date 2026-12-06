@@ -21,9 +21,10 @@ import kotlinx.serialization.Serializable
 @Serializable data class NutritionDayRoute(val epochDay: Long)
 @Serializable data class AddFoodRoute(val epochDay: Long, val slot: String)
 @Serializable data object IngredientsRoute
-@Serializable data class IngredientEditRoute(val id: Long = -1, val barcode: String? = null)
-@Serializable data object ScanRoute
-@Serializable data object OcrReviewRoute
+@Serializable data class IngredientEditRoute(val id: Long = -1, val barcode: String? = null, val returnResult: Boolean = false)
+@Serializable data class ScanRoute(val returnResult: Boolean = false)
+@Serializable data class OcrReviewRoute(val returnResult: Boolean = false)
+const val CREATED_INGREDIENT_KEY: String = "created_ingredient_id"
 @Serializable data object MealTemplatesRoute
 @Serializable data class MealTemplateEditRoute(val id: Long = -1)
 @Serializable data class EventEditRoute(val id: Long = -1, val epochDay: Long = -1)

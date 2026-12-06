@@ -106,8 +106,19 @@ class SettingsViewModel(
             }
             // Sex, height, NEAT, goal weight and pace all feed the target engine (P4.12).
             syncScheduler.requestTargetRecompute()
+            // Plan 01: HR overrides, zones and FTP feed TRIMP / TSS / load computation.
+            if (previous != null && loadInputsChanged(previous, profile)) {
+                syncScheduler.requestLoadRecompute(0L)
+            }
         }
     }
+
+    private fun loadInputsChanged(before: Profile, after: Profile): Boolean =
+        before.restingHrManual != after.restingHrManual ||
+            before.maxHrManual != after.maxHrManual ||
+            before.lactateThresholdHrManual != after.lactateThresholdHrManual ||
+            before.hrZoneBoundsJson != after.hrZoneBoundsJson ||
+            before.ftpWattsManual != after.ftpWattsManual
 
     fun onSettingsChange(settings: AppSettings) {
         pendingSettings.value = settings

@@ -1,5 +1,6 @@
 package com.myhealth.ui.training
 
+import com.myhealth.ui.common.displayName as sportDisplayName
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -189,6 +190,7 @@ fun SessionScreen(sessionId: Long, openFinish: Boolean, nav: SessionNavActions, 
                                 rest = if (state.hasSets) state.restTimerOn to state.restVibrates else null,
                                 onRestTimer = vm::setRestTimer,
                                 onRestVibration = vm::setRestVibration,
+                                onLinkRecording = vm::openLinkPicker,
                             ),
                         )
                     }
@@ -251,6 +253,82 @@ fun SessionScreen(sessionId: Long, openFinish: Boolean, nav: SessionNavActions, 
             onDismiss = vm::closeVideoDone,
         )
     }
+    if (state.linkPickerOpen && session != null) {
+        SessionRecordingLinkSheet(
+            activities = state.nearbyActivities,
+            linkedId = session.linkedActivityId,
+            onSelect = vm::linkRecording,
+            onUnlink = if (session.linkedActivityId != null) vm::unlinkRecording else null,
+            onDismiss = vm::closeLinkPicker,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SessionRecordingLinkSheet(
+    activities: List<com.myhealth.domain.model.ActivitySummary>,
+    linkedId: Long?,
+    onSelect: (Long) -> Unit,
+    onUnlink: (() -> Unit)?,
+    onDismiss: () -> Unit,
+) {
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = SCREEN_PADDING, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(stringResource(Res.string.session_link_sheet_title), style = MaterialTheme.typography.titleMedium)
+            if (activities.isEmpty()) {
+                Text(
+                    stringResource(Res.string.session_link_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                activities.forEach { activity ->
+                    val isCurrent = activity.id == linkedId
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelect(activity.id) }
+                            .padding(vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = activity.title?.takeIf { it.isNotBlank() } ?: activity.sportType.sportDisplayName(),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                            Text(
+                                text = listOfNotNull(
+                                    LocalDate.fromEpochDays(activity.day.toInt()).toString(),
+                                    com.myhealth.ui.activities.formatDuration(activity.durationSec),
+                                    com.myhealth.ui.activities.formatDistanceKm(activity.distanceMeters),
+                                ).joinToString(" · "),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (isCurrent) {
+                            Text(
+                                stringResource(Res.string.training_session_linked),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                }
+            }
+            if (onUnlink != null) {
+                TextButton(onClick = onUnlink, modifier = Modifier.align(Alignment.End)) {
+                    Text(stringResource(Res.string.session_link_unlink))
+                }
+            }
+            androidx.compose.foundation.layout.Spacer(Modifier.padding(bottom = 16.dp))
+        }
+    }
 }
 
 @Composable
@@ -265,8 +343,14 @@ private fun sessionScreenMenu(
     rest: Pair<Boolean, Boolean>?,
     onRestTimer: (Boolean) -> Unit,
     onRestVibration: (Boolean) -> Unit,
+    onLinkRecording: () -> Unit = {},
 ): List<Pair<String, () -> Unit>> = buildList {
     add(stringResource(Res.string.training_edit) to onEditSession)
+    add(
+        stringResource(
+            if (session.linkedActivityId != null) Res.string.session_menu_manage_recording else Res.string.session_menu_link_recording,
+        ) to onLinkRecording,
+    )
     // A workout with sets: the rest timer and its vibration switch from here too (Settings has them).
     if (rest != null) {
         val (timer, vibrates) = rest

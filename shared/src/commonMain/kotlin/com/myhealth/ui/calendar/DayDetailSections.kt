@@ -18,6 +18,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -81,8 +82,12 @@ internal fun EventsSection(
     onEdit: (EventOccurrence) -> Unit,
     onDelete: (Long) -> Unit,
     onLink: (EventOccurrence) -> Unit,
+    onAdd: () -> Unit = {},
 ) {
-    SectionCard(title = stringResource(Res.string.daydetail_section_events)) {
+    SectionCard(
+        title = stringResource(Res.string.daydetail_section_events),
+        action = { TextButton(onClick = onAdd) { Text(stringResource(Res.string.daydetail_action_add_event)) } },
+    ) {
         if (events.isEmpty()) {
             EmptyLine(stringResource(Res.string.daydetail_empty_events))
             return@SectionCard
@@ -150,8 +155,12 @@ internal fun PlannedSection(
     onSetStatus: (Long, PlannedStatus) -> Unit,
     onEdit: (Long) -> Unit,
     onOpen: (id: Long, finish: Boolean) -> Unit = { _, _ -> },
+    onAdd: () -> Unit = {},
 ) {
-    SectionCard(title = stringResource(Res.string.daydetail_section_planned)) {
+    SectionCard(
+        title = stringResource(Res.string.daydetail_section_planned),
+        action = { TextButton(onClick = onAdd) { Text(stringResource(Res.string.daydetail_action_add_session)) } },
+    ) {
         if (sessions.isEmpty()) {
             EmptyLine(stringResource(Res.string.daydetail_empty_planned))
             return@SectionCard
@@ -235,7 +244,11 @@ internal fun ActivitiesSection(activities: List<ActivitySummary>, onOpenActivity
 
 @Composable
 internal fun MealsSection(meals: List<MealLogSummary>, intake: MacroTotals, onOpenNutrition: () -> Unit) {
-    SectionCard(title = stringResource(Res.string.daydetail_section_meals)) {
+    SectionCard(
+        title = stringResource(Res.string.daydetail_section_meals),
+        modifier = Modifier.clickable(onClick = onOpenNutrition),
+        action = { TextButton(onClick = onOpenNutrition) { Text(stringResource(Res.string.daydetail_action_open_diary)) } },
+    ) {
         if (meals.isEmpty()) {
             EmptyLine(stringResource(Res.string.daydetail_empty_meals))
         } else {
@@ -266,8 +279,11 @@ internal fun MealsSection(meals: List<MealLogSummary>, intake: MacroTotals, onOp
 }
 
 @Composable
-internal fun SleepSection(sleep: SleepRecord?) {
-    SectionCard(title = stringResource(Res.string.daydetail_section_sleep)) {
+internal fun SleepSection(sleep: SleepRecord?, onOpenSleep: () -> Unit = {}) {
+    SectionCard(
+        title = stringResource(Res.string.daydetail_section_sleep),
+        modifier = Modifier.clickable(onClick = onOpenSleep),
+    ) {
         if (sleep == null) {
             EmptyLine(stringResource(Res.string.daydetail_empty_sleep))
             return@SectionCard
@@ -321,8 +337,11 @@ internal fun TargetsSection(target: NutritionTarget?, intake: MacroTotals, onOpe
 }
 
 @Composable
-internal fun LoadSection(load: DailyLoad?) {
-    SectionCard(title = stringResource(Res.string.daydetail_section_load)) {
+internal fun LoadSection(load: DailyLoad?, onOpenLoad: () -> Unit = {}) {
+    SectionCard(
+        title = stringResource(Res.string.daydetail_section_load),
+        modifier = Modifier.clickable(onClick = onOpenLoad),
+    ) {
         if (load == null) {
             EmptyLine(stringResource(Res.string.daydetail_empty_load))
             return@SectionCard
@@ -355,8 +374,11 @@ internal fun LoadSection(load: DailyLoad?) {
 /** The "Cycle" line (PLAN §5 P11.3): phase + day of cycle, "(predicted)" when the day is beyond
  * the last logged cycle. Shown only while tracking is enabled. */
 @Composable
-internal fun CycleSection(status: CycleStatus?) {
-    SectionCard(title = stringResource(Res.string.daydetail_section_cycle)) {
+internal fun CycleSection(status: CycleStatus?, onOpenCycle: () -> Unit = {}) {
+    SectionCard(
+        title = stringResource(Res.string.daydetail_section_cycle),
+        modifier = Modifier.clickable(onClick = onOpenCycle),
+    ) {
         if (status == null) {
             EmptyLine(stringResource(Res.string.cycle_history_empty))
             return@SectionCard
