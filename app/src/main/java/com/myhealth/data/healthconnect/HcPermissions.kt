@@ -10,6 +10,8 @@ import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.FloorsClimbedRecord
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
+import androidx.health.connect.client.records.HydrationRecord
+import androidx.health.connect.client.records.NutritionRecord
 import androidx.health.connect.client.records.OxygenSaturationRecord
 import androidx.health.connect.client.records.PowerRecord
 import androidx.health.connect.client.records.RespiratoryRateRecord
@@ -86,8 +88,22 @@ object HcPermissions {
      */
     const val BACKGROUND: String = HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND
 
-    /** Everything the permission request contract is launched with. */
+    /** Everything the default read permission request contract is launched with. */
     val ALL: Set<String> = REQUIRED_CORE + OPTIONAL_DETAIL + HISTORY + BACKGROUND
+
+    /**
+     * Plan 08 Task 8.4: opt-in write-back permissions (all OFF by default, requested separately
+     * only when the user explicitly toggles write-back on in Integrations).
+     */
+    val OPTIONAL_WRITE: Set<String> = setOf(
+        HealthPermission.getWritePermission(NutritionRecord::class),
+        HealthPermission.getWritePermission(HydrationRecord::class),
+        HealthPermission.getWritePermission(WeightRecord::class),
+        HealthPermission.getWritePermission(ExerciseSessionRecord::class),
+    )
+
+    /** Every Health Connect permission declared in `AndroidManifest.xml`. */
+    val ALL_DECLARED: Set<String> = ALL + OPTIONAL_WRITE
 
     /** True when every [REQUIRED_CORE] permission is present in [granted]. */
     fun hasRequiredCore(granted: Set<String>): Boolean = granted.containsAll(REQUIRED_CORE)

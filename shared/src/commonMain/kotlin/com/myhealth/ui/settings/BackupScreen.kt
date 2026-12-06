@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.myhealth.data.time.systemClock
 import com.myhealth.data.time.today
+import com.myhealth.domain.backup.AutoBackupRetention
 import com.myhealth.resources.*
 import com.myhealth.ui.common.formatDeviceDateTime
 import com.myhealth.ui.common.rememberDocumentCreator
@@ -54,7 +55,7 @@ private const val BACKUP_TIMESTAMP = "d MMM yyyy, HH:mm"
  */
 @Composable
 fun BackupScreen(modifier: Modifier = Modifier) {
-    val vm = rememberVm { graph -> BackupViewModel(graph.backupRepo) }
+    val vm = rememberVm { graph -> BackupViewModel(graph.backupRepo, graph.settings, graph.clock) }
     val state by vm.state.collectAsStateWithLifecycle()
 
     val exportDocument = rememberDocumentCreator(BACKUP_MIME) { uri -> vm.export(uri) }
@@ -88,6 +89,7 @@ fun BackupScreen(modifier: Modifier = Modifier) {
         },
         onMode = vm::setImportMode,
         onIncludeCredentials = vm::setIncludeCredentials,
+        onAutoBackupInterval = vm::setAutoBackupIntervalDays,
         onDismissError = vm::dismissError,
         modifier = modifier.fillMaxSize(),
     )
@@ -101,9 +103,11 @@ internal fun BackupContent(
     onImport: () -> Unit,
     onMode: (BackupMode) -> Unit,
     onIncludeCredentials: (Boolean) -> Unit = {},
+    onAutoBackupInterval: (Int) -> Unit = {},
     onDismissError: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val nowMillis = systemClock().millis()
     LazyColumn(
         modifier = modifier,
         contentPadding = PaddingValues(SCREEN_PADDING),
@@ -114,6 +118,15 @@ internal fun BackupContent(
         }
         if (state.isRunning) {
             item("progress") { LinearProgressIndicator(modifier = Modifier.fillMaxWidth()) }
+        }
+        item("status") {
+            BackupStatusCard(lastBackupAtMillis = state.lastBackupAtMillis, nowMillis = nowMillis)
+        }
+        item("auto_schedule") {
+            AutoBackupScheduleCard(
+                intervalDays = state.autoBackupIntervalDays,
+                onSelectInterval = onAutoBackupInterval,
+            )
         }
         item("export") {
             SectionCard(title = stringResource(Res.string.backup_section_export_title)) {
@@ -210,6 +223,67 @@ internal fun BackupContent(
                 }
             }
         }
+    }
+}
+
+/** Plan 08 Task 8.3: shows last export timestamp and overdue warning (> 30 days). */
+@Composable
+private fun BackupStatusCard(
+    lastBackupAtMillis: Long?,
+    nowMillis: Long,
+    zone: TimeZone = TimeZone.currentSystemDefault(),
+) {
+    val overdue = AutoBackupRetention.isBackupOverdue(lastBackupAtMillis, nowMillis)
+    SectionCard(title = stringResource(Res.string.backup_status_title)) {
+        if (lastBackupAtMillis == null || lastBackupAtMillis <= 0L) {
+            Text(
+                text = stringResource(Res.string.backup_status_never),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
+        } else {
+            val stamp = formatDeviceDateTime(lastBackupAtMillis, zone, BACKUP_TIMESTAMP)
+            Text(
+                text = stringResource(Res.string.backup_status_last, stamp),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            if (overdue) {
+                Text(
+                    text = stringResource(Res.string.backup_status_overdue),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
+    }
+}
+
+/** Plan 08 Task 8.3: automatic backup cadence (Off / Weekly / Monthly). */
+@Composable
+private fun AutoBackupScheduleCard(
+    intervalDays: Int,
+    onSelectInterval: (Int) -> Unit,
+) {
+    val options = listOf(
+        0 to Res.string.backup_auto_off,
+        7 to Res.string.backup_auto_weekly,
+        30 to Res.string.backup_auto_monthly,
+    )
+    SectionCard(title = stringResource(Res.string.backup_auto_title)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            options.forEach { (days, labelRes) ->
+                FilterChip(
+                    selected = intervalDays == days,
+                    onClick = { onSelectInterval(days) },
+                    label = { Text(stringResource(labelRes)) },
+                )
+            }
+        }
+        Text(
+            text = stringResource(Res.string.backup_auto_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

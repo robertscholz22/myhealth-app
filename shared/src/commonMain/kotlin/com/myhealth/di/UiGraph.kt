@@ -97,4 +97,6 @@ interface UiGraph {
     /** Plan 06: body circumferences & daily cycle symptom logs. */
     val bodyCircumferenceRepo: BodyCircumferenceRepository
     val cycleDailyLogRepo: CycleDailyLogRepository
+    /** Plan 08: app version name shown in Settings › About & diagnostics. */
+    val appVersion: String
 }

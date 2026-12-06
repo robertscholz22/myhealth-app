@@ -182,12 +182,16 @@ enum class AppleDailyMetric {
     SPO2_FRACTION,
     RESPIRATORY_RATE,
     VO2_MAX,
+    /** Plan 08 Task 8.5: `HKQuantityTypeIdentifierHeartRateVariabilitySDNN` in ms. */
+    HRV_SDNN_MS,
 }
 
 /**
  * Per-day statistics → [HcDailySummary]. Total energy is active + basal (Health Connect's "total
  * calories burned" includes the BMR), so it stays empty when HealthKit has no basal energy for the
- * day. HealthKit's heart-rate variability is SDNN, not RMSSD — it is not reported as RMSSD.
+ * day. HealthKit's HRV is SDNN (ms); because `RecoveryEngine` compares against the user's own
+ * rolling baseline rather than fixed cross-metric thresholds, mapping SDNN into `hrvRmssdMs`
+ * preserves intra-individual recovery trends cleanly (Plan 08, Task 8.5).
  */
 object AppleDailyAssembler {
     fun assemble(values: Map<AppleDailyMetric, Map<Long, Double>>): List<HcDailySummary> {
@@ -206,10 +210,26 @@ object AppleDailyAssembler {
                 restingHr = v(AppleDailyMetric.RESTING_HR)?.roundHalfUp(),
                 avgSpo2Percent = v(AppleDailyMetric.SPO2_FRACTION)?.let { it * 100.0 },
                 avgRespiratoryRate = v(AppleDailyMetric.RESPIRATORY_RATE),
-                hrvRmssdMs = null,
+                hrvRmssdMs = v(AppleDailyMetric.HRV_SDNN_MS),
                 vo2Max = v(AppleDailyMetric.VO2_MAX),
             )
         }
+    }
+}
+
+/** Pure Apple Health extraction helpers unit-tested on JVM (Plan 08, Task 8.5). */
+object AppleHealthExtras {
+
+    /** Picks a meaningful workout title from Apple Health metadata (`HKMetadataKeyWorkoutBrandName` etc.). */
+    fun extractWorkoutTitle(brandName: String?, customTitle: String? = null): String? =
+        customTitle?.trim()?.takeIf { it.isNotEmpty() }
+            ?: brandName?.trim()?.takeIf { it.isNotEmpty() }
+
+    /** Computes running cadence in steps/min from a step sample inside a run workout, clamped to realistic running cadence. */
+    fun runningCadenceSpm(stepCount: Double, durationSec: Double): Double? {
+        if (stepCount <= 0.0 || durationSec <= 0.0) return null
+        val spm = (stepCount / durationSec) * 60.0
+        return spm.takeIf { it in 100.0..240.0 }
     }
 }
 

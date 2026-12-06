@@ -7,6 +7,7 @@ import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import com.myhealth.domain.repository.syncIfConnected
 import platform.BackgroundTasks.BGAppRefreshTaskRequest
@@ -47,12 +48,17 @@ object IosBackground {
         startHealthObservers()
     }
 
-    /** Asks for the next refresh; called whenever the app goes to the background. */
+    /** Asks for the next refresh honoring `settings.syncIntervalHours` (Plan 08, Task 8.5). */
     fun scheduleRefresh() {
-        val request = BGAppRefreshTaskRequest(identifier = REFRESH_TASK).apply {
-            earliestBeginDate = NSDate.dateWithTimeIntervalSinceNow(REFRESH_SECONDS)
+        scope.launch {
+            val hours = runCatching { IosAppGraph.instance.settings.settings.first().syncIntervalHours }
+                .getOrDefault(6)
+                .coerceIn(1, 24)
+            val request = BGAppRefreshTaskRequest(identifier = REFRESH_TASK).apply {
+                earliestBeginDate = NSDate.dateWithTimeIntervalSinceNow(hours * 3600.0)
+            }
+            BGTaskScheduler.sharedScheduler.submitTaskRequest(request, error = null)
         }
-        BGTaskScheduler.sharedScheduler.submitTaskRequest(request, error = null)
     }
 
     private fun runRefresh(task: BGTask) {
@@ -61,6 +67,7 @@ object IosBackground {
             val ok = runCatching { scheduler.syncAndRecomputeNow() }.getOrDefault(false)
             // P28: the AI's planned changes, when iOS grants a background refresh.
             runCatching { IosAppGraph.instance.aiPlanning.syncIfConnected() }
+            runCatching { IosWidgetSnapshotStore.refreshFromGraph(IosAppGraph.instance) }
             task.setTaskCompletedWithSuccess(ok)
         }
         task.expirationHandler = {
@@ -89,6 +96,8 @@ object IosBackground {
                     } else {
                         scope.launch {
                             runCatching { scheduler.syncAndRecomputeNow() }
+                            runCatching { IosAppGraph.instance.aiPlanning.syncIfConnected() }
+                            runCatching { IosWidgetSnapshotStore.refreshFromGraph(IosAppGraph.instance) }
                             completion?.invoke()
                         }
                     }

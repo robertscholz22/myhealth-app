@@ -3,10 +3,12 @@ package com.myhealth.data.prefs
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.myhealth.domain.model.AppSettings
 import com.myhealth.domain.model.ThemeMode
+import com.myhealth.domain.util.UnitSystem
 
 /**
  * DataStore Preferences keys for [AppSettings] (PLAN P1.8). One key per field; defaults mirror
@@ -36,6 +38,21 @@ object SettingsKeys {
     val DEFAULT_REST_SEC = intPreferencesKey("default_rest_sec")
     val REST_STEP_SEC = intPreferencesKey("rest_step_sec")
     val AUTO_UPLOAD_SHARED_EDITS = booleanPreferencesKey("auto_upload_shared_edits")
+    val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
+    val MEAL_REMINDER_ENABLED = booleanPreferencesKey("meal_reminder_enabled")
+    val MEAL_REMINDER_MINUTE = intPreferencesKey("meal_reminder_minute")
+    val WEIGH_IN_REMINDER_ENABLED = booleanPreferencesKey("weigh_in_reminder_enabled")
+    val HYDRATION_REMINDER_ENABLED = booleanPreferencesKey("hydration_reminder_enabled")
+    val KEY_EVENT_REMINDER_ENABLED = booleanPreferencesKey("key_event_reminder_enabled")
+    val BACKUP_REMINDER_ENABLED = booleanPreferencesKey("backup_reminder_enabled")
+    val LAST_BACKUP_AT_MILLIS = longPreferencesKey("last_backup_at_millis")
+    val AUTO_BACKUP_INTERVAL_DAYS = intPreferencesKey("auto_backup_interval_days")
+    val AUTO_BACKUP_KEEP_COUNT = intPreferencesKey("auto_backup_keep_count")
+    val WRITE_BACK_NUTRITION = booleanPreferencesKey("write_back_nutrition")
+    val WRITE_BACK_HYDRATION = booleanPreferencesKey("write_back_hydration")
+    val WRITE_BACK_WEIGHT = booleanPreferencesKey("write_back_weight")
+    val WRITE_BACK_STRENGTH = booleanPreferencesKey("write_back_strength")
+    val UNIT_SYSTEM = stringPreferencesKey("unit_system")
 
     /** Single source of truth for every key's default — reuses [AppSettings]'s own defaults. */
     val Defaults = AppSettings()
@@ -43,4 +60,7 @@ object SettingsKeys {
     /** [ThemeMode] as read from [THEME_MODE]; unknown/missing values fall back to [Defaults]. */
     fun themeModeOf(raw: String?): ThemeMode =
         raw?.let { name -> ThemeMode.entries.firstOrNull { it.name == name } } ?: Defaults.themeMode
+
+    fun unitSystemOf(raw: String?): UnitSystem =
+        raw?.let { name -> UnitSystem.entries.firstOrNull { it.name == name } } ?: Defaults.unitSystem
 }

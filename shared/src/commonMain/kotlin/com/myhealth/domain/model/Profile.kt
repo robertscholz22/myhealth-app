@@ -2,6 +2,7 @@ package com.myhealth.domain.model
 
 import com.myhealth.domain.util.epochDayDate
 import com.myhealth.domain.util.yearsBetween
+import com.myhealth.domain.util.UnitSystem
 import kotlinx.datetime.LocalDate
 import kotlin.math.roundToLong
 
@@ -127,4 +128,24 @@ data class AppSettings(
     val restStepSec: Int = 15,
     /** Plan 07: automatically upload edits to items the user shared with the family library. */
     val autoUploadSharedEdits: Boolean = false,
+    /** Plan 08 Task 8.2: opt-in local notifications & smart reminders (all OFF by default). */
+    val notificationsEnabled: Boolean = false,
+    val mealReminderEnabled: Boolean = false,
+    val mealReminderMinute: Int = 19 * 60 + 30,
+    val weighInReminderEnabled: Boolean = false,
+    val hydrationReminderEnabled: Boolean = false,
+    val keyEventReminderEnabled: Boolean = false,
+    val backupReminderEnabled: Boolean = false,
+    /** Plan 08 Task 8.3: automatic backup schedule & last export timestamp. */
+    val lastBackupAtMillis: Long? = null,
+    /** 0 = Off, 7 = Weekly, 30 = Monthly. */
+    val autoBackupIntervalDays: Int = 0,
+    val autoBackupKeepCount: Int = 4,
+    /** Plan 08 Task 8.4: opt-in Health Connect / Apple Health write-back (all OFF by default). */
+    val writeBackNutrition: Boolean = false,
+    val writeBackHydration: Boolean = false,
+    val writeBackWeight: Boolean = false,
+    val writeBackStrength: Boolean = false,
+    /** Plan 08 Task 8.6: display-layer unit system (DB remains strictly SI/metric). */
+    val unitSystem: UnitSystem = UnitSystem.METRIC,
 )

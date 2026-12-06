@@ -4,4 +4,13 @@
 <resources>
     <string name="app_name">MyHealth</string>
     <string name="hc_rationale_title">MyHealth and Health Connect</string>
+    <string name="widget_today_summary_name">Today summary</string>
+    <string name="widget_today_summary_desc">Remaining calories, macros, hydration and next planned session.</string>
+    <string name="widget_quick_hydration_name">Quick hydration &amp; kcal</string>
+    <string name="widget_quick_hydration_desc">Compact calories, water progress and +250 ml button.</string>
+    <string name="widget_placeholder_kcal">Open MyHealth to sync</string>
+    <string name="widget_placeholder_water">0 / 2500 ml</string>
+    <string name="widget_placeholder_macros">P 0g · C 0g · F 0g</string>
+    <string name="widget_placeholder_next">No sessions left today</string>
+    <string name="widget_add_water_btn">+250 ml</string>
 </resources>

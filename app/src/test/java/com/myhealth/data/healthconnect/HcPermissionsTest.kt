@@ -27,12 +27,20 @@ class HcPermissionsTest {
     }
 
     @Test
+    fun optional_write_permissions_are_health_write_permissions() {
+        assertThat(HcPermissions.OPTIONAL_WRITE).isNotEmpty()
+        HcPermissions.OPTIONAL_WRITE.forEach { permission ->
+            assertThat(permission).startsWith("android.permission.health.WRITE_")
+        }
+    }
+
+    @Test
     fun the_manifest_declares_exactly_the_permissions_the_app_requests() {
         val declared = MANIFEST_PERMISSION.findAll(manifest.readText())
             .map { it.groupValues[1] }
             .toSet()
 
-        assertThat(declared).isEqualTo(HcPermissions.ALL)
+        assertThat(declared).isEqualTo(HcPermissions.ALL_DECLARED)
     }
 
     @Test

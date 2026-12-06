@@ -27,6 +27,7 @@ import platform.HealthKit.HKHealthStore
 import platform.HealthKit.HKMetadataKeyElevationAscended
 import platform.HealthKit.HKMetadataKeyIndoorWorkout
 import platform.HealthKit.HKMetadataKeySwimmingLocationType
+import platform.HealthKit.HKMetadataKeyWorkoutBrandName
 import platform.HealthKit.HKQuantity
 import platform.HealthKit.HKQuantitySample
 import platform.HealthKit.HKQuantityType
@@ -188,7 +189,20 @@ class HealthKitReader(
             isRide -> series(HealthKitTypes.cyclingPower, HealthKitUnits.watt)
             else -> emptyList()
         }
-        val pedalCadence = if (isRide) series(HealthKitTypes.cyclingCadence, HealthKitUnits.perMinute) else emptyList()
+        val pedalCadence = when {
+            isRide -> series(HealthKitTypes.cyclingCadence, HealthKitUnits.perMinute)
+            isRun -> streamOf(HealthKitTypes.steps, start, end, source).mapNotNull { sample ->
+                val count = sample.quantity.valueIn(HealthKitUnits.count) ?: return@mapNotNull null
+                val durSec = (sample.endDate.toMillis() - sample.startDate.toMillis()) / 1000.0
+                AppleHealthExtras.runningCadenceSpm(count, durSec)?.let { spm ->
+                    HcSample(sample.startDate.toMillis(), spm)
+                }
+            }
+            else -> emptyList()
+        }
+        val title = AppleHealthExtras.extractWorkoutTitle(
+            brandName = metadata?.get(HKMetadataKeyWorkoutBrandName) as? String,
+        )
         val laps = workout.workoutEvents.orEmpty()
             .filterIsInstance<HKWorkoutEvent>()
             .filter { it.type == HKWorkoutEventTypeLap }
@@ -206,7 +220,7 @@ class HealthKitReader(
                 indoor = metadata?.get(HKMetadataKeyIndoorWorkout).metadataBoolean(),
                 swimLocation = metadata?.get(HKMetadataKeySwimmingLocationType).metadataLong(),
             ),
-            title = null,
+            title = title,
             notes = null,
             distanceMeters = workout.totalDistance.valueIn(HealthKitUnits.meter),
             totalEnergyKcal = basal?.let { it + (active ?: 0.0) },
@@ -250,6 +264,7 @@ class HealthKitReader(
         AppleDailyMetric.RESTING_HR, AppleDailyMetric.RESPIRATORY_RATE -> HealthKitUnits.perMinute
         AppleDailyMetric.SPO2_FRACTION -> HealthKitUnits.percent
         AppleDailyMetric.VO2_MAX -> HealthKitUnits.vo2
+        AppleDailyMetric.HRV_SDNN_MS -> HealthKitUnits.millisecond
     }
 
     /** Local day → sum or average of [type] over that day. */

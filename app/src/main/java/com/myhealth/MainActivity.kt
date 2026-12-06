@@ -50,6 +50,15 @@ class MainActivity : ComponentActivity() {
         val graph = (application as MyHealthApp).graph
         lifecycleScope.launch {
             runCatching { graph.aiPlanning.syncIfDue() }
+            runCatching { com.myhealth.widget.WidgetSnapshotStore.refreshFromGraph(this@MainActivity, graph) }
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        val graph = (application as MyHealthApp).graph
+        lifecycleScope.launch {
+            runCatching { com.myhealth.widget.WidgetSnapshotStore.refreshFromGraph(this@MainActivity, graph) }
         }
     }
 

@@ -33,12 +33,15 @@ import com.myhealth.resources.*
 import com.myhealth.ui.common.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.myhealth.di.HcStatus
+import com.myhealth.di.appGraph
 import com.myhealth.di.rememberVm
 import com.myhealth.domain.model.NeatLevel
 import com.myhealth.domain.model.Sex
 import com.myhealth.domain.model.SportGroup
 import com.myhealth.ui.common.DatePickerField
 import com.myhealth.ui.common.DropdownField
+import com.myhealth.ui.common.LocalPlatformUi
 import com.myhealth.ui.common.NumberField
 import com.myhealth.ui.common.SectionCard
 import com.myhealth.ui.common.UiMessage
@@ -52,8 +55,18 @@ fun OnboardingScreen(
     modifier: Modifier = Modifier,
     onRestoreBackup: (() -> Unit)? = null,
 ) {
-    val vm = rememberVm { graph -> OnboardingViewModel(graph.profileRepo, graph.bodyRepo, graph.settings, graph.syncScheduler, graph.clock) }
+    val graph = appGraph()
+    val vm = rememberVm { g -> OnboardingViewModel(g.profileRepo, g.bodyRepo, g.settings, g.syncScheduler, g.clock) }
     val state by vm.state.collectAsStateWithLifecycle()
+    val platform = LocalPlatformUi.current
+    var healthRequested by remember { mutableStateOf(false) }
+    val healthAvailable = remember { graph.hcIntegration.status() == HcStatus.AVAILABLE }
+    val requestHealth = platform.rememberHealthPermissionRequest { granted ->
+        healthRequested = true
+        if (granted.isNotEmpty()) {
+            graph.syncScheduler.syncNow()
+        }
+    }
 
     LaunchedEffect(Unit) {
         vm.events.collect { event ->
@@ -67,6 +80,12 @@ fun OnboardingScreen(
         onBack = vm::back,
         onNext = vm::next,
         onRestoreBackup = onRestoreBackup,
+        onConnectHealth = if (healthAvailable) {
+            { requestHealth(graph.hcIntegration.allPermissions) }
+        } else {
+            null
+        },
+        healthRequested = healthRequested,
         modifier = modifier,
     )
 }
@@ -78,6 +97,8 @@ private fun OnboardingContent(
     onBack: () -> Unit,
     onNext: () -> Unit,
     onRestoreBackup: (() -> Unit)? = null,
+    onConnectHealth: (() -> Unit)? = null,
+    healthRequested: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val steps = OnboardingStep.entries
@@ -103,7 +124,12 @@ private fun OnboardingContent(
                 when (state.step) {
                     OnboardingStep.IDENTITY -> IdentityStep(state.draft, state.errors, onDraftChange)
                     OnboardingStep.BODY -> BodyStep(state.draft, state.errors, onDraftChange)
-                    OnboardingStep.PREFERENCES -> PreferencesStep(state.draft, onDraftChange)
+                    OnboardingStep.PREFERENCES -> PreferencesStep(
+                        draft = state.draft,
+                        onDraftChange = onDraftChange,
+                        onConnectHealth = onConnectHealth,
+                        healthRequested = healthRequested,
+                    )
                 }
             }
             if (state.step == OnboardingStep.IDENTITY && onRestoreBackup != null) {
@@ -261,6 +287,8 @@ private fun NeatLevelPicker(level: NeatLevel, onLevelChange: (NeatLevel) -> Unit
 private fun PreferencesStep(
     draft: OnboardingDraft,
     onDraftChange: ((OnboardingDraft) -> OnboardingDraft) -> Unit,
+    onConnectHealth: (() -> Unit)? = null,
+    healthRequested: Boolean = false,
 ) {
     SectionCard(title = stringResource(Res.string.onboarding_weekly_sessions_title)) {
         SportGroup.entries.filter { it in draft.sessionsPerWeek }.forEach { group ->
@@ -313,6 +341,33 @@ private fun PreferencesStep(
                     onCheckedChange = { v -> onDraftChange { it.copy(cycleTrackingEnabled = v) } },
                 )
             }
+        }
+    }
+    if (onConnectHealth != null) {
+        SectionCard(title = stringResource(Res.string.onboarding_connect_title)) {
+            Text(
+                text = stringResource(Res.string.onboarding_connect_body),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            if (healthRequested) {
+                Text(
+                    text = stringResource(Res.string.onboarding_connect_done),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            } else {
+                OutlinedButton(
+                    onClick = onConnectHealth,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(Res.string.onboarding_connect_button))
+                }
+            }
+            Text(
+                text = stringResource(Res.string.onboarding_connect_skip_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

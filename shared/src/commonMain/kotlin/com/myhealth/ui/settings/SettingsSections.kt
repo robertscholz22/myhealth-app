@@ -32,15 +32,18 @@ import com.myhealth.data.time.today
 import com.myhealth.resources.*
 import com.myhealth.ui.common.stringResource
 import androidx.compose.ui.unit.dp
+import com.myhealth.di.HealthPlatform
 import com.myhealth.domain.engine.strength.EquipmentSetCodec
 import com.myhealth.domain.model.AppSettings
 import com.myhealth.domain.model.Equipment
 import com.myhealth.domain.model.Profile
 import com.myhealth.domain.model.ThemeMode
+import com.myhealth.domain.util.UnitSystem
 import com.myhealth.ui.common.DropdownField
 import com.myhealth.ui.common.BufferedTextField
 import com.myhealth.ui.common.NumberField
 import com.myhealth.ui.common.SectionCard
+import com.myhealth.ui.common.platformHealth
 import com.myhealth.ui.strength.label
 import com.myhealth.ui.zones.ZoneTable
 import com.myhealth.ui.zones.lightweightHrZoneModel
@@ -58,13 +61,22 @@ internal fun AppPreferencesSection(settings: AppSettings, onSettingsChange: (App
             optionLabel = { it.name.lowercase().replaceFirstChar(Char::uppercase) },
             onSelect = { onSettingsChange(settings.copy(themeMode = it)) },
         )
-        SwitchRow(
-            label = stringResource(Res.string.settings_dynamic_color_label),
-            checked = settings.useDynamicColor,
-            onCheckedChange = { onSettingsChange(settings.copy(useDynamicColor = it)) },
-            // Testing hook (PLAN P10.2): every SwitchRow's Switch is otherwise indistinguishable
-            // from the others by text, since the label sits next to it rather than on it.
-            switchTestTag = "settings_dynamic_color_switch",
+        if (platformHealth != HealthPlatform.APPLE_HEALTH) {
+            SwitchRow(
+                label = stringResource(Res.string.settings_dynamic_color_label),
+                checked = settings.useDynamicColor,
+                onCheckedChange = { onSettingsChange(settings.copy(useDynamicColor = it)) },
+                // Testing hook (PLAN P10.2): every SwitchRow's Switch is otherwise indistinguishable
+                // from the others by text, since the label sits next to it rather than on it.
+                switchTestTag = "settings_dynamic_color_switch",
+            )
+        }
+        DropdownField(
+            label = stringResource(Res.string.settings_units_label),
+            options = UnitSystem.entries,
+            selected = settings.unitSystem,
+            optionLabel = { it.name.lowercase().replaceFirstChar(Char::uppercase) },
+            onSelect = { onSettingsChange(settings.copy(unitSystem = it)) },
         )
         NumberField(
             label = stringResource(Res.string.settings_sync_interval_label),
@@ -156,6 +168,70 @@ internal fun WorkoutSessionSection(settings: AppSettings, onSettingsChange: (App
                 decimals = 0,
                 modifier = Modifier.weight(1f),
             )
+        }
+    }
+}
+
+/** Plan 08 Task 8.2: opt-in local reminders (all OFF by default, 100% on-device). */
+@Composable
+internal fun NotificationsSection(settings: AppSettings, onSettingsChange: (AppSettings) -> Unit) {
+    SectionCard(title = stringResource(Res.string.settings_section_notifications)) {
+        SwitchRow(
+            label = stringResource(Res.string.settings_notif_enable),
+            checked = settings.notificationsEnabled,
+            onCheckedChange = { onSettingsChange(settings.copy(notificationsEnabled = it)) },
+            switchTestTag = "settings_notif_enable_switch",
+        )
+        val subEnabled = settings.notificationsEnabled
+        SwitchRow(
+            label = stringResource(Res.string.settings_notif_meal),
+            checked = subEnabled && settings.mealReminderEnabled,
+            onCheckedChange = { onSettingsChange(settings.copy(mealReminderEnabled = it)) },
+            enabled = subEnabled,
+        )
+        SwitchRow(
+            label = stringResource(Res.string.settings_notif_weighin),
+            checked = subEnabled && settings.weighInReminderEnabled,
+            onCheckedChange = { onSettingsChange(settings.copy(weighInReminderEnabled = it)) },
+            enabled = subEnabled,
+        )
+        SwitchRow(
+            label = stringResource(Res.string.settings_notif_hydration),
+            checked = subEnabled && settings.hydrationReminderEnabled,
+            onCheckedChange = { onSettingsChange(settings.copy(hydrationReminderEnabled = it)) },
+            enabled = subEnabled,
+        )
+        SwitchRow(
+            label = stringResource(Res.string.settings_notif_key_event),
+            checked = subEnabled && settings.keyEventReminderEnabled,
+            onCheckedChange = { onSettingsChange(settings.copy(keyEventReminderEnabled = it)) },
+            enabled = subEnabled,
+        )
+        SwitchRow(
+            label = stringResource(Res.string.settings_notif_backup),
+            checked = subEnabled && settings.backupReminderEnabled,
+            onCheckedChange = { onSettingsChange(settings.copy(backupReminderEnabled = it)) },
+            enabled = subEnabled,
+        )
+        Text(
+            text = stringResource(Res.string.settings_notif_privacy_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** Plan 08 Task 8.6: version, DB schema and sanitized diagnostics sharing. */
+@Composable
+internal fun AboutSection(appVersion: String, schemaVersion: Int, onShareDiagnostics: () -> Unit) {
+    SectionCard(title = stringResource(Res.string.settings_section_about)) {
+        Text(
+            text = stringResource(Res.string.settings_about_version, appVersion, schemaVersion),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        OutlinedButton(onClick = onShareDiagnostics) {
+            Text(stringResource(Res.string.settings_about_copy_diag))
         }
     }
 }

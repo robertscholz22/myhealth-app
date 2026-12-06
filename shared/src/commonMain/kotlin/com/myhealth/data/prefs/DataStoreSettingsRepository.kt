@@ -52,6 +52,21 @@ class DataStoreSettingsRepository(private val dataStore: DataStore<Preferences>)
         defaultRestSec = this[SettingsKeys.DEFAULT_REST_SEC] ?: defaults.defaultRestSec,
         restStepSec = this[SettingsKeys.REST_STEP_SEC] ?: defaults.restStepSec,
         autoUploadSharedEdits = this[SettingsKeys.AUTO_UPLOAD_SHARED_EDITS] ?: defaults.autoUploadSharedEdits,
+        notificationsEnabled = this[SettingsKeys.NOTIFICATIONS_ENABLED] ?: defaults.notificationsEnabled,
+        mealReminderEnabled = this[SettingsKeys.MEAL_REMINDER_ENABLED] ?: defaults.mealReminderEnabled,
+        mealReminderMinute = this[SettingsKeys.MEAL_REMINDER_MINUTE] ?: defaults.mealReminderMinute,
+        weighInReminderEnabled = this[SettingsKeys.WEIGH_IN_REMINDER_ENABLED] ?: defaults.weighInReminderEnabled,
+        hydrationReminderEnabled = this[SettingsKeys.HYDRATION_REMINDER_ENABLED] ?: defaults.hydrationReminderEnabled,
+        keyEventReminderEnabled = this[SettingsKeys.KEY_EVENT_REMINDER_ENABLED] ?: defaults.keyEventReminderEnabled,
+        backupReminderEnabled = this[SettingsKeys.BACKUP_REMINDER_ENABLED] ?: defaults.backupReminderEnabled,
+        lastBackupAtMillis = this[SettingsKeys.LAST_BACKUP_AT_MILLIS],
+        autoBackupIntervalDays = this[SettingsKeys.AUTO_BACKUP_INTERVAL_DAYS] ?: defaults.autoBackupIntervalDays,
+        autoBackupKeepCount = this[SettingsKeys.AUTO_BACKUP_KEEP_COUNT] ?: defaults.autoBackupKeepCount,
+        writeBackNutrition = this[SettingsKeys.WRITE_BACK_NUTRITION] ?: defaults.writeBackNutrition,
+        writeBackHydration = this[SettingsKeys.WRITE_BACK_HYDRATION] ?: defaults.writeBackHydration,
+        writeBackWeight = this[SettingsKeys.WRITE_BACK_WEIGHT] ?: defaults.writeBackWeight,
+        writeBackStrength = this[SettingsKeys.WRITE_BACK_STRENGTH] ?: defaults.writeBackStrength,
+        unitSystem = SettingsKeys.unitSystemOf(this[SettingsKeys.UNIT_SYSTEM]),
     )
 
     override suspend fun update(transform: (AppSettings) -> AppSettings) {
@@ -80,6 +95,25 @@ class DataStoreSettingsRepository(private val dataStore: DataStore<Preferences>)
             prefs[SettingsKeys.DEFAULT_REST_SEC] = next.defaultRestSec
             prefs[SettingsKeys.REST_STEP_SEC] = next.restStepSec
             prefs[SettingsKeys.AUTO_UPLOAD_SHARED_EDITS] = next.autoUploadSharedEdits
+            prefs[SettingsKeys.NOTIFICATIONS_ENABLED] = next.notificationsEnabled
+            prefs[SettingsKeys.MEAL_REMINDER_ENABLED] = next.mealReminderEnabled
+            prefs[SettingsKeys.MEAL_REMINDER_MINUTE] = next.mealReminderMinute
+            prefs[SettingsKeys.WEIGH_IN_REMINDER_ENABLED] = next.weighInReminderEnabled
+            prefs[SettingsKeys.HYDRATION_REMINDER_ENABLED] = next.hydrationReminderEnabled
+            prefs[SettingsKeys.KEY_EVENT_REMINDER_ENABLED] = next.keyEventReminderEnabled
+            prefs[SettingsKeys.BACKUP_REMINDER_ENABLED] = next.backupReminderEnabled
+            if (next.lastBackupAtMillis != null) {
+                prefs[SettingsKeys.LAST_BACKUP_AT_MILLIS] = next.lastBackupAtMillis
+            } else {
+                prefs.remove(SettingsKeys.LAST_BACKUP_AT_MILLIS)
+            }
+            prefs[SettingsKeys.AUTO_BACKUP_INTERVAL_DAYS] = next.autoBackupIntervalDays
+            prefs[SettingsKeys.AUTO_BACKUP_KEEP_COUNT] = next.autoBackupKeepCount
+            prefs[SettingsKeys.WRITE_BACK_NUTRITION] = next.writeBackNutrition
+            prefs[SettingsKeys.WRITE_BACK_HYDRATION] = next.writeBackHydration
+            prefs[SettingsKeys.WRITE_BACK_WEIGHT] = next.writeBackWeight
+            prefs[SettingsKeys.WRITE_BACK_STRENGTH] = next.writeBackStrength
+            prefs[SettingsKeys.UNIT_SYSTEM] = next.unitSystem.name
         }
     }
 

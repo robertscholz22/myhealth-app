@@ -47,6 +47,8 @@ import com.myhealth.ui.common.SCREEN_PADDING
 import com.myhealth.ui.common.SectionCard
 import com.myhealth.ui.common.decodePreferredSports
 import com.myhealth.ui.common.encodePreferredSports
+import com.myhealth.ui.common.platformHealth
+import com.myhealth.ui.common.rememberTextSharer
 import com.myhealth.ui.common.resolve
 import com.myhealth.ui.common.usText
 import com.myhealth.ui.theme.MyHealthTheme
@@ -69,6 +71,7 @@ fun SettingsScreen(modifier: Modifier = Modifier, onOpenMyWeights: () -> Unit = 
     val state by vm.state.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+    val shareText = rememberTextSharer()
 
     // The orphan-cleanup result (or its failure) is reported once, then cleared.
     LaunchedEffect(message) {
@@ -86,6 +89,20 @@ fun SettingsScreen(modifier: Modifier = Modifier, onOpenMyWeights: () -> Unit = 
             onRemoveOrphanedImportData = vm::removeOrphanedImportData,
             onRecomputeTrainingLoad = vm::recomputeTrainingLoad,
             onOpenMyWeights = onOpenMyWeights,
+            appVersion = graph.appVersion,
+            onShareDiagnostics = {
+                val summary = buildString {
+                    appendLine("MyHealth Diagnostics")
+                    appendLine("Version: ${graph.appVersion} (schema v$CURRENT_SCHEMA_VERSION)")
+                    appendLine("Platform: $platformHealth")
+                    appendLine("Units: ${state.settings.unitSystem}")
+                    appendLine("Theme: ${state.settings.themeMode}")
+                    appendLine("Sync interval: ${state.settings.syncIntervalHours}h")
+                    appendLine("Reminders enabled: ${state.settings.notificationsEnabled}")
+                    appendLine("Auto-backup interval: ${state.settings.autoBackupIntervalDays}d")
+                }
+                shareText(summary)
+            },
             resolveZoneModel = { profile ->
                 resolveHrZoneModel(profile, graph.clock.todayEpochDay(), graph.healthRepo, graph.activityRepo)
             },
@@ -93,6 +110,8 @@ fun SettingsScreen(modifier: Modifier = Modifier, onOpenMyWeights: () -> Unit = 
         )
     }
 }
+
+private const val CURRENT_SCHEMA_VERSION = 19
 
 @Composable
 private fun SettingsContent(
@@ -104,6 +123,8 @@ private fun SettingsContent(
     modifier: Modifier = Modifier,
     resolveZoneModel: (suspend (Profile) -> HrZoneModel?)? = null,
     onOpenMyWeights: () -> Unit = {},
+    appVersion: String = "",
+    onShareDiagnostics: () -> Unit = {},
 ) {
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -122,6 +143,7 @@ private fun SettingsContent(
             item { Text(stringResource(Res.string.settings_no_profile)) }
         }
         item { AppPreferencesSection(settings = state.settings, onSettingsChange = onSettingsChange) }
+        item { NotificationsSection(settings = state.settings, onSettingsChange = onSettingsChange) }
         item { WorkoutSessionSection(settings = state.settings, onSettingsChange = onSettingsChange) }
         item {
             AdvancedSection(
@@ -129,6 +151,13 @@ private fun SettingsContent(
                 onSettingsChange = onSettingsChange,
                 onRemoveOrphanedImportData = onRemoveOrphanedImportData,
                 onRecomputeTrainingLoad = onRecomputeTrainingLoad,
+            )
+        }
+        item {
+            AboutSection(
+                appVersion = appVersion.ifBlank { "1.0" },
+                schemaVersion = CURRENT_SCHEMA_VERSION,
+                onShareDiagnostics = onShareDiagnostics,
             )
         }
     }

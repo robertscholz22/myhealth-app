@@ -41,9 +41,17 @@ class IosPlatformUi(private val graph: IosAppGraph) : PlatformUi {
         }
     }
 
-    /** No calendar reader on iOS yet (`NoDeviceCalendarReader`), so there is nothing to ask for. */
+    /** Plan 08 Task 8.5: EventKit full read-only calendar permission prompt on iOS. */
     @Composable
-    override fun rememberCalendarAccessRequest(onResult: (granted: Boolean) -> Unit): () -> Unit = { onResult(false) }
+    override fun rememberCalendarAccessRequest(onResult: (granted: Boolean) -> Unit): () -> Unit {
+        val scope = rememberCoroutineScope()
+        return {
+            scope.launch {
+                val granted = graph.iosDeviceCalendars.requestAccess()
+                onResult(granted)
+            }
+        }
+    }
 
     /** iOS has no store page for Apple Health: it is part of the system. */
     override fun openHealthAppStore() = Unit

@@ -43,6 +43,7 @@ import platform.HealthKit.HKQuantityTypeIdentifierDistanceCycling
 import platform.HealthKit.HKQuantityTypeIdentifierDistanceWalkingRunning
 import platform.HealthKit.HKQuantityTypeIdentifierFlightsClimbed
 import platform.HealthKit.HKQuantityTypeIdentifierHeartRate
+import platform.HealthKit.HKQuantityTypeIdentifierHeartRateVariabilitySDNN
 import platform.HealthKit.HKQuantityTypeIdentifierOxygenSaturation
 import platform.HealthKit.HKQuantityTypeIdentifierRespiratoryRate
 import platform.HealthKit.HKQuantityTypeIdentifierRestingHeartRate
@@ -73,6 +74,7 @@ internal object HealthKitTypes {
 
     val heartRate get() = quantity(HKQuantityTypeIdentifierHeartRate)
     val restingHeartRate get() = quantity(HKQuantityTypeIdentifierRestingHeartRate)
+    val hrvSdnn get() = quantity(HKQuantityTypeIdentifierHeartRateVariabilitySDNN)
     val steps get() = quantity(HKQuantityTypeIdentifierStepCount)
     val activeEnergy get() = quantity(HKQuantityTypeIdentifierActiveEnergyBurned)
     val basalEnergy get() = quantity(HKQuantityTypeIdentifierBasalEnergyBurned)
@@ -102,6 +104,7 @@ internal object HealthKitTypes {
             Triple(AppleDailyMetric.SPO2_FRACTION, oxygenSaturation, false),
             Triple(AppleDailyMetric.RESPIRATORY_RATE, respiratoryRate, false),
             Triple(AppleDailyMetric.VO2_MAX, vo2Max, false),
+            Triple(AppleDailyMetric.HRV_SDNN_MS, hrvSdnn, false),
         )
 
     val body: List<HKQuantityType> get() = listOf(bodyMass, bodyFat)
@@ -109,7 +112,7 @@ internal object HealthKitTypes {
     /** Everything the read-permission sheet asks for. */
     val read: Set<HKObjectType>
         get() = setOf(
-            workout, sleep, heartRate, restingHeartRate, steps, activeEnergy, basalEnergy, walkRunDistance,
+            workout, sleep, heartRate, restingHeartRate, hrvSdnn, steps, activeEnergy, basalEnergy, walkRunDistance,
             cyclingDistance, flights, oxygenSaturation, respiratoryRate, vo2Max, runningSpeed, runningPower,
             cyclingSpeed, cyclingPower, cyclingCadence, bodyMass, bodyFat,
         )
@@ -127,6 +130,7 @@ internal object HealthKitUnits {
     val kilogram: HKUnit get() = HKUnit.unitFromString("kg")
     val percent: HKUnit get() = HKUnit.unitFromString("%")
     val vo2: HKUnit get() = HKUnit.unitFromString("ml/kg*min")
+    val millisecond: HKUnit get() = HKUnit.unitFromString("ms")
 }
 
 internal fun Long.toNSDate(): NSDate = NSDate.dateWithTimeIntervalSince1970(this / 1000.0)

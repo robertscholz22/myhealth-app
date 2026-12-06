@@ -115,8 +115,8 @@ abstract class CoreGraph : UiGraph {
     /** The device's calendar store (Android); `NoDeviceCalendarReader` where there is none yet. */
     protected abstract val deviceCalendars: DeviceCalendarReader
 
-    /** Written into every backup's header. */
-    protected abstract val appVersion: String
+    /** Written into every backup's header and displayed in Settings › About. */
+    abstract override val appVersion: String
 
     /** App-start work, run once per process by the platform shell before the first screen. */
     @OptIn(FlowPreview::class)

@@ -21,6 +21,8 @@
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <!-- P30: a short buzz when the rest between two sets is over (a normal permission). -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Plan 08 Task 8.2: opt-in local notifications (requested only when enabled in Settings). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <!--
@@ -53,6 +55,11 @@
     <uses-permission android:name="android.permission.health.READ_POWER" />
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_HISTORY" />
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
+    <!-- Plan 08 Task 8.4: optional write-back permissions (strictly opt-in, off by default). -->
+    <uses-permission android:name="android.permission.health.WRITE_NUTRITION" />
+    <uses-permission android:name="android.permission.health.WRITE_HYDRATION" />
+    <uses-permission android:name="android.permission.health.WRITE_WEIGHT" />
+    <uses-permission android:name="android.permission.health.WRITE_EXERCISE" />
 
     <application
         android:name=".MyHealthApp"
@@ -148,6 +155,32 @@
                 <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
             </intent-filter>
         </activity-alias>
+
+        <!-- Plan 08 Task 8.1: Android home-screen widgets -->
+        <receiver
+            android:name=".widget.TodaySummaryWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_today_summary_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.myhealth.widget.ACTION_ADD_WATER_250" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_today_summary_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.QuickHydrationWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_quick_hydration_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_quick_hydration_info" />
+        </receiver>
     </application>
 
 </manifest>

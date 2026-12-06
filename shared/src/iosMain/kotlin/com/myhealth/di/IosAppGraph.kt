@@ -73,9 +73,13 @@ class IosAppGraph : CoreGraph() {
 
     override val backupContent: BackupContentSource get() = files
 
-    /** No EventKit reader yet: the calendar import says so on the iPhone. */
-    override val deviceCalendars: com.myhealth.domain.device.DeviceCalendarReader =
-        com.myhealth.domain.device.NoDeviceCalendarReader
+    /** Plan 08 Task 8.5: EventKit read-only device calendar import on iOS. */
+    val iosDeviceCalendars: com.myhealth.platform.IosDeviceCalendarReader by lazy {
+        com.myhealth.platform.IosDeviceCalendarReader()
+    }
+
+    override val deviceCalendars: com.myhealth.domain.device.DeviceCalendarReader
+        get() = iosDeviceCalendars
 
     override val appVersion: String =
         NSBundle.mainBundle.objectForInfoDictionaryKey("CFBundleShortVersionString") as? String ?: "0.0.0"

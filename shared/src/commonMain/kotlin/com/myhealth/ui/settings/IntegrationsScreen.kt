@@ -17,14 +17,20 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import com.myhealth.di.appGraph
+import com.myhealth.domain.model.AppSettings
 import com.myhealth.resources.*
 import com.myhealth.ui.common.LocalPlatformUi
 import com.myhealth.ui.common.stringResource
+import kotlinx.coroutines.launch
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -43,8 +49,11 @@ import kotlinx.datetime.toLocalDateTime
 
 @Composable
 fun IntegrationsScreen(modifier: Modifier = Modifier) {
+    val graph = appGraph()
     val vm = rememberVm { g -> IntegrationsViewModel(g.hcIntegration, g.syncStateRepo, g.syncScheduler, g.clock) }
     val state by vm.state.collectAsStateWithLifecycle()
+    val settings by graph.settings.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
+    val scope = rememberCoroutineScope()
     val platform = LocalPlatformUi.current
     val requestPermissions = platform.rememberHealthPermissionRequest { result ->
         vm.onPermissionsResult(result)
@@ -53,6 +62,8 @@ fun IntegrationsScreen(modifier: Modifier = Modifier) {
 
     IntegrationsContent(
         state = state,
+        settings = settings,
+        onSettingsChange = { updated -> scope.launch { graph.settings.update { updated } } },
         onGrantPermissions = { requestPermissions(vm.allPermissions) },
         onOpenPlayStore = platform::openHealthAppStore,
         onOpenHcSettings = platform::openHealthSettings,
@@ -66,6 +77,8 @@ fun IntegrationsScreen(modifier: Modifier = Modifier) {
 @Composable
 private fun IntegrationsContent(
     state: IntegrationsUiState,
+    settings: AppSettings = AppSettings(),
+    onSettingsChange: (AppSettings) -> Unit = {},
     onGrantPermissions: () -> Unit,
     onOpenPlayStore: () -> Unit,
     onOpenHcSettings: () -> Unit,
@@ -109,7 +122,54 @@ private fun IntegrationsContent(
                     onStartBackfill = onStartBackfill,
                 )
             }
+            item {
+                WriteBackSection(settings = settings, onSettingsChange = onSettingsChange)
+            }
         }
+    }
+}
+
+/** Plan 08 Task 8.4: opt-in write-back switches (all OFF by default, echo-loop safe). */
+@Composable
+private fun WriteBackSection(settings: AppSettings, onSettingsChange: (AppSettings) -> Unit) {
+    SectionCard(title = stringResource(Res.string.integrations_writeback_title)) {
+        Text(
+            text = stringResource(Res.string.integrations_writeback_desc),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        WriteBackSwitchRow(
+            label = stringResource(Res.string.integrations_writeback_nutrition),
+            checked = settings.writeBackNutrition,
+            onCheckedChange = { onSettingsChange(settings.copy(writeBackNutrition = it)) },
+        )
+        WriteBackSwitchRow(
+            label = stringResource(Res.string.integrations_writeback_hydration),
+            checked = settings.writeBackHydration,
+            onCheckedChange = { onSettingsChange(settings.copy(writeBackHydration = it)) },
+        )
+        WriteBackSwitchRow(
+            label = stringResource(Res.string.integrations_writeback_weight),
+            checked = settings.writeBackWeight,
+            onCheckedChange = { onSettingsChange(settings.copy(writeBackWeight = it)) },
+        )
+        WriteBackSwitchRow(
+            label = stringResource(Res.string.integrations_writeback_strength),
+            checked = settings.writeBackStrength,
+            onCheckedChange = { onSettingsChange(settings.copy(writeBackStrength = it)) },
+        )
+    }
+}
+
+@Composable
+private fun WriteBackSwitchRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 
