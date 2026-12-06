@@ -417,9 +417,10 @@ final class LaunchTests: XCTestCase {
 
         expect(label(containing: "Members:", in: app), app, "84_connected", timeout: 30)
         XCTAssertTrue(label(containing: "Anna", in: app).exists, "Anna is not listed as a member")
-        expect(app.staticTexts["Berry skyr bowl"], app, "85_library")
+        expect(app.staticTexts["Side plank reach"], app, "85_library")
 
         tagged("share_filter_MEAL", in: app).tap()
+        expect(app.staticTexts["Berry skyr bowl"], app, "85b_recipe_filtered")
         let importChip = tagged("share_status_NOT_IMPORTED", in: app)
         expect(importChip, app, "86_recipes")
         importChip.tap()
