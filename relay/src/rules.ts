@@ -2,7 +2,7 @@
 // The phone checks every op again and decides; this only keeps obviously wrong ops out of the queue
 // and lets the conversation see its own changes before the phone has synced.
 import { WEIGHT_SECTIONS } from './types';
-import type { ExerciseDto, Op, PlaceWeights, SessionDto, SessionFields, Snapshot, Vocab, Weights, WorkoutDto, WorkoutRow } from './types';
+import type { ExerciseDto, MealTemplateDto, Op, PlaceWeights, SessionDto, SessionFields, Snapshot, Vocab, Weights, WorkoutDto, WorkoutRow, WorkoutStructure } from './types';
 import { grams, isEmpty, kgText, ladderOf, nearest, normalise, weightsProblem } from './weights';
 
 export class OpError extends Error {}
@@ -20,6 +20,10 @@ export interface View {
   equipment: string[];
   /** P29: the owner's weights; absent when the phone is older than 0.14.0. */
   weights?: Weights;
+  /** Plan 07: meal templates visible when the NUTRITION group is enabled. */
+  mealTemplates: MealTemplateDto[];
+  /** Plan 07: calendar events including pending AI-created ones. */
+  events: Snapshot['events'];
   /** ai id → current id in the view (the snapshot's local id once applied, else the ai id). */
   ids: Record<string, string>;
 }
@@ -32,6 +36,8 @@ export function buildView(snapshot: Snapshot, ops: Op[]): View {
     sessions: snapshot.sessions.map((s) => ({ ...s })),
     equipment: [...snapshot.equipment],
     weights: snapshot.weights ? (JSON.parse(JSON.stringify(snapshot.weights)) as Weights) : undefined,
+    mealTemplates: (snapshot.nutrition?.templates ?? []).map((t) => ({ ...t })),
+    events: snapshot.events.map((e) => ({ ...e })),
     ids: { ...snapshot.links },
   };
   for (const op of ops) {
@@ -169,6 +175,73 @@ export function applyOp(view: View, op: Op): string[] {
     case 'delete_session': {
       const s = changeableSession(view, op.ref);
       view.sessions = view.sessions.filter((x) => x !== s);
+      return [];
+    }
+    case 'create_meal_template': {
+      newAiId(view, op.aiId);
+      if (!view.snapshot.groups.includes('NUTRITION')) fail('Nutrition group is not shared by the owner.');
+      const name = text(op.name, v.limits.maxName ?? 60, 'The meal template needs a name of up to %d characters.');
+      const servings = op.servings ?? 1;
+      if (!(servings > 0 && servings <= 50)) fail('Servings must be between 0.1 and 50.');
+      if (!op.items?.length || op.items.length > 40) fail('A meal template needs 1 to 40 ingredients.');
+      const known = new Map((view.snapshot.nutrition?.ingredients ?? []).map((i) => [i.id, i]));
+      for (const item of op.items) {
+        if (!known.has(item.ingredientId)) fail(`Unknown ingredient id ${item.ingredientId}; list_ingredients shows available ids.`);
+        if (!(item.quantity > 0 && item.quantity <= 10000)) fail('Quantity must be positive.');
+      }
+      view.mealTemplates.push({
+        id: op.aiId,
+        name,
+        servings,
+        defaultSlot: op.defaultSlot,
+        kcalPerServing: 0,
+        proteinPerServing: 0,
+        carbsPerServing: 0,
+        fatPerServing: 0,
+        ingredients: op.items.map((i) => known.get(i.ingredientId)!.name),
+        byAi: true,
+        pending: true,
+      });
+      view.ids[op.aiId] = op.aiId;
+      return [];
+    }
+    case 'log_meal': {
+      newAiId(view, op.aiId);
+      if (!view.snapshot.groups.includes('NUTRITION')) fail('Nutrition group is not shared by the owner.');
+      const day = isoDay(op.day) ?? fail(`Day ${op.day} is not a date (YYYY-MM-DD).`);
+      const diff = daysBetween(view.snapshot.today, day);
+      if (diff < -7) fail('Cannot log meals more than 7 days in the past.');
+      if (diff > 30) fail('Plan meals at most 30 days ahead.');
+      const slots = ['BREAKFAST', 'LUNCH', 'DINNER', 'SNACK', 'PRE_WORKOUT', 'DURING_WORKOUT', 'POST_WORKOUT'];
+      oneOf(op.slot, slots, 'meal slot');
+      if (op.templateRef) {
+        const resolved = resolve(view, op.templateRef);
+        if (!view.mealTemplates.some((t) => t.id === resolved)) fail(`No meal template ${op.templateRef}.`);
+      } else {
+        if (!op.name?.trim()) fail('Give either templateRef or a meal name + kcal.');
+        if (op.kcal == null || op.kcal < 0 || op.kcal > 10000) fail('Quick-add meal needs kcal between 0 and 10000.');
+      }
+      view.ids[op.aiId] = op.aiId;
+      return [];
+    }
+    case 'create_calendar_event': {
+      newAiId(view, op.aiId);
+      const day = isoDay(op.day) ?? fail(`Day ${op.day} is not a date (YYYY-MM-DD).`);
+      if (day < view.snapshot.today) fail(`Day ${op.day} is in the past.`);
+      if (daysBetween(view.snapshot.today, day) > (v.limits.maxDaysAhead ?? 366)) fail('Plan at most a year ahead.');
+      const title = text(op.title, v.limits.maxName ?? 60, 'Event title must be up to %d characters.');
+      const start = op.start ? (hhmm(op.start) ?? fail(`Start ${op.start} is not a time (HH:MM).`)) : undefined;
+      if (op.durationMin != null && !int(op.durationMin, 1, v.limits.maxDurationMin ?? 600)) fail('Duration must be 1–600 minutes.');
+      view.events.push({
+        day,
+        start,
+        durationMin: op.durationMin,
+        title,
+        type: op.eventType ?? 'CUSTOM',
+        sport: op.sport,
+        key: !!op.isKeyEvent,
+      });
+      view.ids[op.aiId] = op.aiId;
       return [];
     }
     default:
@@ -387,8 +460,14 @@ function merge(view: View, base: SessionDto, f: SessionFields, isNew: boolean): 
       pace = f.pace.trim();
     }
   }
+  let structure: WorkoutStructure | undefined = base.structure;
+  if (f.structure !== undefined) {
+    const nested = f.structure.steps.some((step) => (step.children ?? []).some((child) => (child.children ?? []).length > 0));
+    if (nested) fail('Structured workout steps may only nest one level deep.');
+    structure = f.structure;
+  }
   return {
-    ...base, day, start, sport, sessionType: type, intensity, durationMin: duration, distanceKm: distance, pace, workout,
+    ...base, day, start, sport, sessionType: type, intensity, durationMin: duration, distanceKm: distance, pace, workout, structure,
     description: f.description ?? base.description, rationale: f.rationale ?? base.rationale,
     // The phone recomputes the load estimate from its catalog.
     loadAu: f.durationMin !== undefined || f.sessionType !== undefined || f.intensity !== undefined ? undefined : base.loadAu,

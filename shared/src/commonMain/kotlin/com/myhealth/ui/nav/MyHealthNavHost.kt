@@ -164,6 +164,7 @@ fun MyHealthNavHost(
                             onQuickAddFood = { day, slot -> navController.navigate(AddFoodRoute(epochDay = day, slot = slot.name)) },
                             onOpenWorkouts = { navController.navigate(WorkoutsRoute) },
                             onEditEvent = { id, day -> navController.navigate(EventEditRoute(id = id, epochDay = day)) },
+                            onOpenAiPlanning = { navController.navigate(AiPlanningRoute) },
                         )
                     }
                     composable<CalendarRoute> {
@@ -582,5 +583,6 @@ private fun androidx.navigation.NavController.openShareCopy(ref: com.myhealth.do
         com.myhealth.domain.share.ShareKind.INGREDIENT -> navigate(IngredientEditRoute(id = ref.localKey.toLong()))
         com.myhealth.domain.share.ShareKind.MEAL -> navigate(MealTemplateEditRoute(id = ref.localKey.toLong()))
         com.myhealth.domain.share.ShareKind.WORKOUT -> navigate(WorkoutEditRoute(id = ref.localKey.toLong()))
+        com.myhealth.domain.share.ShareKind.MEAL_PLAN -> navigate(NutritionRoute)
     }
 }

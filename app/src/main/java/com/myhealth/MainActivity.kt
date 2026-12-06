@@ -10,7 +10,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import com.myhealth.di.LocalAppGraph
+import kotlinx.coroutines.launch
 import com.myhealth.domain.engine.strength.video.VideoLink
 import com.myhealth.domain.model.AppSettings
 import com.myhealth.ui.common.LocalPlatformUi
@@ -40,6 +42,14 @@ class MainActivity : ComponentActivity() {
                     MyHealthNavHost()
                 }
             }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val graph = (application as MyHealthApp).graph
+        lifecycleScope.launch {
+            runCatching { graph.aiPlanning.syncIfDue() }
         }
     }
 

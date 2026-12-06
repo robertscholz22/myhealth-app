@@ -441,3 +441,90 @@ describe('the phone applies and reports back', () => {
     expect((await tool(s.accessToken, 'schedule_sessions', { sessions })).error).toContain('Daily limit');
   });
 });
+
+describe('Plan 07: nutrition, structured intervals & calendar events', () => {
+  it('hides nutrition when NUTRITION group is off and allows read/write when enabled', async () => {
+    const s = await connected();
+    const offStatus = await tool(s.accessToken, 'get_nutrition_status', {});
+    expect(offStatus).toContain('Not shared');
+    const offWrite = await tool(s.accessToken, 'log_meal', { day: '2026-12-03', slot: 'DINNER', name: 'Pasta', kcal: 700 });
+    expect(offWrite.error).toContain('Nutrition group is not shared');
+
+    // Push snapshot with NUTRITION enabled
+    const withNutr: any = structuredClone(snapshot);
+    withNutr.groups = [...withNutr.groups, 'NUTRITION'];
+    withNutr.nutrition = {
+      targets: [{ day: '2026-12-03', dayType: 'TRAINING_DAY', kcal: 2600, proteinG: 150, carbsG: 320, fatG: 80, fiberG: 35, waterMl: 2800 }],
+      intake: [{ day: '2026-12-01', kcal: 2450, proteinG: 145, carbsG: 300, fatG: 75, waterMl: 2600, slots: { DINNER: 800 } }],
+      templates: [{ id: 'm1', name: 'Oats & berries', servings: 1, defaultSlot: 'BREAKFAST', kcalPerServing: 500, proteinPerServing: 25, carbsPerServing: 70, fatPerServing: 12, ingredients: ['Oats'] }],
+      ingredients: [{ id: 10, name: 'Rolled oats', basis: 'PER_100G', kcal: 370, proteinG: 13, carbsG: 60, fatG: 7 }],
+    };
+    await putSnapshot(s.spaceToken, withNutr);
+
+    const status = await tool(s.accessToken, 'get_nutrition_status', {});
+    expect(status.targets).toHaveLength(1);
+    expect(status.intake).toHaveLength(1);
+
+    const ings = await tool(s.accessToken, 'list_ingredients', { query: 'oats' });
+    expect(ings.total).toBe(1);
+
+    const created = await tool(s.accessToken, 'create_meal_template', {
+      name: 'Pre-match oats',
+      servings: 1,
+      defaultSlot: 'BREAKFAST',
+      items: [{ ingredientId: 10, quantity: 100, unit: 'G' }],
+    });
+    expect(created.status).toBe('pending');
+    expect(created.id).toMatch(/^ai-/);
+
+    const tpls = await tool(s.accessToken, 'list_meal_templates', { query: 'Pre-match' });
+    expect(tpls.total).toBe(1);
+
+    const logged = await tool(s.accessToken, 'log_meal', { day: '2026-12-03', slot: 'BREAKFAST', templateRef: created.id, servings: 1 });
+    expect(logged.status).toBe('pending');
+  });
+
+  it('passes structured intervals, supersetGroup and manual calendar events through to the phone', async () => {
+    const s = await connected();
+    const w = await tool(s.accessToken, 'create_workout', {
+      name: 'Superset upper',
+      rows: [
+        { exerciseId: 'PUSH_UP', sets: 3, reps: 12, supersetGroup: 'A' },
+        { exerciseId: 'PULL_UP', sets: 3, reps: 8, supersetGroup: 'A' },
+      ],
+    });
+    expect(w.status).toBe('pending');
+
+    const sched = await tool(s.accessToken, 'schedule_sessions', {
+      sessions: [{
+        day: '2026-12-04',
+        sport: 'RUN_OUTDOOR',
+        sessionType: 'INTERVAL_RUN',
+        durationMin: 45,
+        structure: {
+          version: 1,
+          steps: [
+            { kind: 'WARMUP', durationSec: 600, target: 'ZONE', zone: 2 },
+            { kind: 'REPEAT', repeat: 5, children: [{ kind: 'WORK', durationSec: 180, target: 'ZONE', zone: 4 }, { kind: 'RECOVERY', durationSec: 120, target: 'ZONE', zone: 1 }] },
+            { kind: 'COOLDOWN', durationSec: 600, target: 'ZONE', zone: 1 },
+          ],
+        },
+      }],
+    });
+    expect(sched.status).toBe('pending');
+
+    const ev = await tool(s.accessToken, 'create_calendar_event', {
+      day: '2026-12-06',
+      title: '10k Race',
+      eventType: 'RACE',
+      isKeyEvent: true,
+    });
+    expect(ev.status).toBe('pending');
+
+    const ops = await pull(s.spaceToken);
+    expect(ops.map((o: any) => o.op.type)).toEqual(['create_workout', 'schedule_session', 'create_calendar_event']);
+    expect(ops[0].op.rows[0].supersetGroup).toBe('A');
+    expect(ops[1].op.session.structure.steps).toHaveLength(3);
+    expect(ops[2].op.title).toBe('10k Race');
+  });
+});

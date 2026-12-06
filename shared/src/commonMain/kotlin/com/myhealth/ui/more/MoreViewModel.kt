@@ -11,6 +11,7 @@ import com.myhealth.domain.repository.GearRepository
 import com.myhealth.domain.repository.SettingsRepository
 import com.myhealth.domain.repository.ShareRepository
 import com.myhealth.domain.repository.SyncStateRepository
+import com.myhealth.domain.share.SharePlanner
 import com.myhealth.ui.today.lastSyncedLabel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -27,6 +28,7 @@ data class MoreUiState(
     val healthSyncNeedsPermission: Boolean = false,
     val aiConnected: Boolean = false,
     val shareConnected: Boolean = false,
+    val shareUpdatableCount: Int = 0,
     val activeCalendarsCount: Int = 0,
     val activeGearCount: Int = 0,
 )
@@ -77,11 +79,28 @@ class MoreViewModel(
         )
     }
 
+    private val shareUpdates = combine(
+        shareRepo?.setup ?: flowOf(null),
+        shareRepo?.library ?: flowOf(null),
+        shareRepo?.links ?: flowOf(emptyList()),
+    ) { setup, lib, links ->
+        if (setup == null || lib == null) {
+            0
+        } else {
+            val byShare = links.filter { it.shareId != null }.associateBy { it.shareId!! }
+            SharePlanner.updatable(lib.items, byShare, setup.uid).size
+        }
+    }
+
     val state: StateFlow<MoreUiState> = combine(
         core,
         gearRepo?.observeAll() ?: flowOf(emptyList()),
-    ) { base, gear ->
-        base.copy(activeGearCount = gear.count { !it.retired })
+        shareUpdates,
+    ) { base, gear, shareUpdatable ->
+        base.copy(
+            activeGearCount = gear.count { !it.retired },
+            shareUpdatableCount = shareUpdatable,
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MoreUiState())
 
     private companion object {

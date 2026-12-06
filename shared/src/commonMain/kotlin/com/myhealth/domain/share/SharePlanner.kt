@@ -1,5 +1,9 @@
 package com.myhealth.domain.share
 
+import com.myhealth.domain.model.Ingredient
+import kotlin.math.abs
+import kotlin.math.max
+
 /**
  * P27: every authorship rule of the family library, as pure functions.
  *
@@ -64,7 +68,12 @@ object SharePlanner {
         val item: SharedItem
 
         /** Not on the device: insert a new row (or reuse [reuseLocalKey], an ingredient with the same barcode). */
-        data class Insert(override val item: SharedItem, val reuseLocalKey: String? = null) : ImportStep
+        data class Insert(
+            override val item: SharedItem,
+            val reuseLocalKey: String? = null,
+            /** Plan 07: true when user chose to import a conflicting-barcode ingredient as separate (barcode cleared). */
+            val clearBarcode: Boolean = false,
+        ) : ImportStep
 
         /** Theirs and outdated: replace the content of [localKey]. */
         data class Update(override val item: SharedItem, val localKey: String) : ImportStep
@@ -74,16 +83,70 @@ object SharePlanner {
     sealed interface ImportProblem {
         /** [shareId] needs [missing], which is not in the library any more. */
         data class MissingDependency(val shareId: String, val missing: String) : ImportProblem
+
+        /** Plan 07: incoming ingredient matches a local barcode but diverges > 10% in kcal/macros. */
+        data class BarcodeConflict(
+            val shareId: String,
+            val itemName: String,
+            val authorName: String,
+            val localIngredientId: Long,
+            val localName: String,
+            val localKcal: Double,
+            val incomingKcal: Double,
+        ) : ImportProblem
     }
 
     data class ImportPlan(val steps: List<ImportStep>, val problems: List<ImportProblem>)
 
     /**
+     * Plan 07: returns true if [local] and [incoming] diverge by more than [thresholdRatio] (10%)
+     * on kcal or any primary macro (with a small absolute floor so tiny rounding never triggers).
+     */
+    fun hasMacroDivergence(
+        local: Ingredient,
+        incoming: SharePayloads.IngredientPayload,
+        thresholdRatio: Double = 0.10,
+    ): Boolean {
+        fun diverges(a: Double?, b: Double?, minAbsDiff: Double): Boolean {
+            if (a == null || b == null) return false
+            val diff = abs(a - b)
+            if (diff < minAbsDiff) return false
+            val base = max(abs(a), abs(b)).coerceAtLeast(1.0)
+            return (diff / base) > thresholdRatio
+        }
+        return diverges(local.kcal, incoming.kcal, minAbsDiff = 10.0) ||
+            diverges(local.proteinG, incoming.proteinG, minAbsDiff = 2.0) ||
+            diverges(local.carbsG, incoming.carbsG, minAbsDiff = 3.0) ||
+            diverges(local.fatG, incoming.fatG, minAbsDiff = 2.0)
+    }
+
+    /** Plan 07: optimistic version conflict check before uploading an update. */
+    fun hasVersionConflict(localLink: ShareLink?, remoteItem: SharedItem?): Boolean {
+        if (localLink == null || remoteItem == null) return false
+        val localVer = localLink.version ?: return false
+        return remoteItem.version > localVer
+    }
+
+    /** Plan 07: forked local items whose original upstream shared item has a newer update. */
+    fun forksWithUpstreamUpdate(
+        links: Collection<ShareLink>,
+        remoteByShareId: Map<String, SharedItem>,
+        me: String?,
+    ): Set<ShareRef> = links
+        .filter { !it.isTheirs(me) && it.basedOnShareId != null }
+        .filter { link ->
+            val upstream = remoteByShareId[link.basedOnShareId] ?: return@filter false
+            val localTs = link.sharedAtMillis ?: 0L
+            upstream.updatedAtMillis > localTs
+        }
+        .mapTo(mutableSetOf()) { it.ref }
+
+    /**
      * Plans importing (or updating) [shareIds] plus whatever they depend on, dependencies first.
      *
      * - Mine (by owner or by link) and up-to-date items need no step; they already resolve.
-     * - An ingredient with a barcode the device already has reuses that row ([barcodeOwner]), so
-     *   the unique barcode index never clashes and my own ingredient stays as it is.
+     * - An ingredient with a barcode the device already has reuses that row ([barcodeOwner]), unless
+     *   [barcodeConflict] flags a >10% macro divergence (or [importSeparateShareIds] requests a copy).
      * - A missing dependency is reported, and the item that needs it is left out.
      */
     fun planImport(
@@ -92,6 +155,24 @@ object SharePlanner {
         linksByShareId: Map<String, ShareLink>,
         me: String?,
         barcodeOwner: (String) -> String? = { null },
+    ): ImportPlan = planImport(
+        shareIds = shareIds,
+        remote = remote,
+        linksByShareId = linksByShareId,
+        me = me,
+        barcodeOwner = barcodeOwner,
+        barcodeConflict = { _, _, _ -> null },
+        importSeparateShareIds = emptySet(),
+    )
+
+    fun planImport(
+        shareIds: List<String>,
+        remote: Map<String, SharedItem>,
+        linksByShareId: Map<String, ShareLink>,
+        me: String?,
+        barcodeOwner: (String) -> String? = { null },
+        barcodeConflict: (barcode: String, item: SharedItem, incoming: SharePayloads.IngredientPayload) -> ImportProblem.BarcodeConflict?,
+        importSeparateShareIds: Set<String> = emptySet(),
     ): ImportPlan {
         val steps = LinkedHashMap<String, ImportStep>()
         val problems = mutableListOf<ImportProblem>()
@@ -124,12 +205,25 @@ object SharePlanner {
                 RemoteStatus.UPDATE_AVAILABLE ->
                     steps[id] = ImportStep.Update(item, linksByShareId.getValue(id).localKey)
                 RemoteStatus.NOT_IMPORTED -> {
-                    val reuse = if (item.kind == ShareKind.INGREDIENT) {
-                        SharePayloads.decodeIngredient(item.payload)?.barcode?.let(barcodeOwner)
+                    if (item.kind == ShareKind.INGREDIENT) {
+                        val decoded = SharePayloads.decodeIngredient(item.payload)
+                        val barcode = decoded?.barcode
+                        if (barcode != null && item.shareId in importSeparateShareIds) {
+                            steps[id] = ImportStep.Insert(item, reuseLocalKey = null, clearBarcode = true)
+                        } else if (barcode != null && decoded != null) {
+                            val conflict = barcodeConflict(barcode, item, decoded)
+                            if (conflict != null) {
+                                problems += conflict
+                                failed += id
+                                return false
+                            }
+                            steps[id] = ImportStep.Insert(item, reuseLocalKey = barcodeOwner(barcode))
+                        } else {
+                            steps[id] = ImportStep.Insert(item, reuseLocalKey = null)
+                        }
                     } else {
-                        null
+                        steps[id] = ImportStep.Insert(item, reuseLocalKey = null)
                     }
-                    steps[id] = ImportStep.Insert(item, reuse)
                 }
             }
             return true

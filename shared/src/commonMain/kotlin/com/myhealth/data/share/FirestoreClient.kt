@@ -133,6 +133,11 @@ class FirestoreClient(
         }
     }
 
+    /** Plan 07: best-effort cleanup of this device's membership doc when leaving the library. */
+    suspend fun deleteMember(session: FirebaseSession): Outcome<Unit> = call {
+        http.delete("$documents/members/${session.uid}") { auth(session) }.unit()
+    }
+
     // --- items ----------------------------------------------------------------------------------
 
     suspend fun listItems(session: FirebaseSession): Outcome<List<SharedItem>> = call {

@@ -3,6 +3,7 @@ package com.myhealth.domain.ai
 import com.myhealth.domain.engine.strength.BarbellWeights
 import com.myhealth.domain.engine.strength.DumbbellWeights
 import com.myhealth.domain.engine.strength.WeightCount
+import com.myhealth.domain.model.WorkoutStructure
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -146,6 +147,53 @@ sealed class AiOp {
     @SerialName("delete_session")
     data class DeleteSession(override val opId: String, val ref: String) : AiOp()
 
+    /** Plan 07: creates a reusable meal template from existing ingredients. */
+    @Serializable
+    @SerialName("create_meal_template")
+    data class CreateMealTemplate(
+        override val opId: String,
+        val aiId: String,
+        val name: String,
+        val servings: Double = 1.0,
+        val defaultSlot: String? = null,
+        val note: String? = null,
+        val items: List<AiMealTemplateItemSpec>,
+    ) : AiOp()
+
+    /** Plan 07: logs/plans a meal on a day & slot (either from a meal template or as a quick-add). */
+    @Serializable
+    @SerialName("log_meal")
+    data class LogMeal(
+        override val opId: String,
+        val aiId: String,
+        val day: String,
+        val slot: String,
+        val templateRef: String? = null,
+        val servings: Double = 1.0,
+        val name: String? = null,
+        val kcal: Double? = null,
+        val proteinG: Double? = null,
+        val carbsG: Double? = null,
+        val fatG: Double? = null,
+        val note: String? = null,
+    ) : AiOp()
+
+    /** Plan 07: creates a manual calendar event (race, match, trip), strictly undoable. */
+    @Serializable
+    @SerialName("create_calendar_event")
+    data class CreateCalendarEvent(
+        override val opId: String,
+        val aiId: String,
+        val day: String,
+        val title: String,
+        val eventType: String = "CUSTOM",
+        val start: String? = null,
+        val durationMin: Int? = null,
+        val sport: String? = null,
+        val isKeyEvent: Boolean = false,
+        val note: String? = null,
+    ) : AiOp()
+
     companion object {
         val JSON: Json = Json {
             ignoreUnknownKeys = true
@@ -173,6 +221,15 @@ data class AiWorkoutRow(
     val sourceLine: String? = null,
     /** P30: `true` for a warm-up row — ticked in the session, never rated, never sets a level. */
     val warmup: Boolean? = null,
+    /** Plan 07 / Plan 04: optional superset group label ("A", "B", ...). */
+    val supersetGroup: String? = null,
+)
+
+@Serializable
+data class AiMealTemplateItemSpec(
+    val ingredientId: Long,
+    val quantity: Double,
+    val unit: String = "G",
 )
 
 /**
@@ -192,4 +249,6 @@ data class AiSessionFields(
     val workout: String? = null,
     val description: String? = null,
     val rationale: String? = null,
+    /** Plan 07: optional structured interval steps (`WorkoutStructure`). */
+    val structure: WorkoutStructure? = null,
 )

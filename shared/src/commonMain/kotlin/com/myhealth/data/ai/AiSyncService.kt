@@ -15,24 +15,40 @@ import com.myhealth.domain.ai.AiBodyDto
 import com.myhealth.domain.ai.AiConnection
 import com.myhealth.domain.ai.AiDataGroup
 import com.myhealth.domain.ai.AiDecision
+import com.myhealth.domain.ai.AiHrZoneDto
 import com.myhealth.domain.ai.AiKind
 import com.myhealth.domain.ai.AiLink
 import com.myhealth.domain.ai.AiLocalState
+import com.myhealth.domain.ai.AiMuscleLoadEntry
+import com.myhealth.domain.ai.AiNutritionInput
 import com.myhealth.domain.ai.AiOp
 import com.myhealth.domain.ai.AiOpPlanner
+import com.myhealth.domain.ai.AiPrDto
 import com.myhealth.domain.ai.AiSetup
+import com.myhealth.domain.ai.AiSleepNightDto
 import com.myhealth.domain.ai.AiSnapshot
 import com.myhealth.domain.ai.AiSnapshotBuilder
 import com.myhealth.domain.ai.AiSnapshotInput
 import com.myhealth.domain.ai.AiStep
+import com.myhealth.domain.ai.AiWellnessDto
+import com.myhealth.domain.engine.bike.BikeDefaults
+import com.myhealth.domain.engine.bike.FtpEstimator
 import com.myhealth.domain.engine.load.HrBounds
+import com.myhealth.domain.engine.load.HrZoneModel
+import com.myhealth.domain.engine.running.RiegelPredictor
+import com.myhealth.domain.engine.running.VdotCalculator
 import com.myhealth.domain.engine.strength.EquipmentSetCodec
 import com.myhealth.domain.engine.strength.ExerciseLibrary
+import com.myhealth.domain.engine.strength.MuscleLoadEngine
+import com.myhealth.domain.engine.strength.MuscleLoadInput
+import com.myhealth.domain.engine.strength.MuscleSession
 import com.myhealth.domain.model.Equipment
 import com.myhealth.domain.model.PlannedSession
 import com.myhealth.domain.model.PlannedStatus
+import com.myhealth.domain.model.RideBestKind
 import com.myhealth.domain.model.StrengthWorkout
 import com.myhealth.domain.repository.ActivityRepository
+import com.myhealth.domain.repository.AiArrivalBanner
 import com.myhealth.domain.repository.AiChange
 import com.myhealth.domain.repository.AiChangeResult
 import com.myhealth.domain.repository.AiPairingCode
@@ -44,14 +60,23 @@ import com.myhealth.domain.repository.CalendarRepository
 import com.myhealth.domain.repository.CycleRepository
 import com.myhealth.domain.repository.GoalRepository
 import com.myhealth.domain.repository.HealthRepository
+import com.myhealth.domain.repository.IngredientRepository
 import com.myhealth.domain.repository.LoadRepository
+import com.myhealth.domain.repository.MealRepository
+import com.myhealth.domain.repository.NutritionRepository
 import com.myhealth.domain.repository.PlanRepository
 import com.myhealth.domain.repository.ProfileRepository
+import com.myhealth.domain.repository.QuickAddInput
+import com.myhealth.domain.repository.RideBestRepository
+import com.myhealth.domain.repository.RunningBestRepository
 import com.myhealth.domain.repository.StrengthRepository
 import com.myhealth.domain.repository.UserExerciseRepository
+import com.myhealth.domain.repository.WellnessRepository
 import com.myhealth.domain.util.AppError
 import com.myhealth.domain.util.Outcome
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
@@ -74,6 +99,13 @@ class AiContent(
     val cycle: CycleRepository,
     /** P27: exercises a family member shares are read-only for the AI as on the screens. */
     val share: com.myhealth.domain.repository.ShareRepository? = null,
+    /** Plan 07: optional nutrition, wellness, and PR repositories for richer AI coaching. */
+    val nutrition: NutritionRepository? = null,
+    val meals: MealRepository? = null,
+    val ingredients: IngredientRepository? = null,
+    val wellness: WellnessRepository? = null,
+    val runningBests: RunningBestRepository? = null,
+    val rideBests: RideBestRepository? = null,
 )
 
 /**
@@ -89,8 +121,15 @@ class AiSyncService(
 ) : AiPlanningRepository {
 
     private val mutex = Mutex()
+    private val _arrivalBanner = MutableStateFlow<AiArrivalBanner?>(null)
 
     override val setup: Flow<AiSetup?> = dao.observeConfig().map { it?.toSetup() }
+
+    override val arrivalBanner: Flow<AiArrivalBanner?> = _arrivalBanner.asStateFlow()
+
+    override suspend fun dismissArrivalBanner() {
+        _arrivalBanner.value = null
+    }
 
     override val changes: Flow<List<AiChange>> = dao.observeChanges(CHANGE_LOG_LIMIT).map { rows ->
         rows.map { r ->
@@ -157,6 +196,16 @@ class AiSyncService(
 
     override suspend fun sync(): Outcome<AiSyncResult> = mutex.withLock { syncLocked() }
 
+    override suspend fun syncIfDue(minIntervalMillis: Long): Outcome<AiSyncResult?> = mutex.withLock {
+        val config = dao.getConfig() ?: return@withLock Outcome.Ok(null)
+        val last = config.lastSyncAtMillis ?: 0L
+        if (clock.millis() - last < minIntervalMillis) return@withLock Outcome.Ok(null)
+        when (val r = syncLocked()) {
+            is Outcome.Ok -> Outcome.Ok(r.value)
+            is Outcome.Err -> r
+        }
+    }
+
     private suspend fun syncLocked(): Outcome<AiSyncResult> {
         val config = dao.getConfig() ?: return notConnected()
         val pulled = when (val r = relay.pullOps(config.relayUrl, config.spaceToken)) {
@@ -217,6 +266,9 @@ class AiSyncService(
         }
         relay.ack(config.relayUrl, config.spaceToken, acks).let { if (it is Outcome.Err) return failed(config, it.error) }
         pushSnapshot(config).let { if (it is Outcome.Err) return it }
+        if (applied > 0) {
+            _arrivalBanner.value = AiArrivalBanner(batchId = batchId, appliedCount = applied, appliedAtMillis = now)
+        }
         return Outcome.Ok(AiSyncResult(applied, rejected, batchId.takeIf { applied + rejected > 0 }))
     }
 
@@ -329,6 +381,57 @@ class AiSyncService(
                     "Deleted ${step.before.label()}", AiUndo.SessionBefore(SessionJson.of(step.before)),
                 )
             }
+            is AiStep.InsertMealTemplate -> {
+                val mealsRepo = content.meals
+                    ?: return Outcome.Err(AppError.Validation("nutrition", "Nutrition storage is unavailable."))
+                mealsRepo.upsertTemplate(step.template).then { id ->
+                    link(step.aiId, AiKind.MEAL_TEMPLATE, id.toString(), now)
+                    val saved = step.template.copy(id = id)
+                    Applied(
+                        linked(step.aiId, AiKind.MEAL_TEMPLATE, id.toString()).copy(mealTemplates = state.mealTemplates + (id to saved)),
+                        "New meal template: ${step.template.name}",
+                        AiUndo.Created(AiKind.MEAL_TEMPLATE.name, id.toString()),
+                    )
+                }
+            }
+            is AiStep.InsertMealLog -> {
+                val mealsRepo = content.meals
+                    ?: return Outcome.Err(AppError.Validation("nutrition", "Nutrition storage is unavailable."))
+                val meal = step.meal
+                val res = if (meal.templateId != null) {
+                    mealsRepo.logTemplate(meal.templateId, meal.day, meal.slot, meal.items.firstOrNull()?.quantity?.takeIf { meal.items.size == 1 } ?: 1.0)
+                } else {
+                    val item = meal.items.first()
+                    mealsRepo.logQuickAdd(
+                        day = meal.day,
+                        slot = meal.slot,
+                        input = QuickAddInput(
+                            name = meal.name ?: item.nameSnapshot,
+                            kcal = item.kcal,
+                            proteinG = item.proteinG,
+                            carbsG = item.carbsG,
+                            fatG = item.fatG,
+                            note = meal.note,
+                        ),
+                    )
+                }
+                res.then { id ->
+                    link(step.aiId, AiKind.MEAL_LOG, id.toString(), now)
+                    Applied(
+                        linked(step.aiId, AiKind.MEAL_LOG, id.toString()),
+                        "Logged meal: ${meal.name ?: meal.slot.name.lowercase()} on ${LocalDate.fromEpochDays(meal.day.toInt())}",
+                        AiUndo.Created(AiKind.MEAL_LOG.name, id.toString()),
+                    )
+                }
+            }
+            is AiStep.InsertCalendarEvent -> content.calendar.upsertEvent(step.event).then { id ->
+                link(step.aiId, AiKind.EVENT, id.toString(), now)
+                Applied(
+                    linked(step.aiId, AiKind.EVENT, id.toString()),
+                    "Added event: ${step.event.title} on ${LocalDate.fromEpochDays(step.event.startDay.toInt())}",
+                    AiUndo.Created(AiKind.EVENT.name, id.toString()),
+                )
+            }
         }
     }
 
@@ -349,8 +452,39 @@ class AiSyncService(
             }
         }
         // The relay should see the reverted state; a failed push is retried by the next sync.
-        if (undone > 0) pushSnapshot(dao.getConfig() ?: config)
+        if (undone > 0) {
+            if (_arrivalBanner.value?.batchId == batchId) _arrivalBanner.value = null
+            pushSnapshot(dao.getConfig() ?: config)
+        }
         Outcome.Ok(undone)
+    }
+
+    /** Plan 07: undo a single applied change by id, checking dependencies first. */
+    override suspend fun undoChange(changeId: Long): Outcome<Boolean> = mutex.withLock {
+        val config = dao.getConfig() ?: return@withLock notConnected()
+        val change = dao.observeChanges(CHANGE_LOG_LIMIT).first().firstOrNull { it.id == changeId }
+            ?: return@withLock Outcome.Ok(false)
+        if (change.result != AiChangeResult.APPLIED.name) return@withLock Outcome.Ok(false)
+        val undo = change.beforeJson?.let(AiUndo::decode) ?: return@withLock Outcome.Ok(false)
+
+        // Dependency check: refuse undoing a created workout while an open planned session still references it.
+        if (undo is AiUndo.Created && undo.kind == AiKind.WORKOUT.name) {
+            val workoutId = undo.localKey.toLongOrNull()
+            if (workoutId != null) {
+                val today = clock.todayEpochDay()
+                val sessions = content.plan.getSessions(today - AiSnapshotBuilder.DAYS_BACK, today + AiOpPlanner.MAX_DAYS_AHEAD)
+                if (sessions.any { it.workoutId == workoutId && it.isOpen() }) {
+                    return@withLock Outcome.Err(
+                        AppError.Validation("undo", "A planned session still uses this workout — undo that session first."),
+                    )
+                }
+            }
+        }
+
+        if (!revert(undo)) return@withLock Outcome.Ok(false)
+        dao.setResult(change.id, AiChangeResult.UNDONE.name)
+        pushSnapshot(dao.getConfig() ?: config)
+        Outcome.Ok(true)
     }
 
     /** False when the row has moved on (e.g. the session was done meanwhile) and stays as it is. */
@@ -374,6 +508,18 @@ class AiSyncService(
                     else -> (content.plan.deleteSession(current.id) is Outcome.Ok)
                         .also { if (it) dao.deleteLink(AiKind.SESSION.name, undo.localKey) }
                 }
+            }
+            AiKind.MEAL_TEMPLATE -> {
+                val ok = content.meals?.deleteTemplate(undo.localKey.toLong()) is Outcome.Ok
+                ok.also { if (it) dao.deleteLink(AiKind.MEAL_TEMPLATE.name, undo.localKey) }
+            }
+            AiKind.MEAL_LOG -> {
+                val ok = content.meals?.deleteLog(undo.localKey.toLong()) is Outcome.Ok
+                ok.also { if (it) dao.deleteLink(AiKind.MEAL_LOG.name, undo.localKey) }
+            }
+            AiKind.EVENT -> {
+                val ok = content.calendar.deleteEvent(undo.localKey.toLong()) is Outcome.Ok
+                ok.also { if (it) dao.deleteLink(AiKind.EVENT.name, undo.localKey) }
             }
         }
         is AiUndo.ExerciseBefore -> {
@@ -412,7 +558,16 @@ class AiSyncService(
             equipment = EquipmentSetCodec.decode(profile?.availableEquipmentJson) ?: Equipment.entries.toSet(),
             sharedIn = sharedInExercises(),
             weights = EquipmentWeightsCodec.decode(profile?.equipmentWeightsJson),
+            mealTemplates = content.meals?.observeTemplates()?.first()?.associateBy { it.id }.orEmpty(),
+            ingredients = loadTopIngredients().associateBy { it.id },
         )
+    }
+
+    private suspend fun loadTopIngredients(): List<com.myhealth.domain.model.Ingredient> {
+        val repo = content.ingredients ?: return emptyList()
+        val favs = repo.observeFavorites().first()
+        val recent = repo.observeRecent(200).first()
+        return (favs + recent).distinctBy { it.id }
     }
 
     private suspend fun sharedInExercises(): Set<String> {
@@ -450,6 +605,61 @@ class AiSyncService(
         val loads = content.activities.getRange(from, today).mapNotNull { a -> a.trimp?.let { a.id to it } }.toMap()
         val sports = (activities.map { it.sportType } + sessions.map { it.sportType } + events.mapNotNull { it.sportType })
             .map { it.name }.distinct().sorted()
+        val dailyLoads = if (AiDataGroup.LOAD in groups) content.load.getRange(from, today) else emptyList()
+        val workoutsList = content.workouts.observeAll().first()
+        val muscleLoadMap: Map<String, AiMuscleLoadEntry>? = if (AiDataGroup.LOAD in groups) {
+            val latestCtl = dailyLoads.lastOrNull()?.ctl ?: 0.0
+            val workoutMap = workoutsList.associateBy { it.id }
+            val linkedByActivity = sessions.filter { it.linkedActivityId != null }.associateBy { it.linkedActivityId!! }
+            val muscleSessions = activities.filter { it.day >= today - MuscleLoadEngine.WINDOW_DAYS }.map { a ->
+                val link = linkedByActivity[a.id]
+                MuscleSession(
+                    day = a.day,
+                    sportGroup = a.sportGroup,
+                    sessionType = link?.sessionType,
+                    trimp = loads[a.id] ?: a.trimp ?: 0.0,
+                    workout = link?.workoutId?.let { workoutMap[it] },
+                )
+            }
+            val ms = MuscleLoadEngine.compute(MuscleLoadInput(today = today, ctl = latestCtl, sessions = muscleSessions))
+            ms.byGroup.entries.associate { (g, au) -> g.name to AiMuscleLoadEntry(au.roundToInt(), ms.bandOf(g).name) }
+        } else {
+            null
+        }
+        val runningPrsList = if (AiDataGroup.LOAD in groups) {
+            content.runningBests?.observeSince(today - RiegelPredictor.MAX_SOURCE_AGE_DAYS)?.first()
+        } else {
+            null
+        }
+        val vdotVal = runningPrsList?.let { bests ->
+            RiegelPredictor.pickSource(bests, today)?.let { src ->
+                VdotCalculator.vdot(src.distanceMeters, src.timeSec.toDouble())
+            }
+        }
+        val runningPrDtos = runningPrsList
+            ?.groupBy { it.distanceMeters.roundToInt() }
+            ?.values
+            ?.map { list -> list.minBy { it.timeSec } }
+            ?.map { AiPrDto("${it.distanceMeters.roundToInt()}m", it.timeSec.toDouble(), AiSnapshotBuilder.iso(it.day)) }
+            ?.takeIf { it.isNotEmpty() }
+        val rideBestDtos = if (AiDataGroup.LOAD in groups) {
+            content.rideBests?.observeBestPerKind()?.first()
+                ?.map { AiPrDto(it.kind.name, it.value, AiSnapshotBuilder.iso(it.day)) }
+                ?.takeIf { it.isNotEmpty() }
+        } else {
+            null
+        }
+        val nutritionInput = if (AiDataGroup.NUTRITION in groups && content.nutrition != null && content.meals != null && content.ingredients != null) {
+            AiNutritionInput(
+                targets = content.nutrition.observeTargets(today - 14L, today + 7L).first(),
+                meals = content.meals.observeRange(today - 14L, today).first(),
+                water = content.nutrition.observeWaterRange(today - 14L, today).first(),
+                templates = content.meals.observeTemplates().first(),
+                ingredients = loadTopIngredients(),
+            )
+        } else {
+            null
+        }
         return AiSnapshotBuilder.build(
             AiSnapshotInput(
                 nowMillis = clock.millis(),
@@ -461,16 +671,20 @@ class AiSyncService(
                 exerciseNotes = library.userExercises.mapNotNull { u -> u.notes?.let { u.exercise.id to it } }.toMap(),
                 equipment = EquipmentSetCodec.decode(profile?.availableEquipmentJson) ?: Equipment.entries.toSet(),
                 sports = sports,
-                workouts = content.workouts.observeAll().first(),
+                workouts = workoutsList,
                 goals = content.goals.observeAll().first(),
                 sessions = sessions,
                 events = events,
                 activities = activities,
                 activityLoad = loads,
                 links = dao.getLinks().map { it.toLink() },
-                dailyLoads = if (AiDataGroup.LOAD in groups) content.load.getRange(from, today) else emptyList(),
+                dailyLoads = dailyLoads,
                 progress = if (AiDataGroup.LOAD in groups) content.workouts.getAllProgress() else emptyList(),
-                body = if (AiDataGroup.BODY in groups && profile != null) body(profile, today) else null,
+                muscleLoad = muscleLoadMap,
+                vdot = vdotVal,
+                runningPrs = runningPrDtos,
+                rideBests = rideBestDtos,
+                body = if (AiDataGroup.BODY in groups && profile != null) body(profile, today, activities) else null,
                 cycle = if (AiDataGroup.CYCLE in groups && content.cycle.isTrackingEnabled().first()) content.cycle.statusFor(today) else null,
                 predictedCycles = if (AiDataGroup.CYCLE in groups && content.cycle.isTrackingEnabled().first()) {
                     content.cycle.observeForecast(today).first().cycles
@@ -478,25 +692,71 @@ class AiSyncService(
                     emptyList()
                 },
                 weights = EquipmentWeightsCodec.decode(profile?.equipmentWeightsJson),
+                nutrition = nutritionInput,
             ),
         )
     }
 
-    private suspend fun body(profile: com.myhealth.domain.model.Profile, today: Long): AiBodyDto {
+    private suspend fun body(
+        profile: com.myhealth.domain.model.Profile,
+        today: Long,
+        recentActivities: List<com.myhealth.domain.model.ActivitySummary>,
+    ): AiBodyDto {
         val date = LocalDate.fromEpochDays(today.toInt())
-        val restingRecent = content.health.observeRange(today - 7, today).first().mapNotNull { it.restingHr }
-        val sleep = content.health.observeSleepRange(today - 7, today).first().map { it.totalSleepMin }
+        val health14 = content.health.observeRange(today - 13, today).first()
+        val restingRecent = health14.filter { it.day >= today - 7 }.mapNotNull { it.restingHr }
+        val hrv7 = health14.filter { it.day >= today - 6 }.mapNotNull { it.hrvRmssdMs }
+        val sleep14 = content.health.observeSleepRange(today - 13, today).first().sortedBy { it.night }
+        val sleep7 = sleep14.filter { it.night >= today - 6 }.map { it.totalSleepMin }
         val latestLoad = content.load.getLatest()
         val bounds = HrBounds.compute(profile, date, restingRecent)
+        val zoneModel = HrZoneModel.resolve(profile, bounds)
+        val ftpWatts = profile.ftpWattsManual ?: content.rideBests
+            ?.observeByKind(RideBestKind.POWER_20MIN, 20)
+            ?.first()
+            ?.let { bests ->
+                FtpEstimator.estimateFromSummaries(
+                    manualWatts = null,
+                    powerBests = bests,
+                    rides = recentActivities.filter { it.day >= today - BikeDefaults.FTP_WINDOW_DAYS },
+                    todayDay = today,
+                )?.watts
+            }
+        val wellnessToday = content.wellness?.observeByDay(today)?.first()?.let { w ->
+            AiWellnessDto(
+                status = w.status.name,
+                soreness = w.soreness,
+                fatigue = w.fatigue,
+                stress = w.stress,
+                mood = w.mood,
+                soreMuscles = w.affectedMuscles.map { it.name }.sorted(),
+                note = w.note,
+            )
+        }
         return AiBodyDto(
             age = profile.ageYears(date),
             sex = profile.sex.name,
             weightKg = (content.body.latestWeight(WEIGHT_MAX_AGE_DAYS)?.weightKg ?: profile.fallbackWeightKg)?.let { (it * 10).roundToInt() / 10.0 },
             restingHr = profile.restingHrManual ?: restingRecent.lastOrNull(),
             maxHr = bounds.hrMax,
-            sleepHoursAvg7d = sleep.takeIf { it.isNotEmpty() }?.let { (it.average() / 6.0).roundToInt() / 10.0 },
+            sleepHoursAvg7d = sleep7.takeIf { it.isNotEmpty() }?.let { (it.average() / 6.0).roundToInt() / 10.0 },
             recoveryToday = latestLoad?.takeIf { it.day == today }?.recoveryScore,
             recoveryBand = latestLoad?.takeIf { it.day == today }?.recoveryBand?.name,
+            hrZones = zoneModel.zones.map { z -> AiHrZoneDto(z.index, z.lowBpm, z.highBpm) },
+            lthrBpm = profile.lactateThresholdHrManual,
+            ftpWatts = ftpWatts,
+            sleepNights = sleep14.takeIf { it.isNotEmpty() }?.map { n ->
+                AiSleepNightDto(
+                    day = AiSnapshotBuilder.iso(n.night),
+                    hours = ((n.totalSleepMin / 6.0).roundToInt()) / 10.0,
+                    deepMin = n.deepMin,
+                    remMin = n.remMin,
+                    score = n.sleepScore,
+                )
+            },
+            hrvAvg7dMs = hrv7.takeIf { it.isNotEmpty() }?.let { (it.average() * 10).roundToInt() / 10.0 },
+            hrvLatestMs = hrv7.lastOrNull()?.let { (it * 10).roundToInt() / 10.0 },
+            wellnessToday = wellnessToday,
         )
     }
 
@@ -542,6 +802,9 @@ private fun AiOp.typeName(): String = when (this) {
     is AiOp.ScheduleSession -> "schedule_session"
     is AiOp.UpdateSession -> "update_session"
     is AiOp.DeleteSession -> "delete_session"
+    is AiOp.CreateMealTemplate -> "create_meal_template"
+    is AiOp.LogMeal -> "log_meal"
+    is AiOp.CreateCalendarEvent -> "create_calendar_event"
 }
 
 private fun rejectedSummary(op: AiOp): String = when (op) {
@@ -555,6 +818,9 @@ private fun rejectedSummary(op: AiOp): String = when (op) {
     is AiOp.ScheduleSession -> "Plan a session${op.session.day?.let { " on $it" } ?: ""}"
     is AiOp.UpdateSession -> "Change session ${op.ref}"
     is AiOp.DeleteSession -> "Delete session ${op.ref}"
+    is AiOp.CreateMealTemplate -> "New meal template: ${op.name}"
+    is AiOp.LogMeal -> "Log meal on ${op.day}"
+    is AiOp.CreateCalendarEvent -> "Add event: ${op.title}"
 }
 
 private fun PlannedSession.label(): String =

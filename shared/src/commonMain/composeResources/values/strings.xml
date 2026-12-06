@@ -1986,4 +1986,22 @@
     <string name="zones_edit_action">Edit zones</string>
     <string name="zones_tab_hr">Heart rate</string>
     <string name="zones_tab_power">Cycling power</string>
+    <!-- Plan 07: AI Coach Relay v2 & Seamless Family Sharing -->
+    <string name="ai_group_nutrition">Nutrition &amp; meal templates</string>
+    <string name="ai_group_nutrition_desc">Daily targets, intake totals, water, meal templates and favorite ingredients. Off by default.</string>
+    <string name="ai_undo_single">Undo</string>
+    <string name="ai_banner_applied_one">AI coach applied 1 update</string>
+    <string name="ai_banner_applied_many">AI coach applied %1$d updates</string>
+    <string name="ai_banner_review">Review</string>
+    <string name="share_kind_meal_plan">Meal plan</string>
+    <string name="share_status_updates_one">Connected · 1 update available</string>
+    <string name="share_status_updates_many">Connected · %1$d updates available</string>
+    <string name="share_auto_upload_label">Auto-upload edits to my shared items</string>
+    <string name="share_auto_upload_desc">Automatically push changes when you edit items you shared with the family library.</string>
+    <string name="share_fork_upstream_updated">Author updated original</string>
+    <string name="share_barcode_conflict_title">Ingredient macros differ</string>
+    <string name="share_barcode_conflict_body">\"%1$s\" has the same barcode as your \"%2$s\", but calories differ (%3$d vs %4$d kcal). Keep your local version or import %5$s\'s as a separate ingredient?</string>
+    <string name="share_barcode_keep_local">Use mine</string>
+    <string name="share_barcode_import_separate">Import separate</string>
+    <string name="share_leave_remove_items">Also remove my shared items from the library</string>
 </resources>

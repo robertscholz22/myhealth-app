@@ -3,8 +3,11 @@ package com.myhealth.data.share
 import com.myhealth.data.db.dao.ShareDao
 import com.myhealth.data.db.entity.ShareConfigEntity
 import com.myhealth.data.time.PlatformClock
+import com.myhealth.data.time.todayEpochDay
 import com.myhealth.domain.engine.strength.UserExerciseIds
 import com.myhealth.domain.model.Exercise
+import com.myhealth.domain.model.Ingredient
+import com.myhealth.domain.model.MealSlot
 import com.myhealth.domain.repository.ImportResult
 import com.myhealth.domain.repository.IngredientRepository
 import com.myhealth.domain.repository.LibrarySnapshot
@@ -115,8 +118,17 @@ class ShareService(
         }
     }
 
-    override suspend fun leave(): Outcome<Unit> = lock.withLock {
+    override suspend fun leave(): Outcome<Unit> = leave(removeMySharedItems = false)
+
+    override suspend fun leave(removeMySharedItems: Boolean): Outcome<Unit> = lock.withLock {
         val config = dao.getConfig() ?: return@withLock Outcome.Ok(Unit)
+        if (removeMySharedItems) {
+            currentLinks().filter { it.isMineShared(config.uid) && it.shareId != null }.forEach { link ->
+                runCatching { withSession(config) { c, s -> c.deleteItem(s, link.shareId!!) } }
+            }
+        }
+        // Best-effort delete of our membership document so leaving leaves no orphan doc.
+        runCatching { withSession(config) { c, s -> c.deleteMember(s) } }
         dropMyLinks(config.uid)
         dao.deleteConfig()
         session = null
@@ -138,6 +150,13 @@ class ShareService(
     // --- refresh ------------------------------------------------------------------------------------
 
     override suspend fun refresh(): Outcome<LibrarySnapshot> = lock.withLock { refreshLocked() }
+
+    override suspend fun refreshIfDue(minIntervalMillis: Long) {
+        val last = _library.value?.fetchedAtMillis ?: 0L
+        if (clock.millis() - last < minIntervalMillis) return
+        if (dao.getConfig() == null) return
+        runCatching { lock.withLock { refreshLocked() } }
+    }
 
     private suspend fun refreshLocked(): Outcome<LibrarySnapshot> {
         val config = dao.getConfig() ?: return notConnected()
@@ -182,6 +201,13 @@ class ShareService(
             // A dependency already in the library and unchanged needs no upload.
             if (r != ref && link?.isMineShared(config.uid) == true && link.payloadHash == SharePlanner.payloadHash(payload)) continue
             val shareId = link?.shareId?.takeIf { link.isMineShared(config.uid) } ?: newShareId()
+            // Plan 07: optimistic version conflict check against cached remote snapshot.
+            val remoteItem = _library.value?.items?.firstOrNull { it.shareId == shareId }
+            if (SharePlanner.hasVersionConflict(link, remoteItem)) {
+                return Outcome.Err(
+                    AppError.Validation("conflict", "Updated on another device — refresh the library first."),
+                )
+            }
             val version = if (link?.isMineShared(config.uid) == true) (link.version ?: 0L) + 1 else 1L
             val item = SharedItem(
                 shareId = shareId, kind = r.kind, ownerUid = config.uid, authorName = config.displayName,
@@ -255,7 +281,16 @@ class ShareService(
 
     // --- pull ---------------------------------------------------------------------------------------
 
-    override suspend fun import(shareIds: List<String>): Outcome<ImportResult> = lock.withLock { importLocked(shareIds) }
+    override suspend fun import(shareIds: List<String>): Outcome<ImportResult> =
+        import(shareIds, emptySet(), emptySet())
+
+    override suspend fun import(
+        shareIds: List<String>,
+        forceReuseBarcodeShareIds: Set<String>,
+        forceSeparateBarcodeShareIds: Set<String>,
+    ): Outcome<ImportResult> = lock.withLock {
+        importLocked(shareIds, null, forceReuseBarcodeShareIds, forceSeparateBarcodeShareIds)
+    }
 
     override suspend fun updateAll(): Outcome<ImportResult> = lock.withLock {
         val config = dao.getConfig() ?: return@withLock notConnected()
@@ -266,21 +301,51 @@ class ShareService(
         importLocked(SharePlanner.updatable(snapshot.items, linksByShareId(), config.uid), snapshot)
     }
 
-    private suspend fun importLocked(shareIds: List<String>, known: LibrarySnapshot? = null): Outcome<ImportResult> {
+    private suspend fun importLocked(
+        shareIds: List<String>,
+        known: LibrarySnapshot? = null,
+        forceReuseBarcodeShareIds: Set<String> = emptySet(),
+        forceSeparateBarcodeShareIds: Set<String> = emptySet(),
+    ): Outcome<ImportResult> {
         val config = dao.getConfig() ?: return notConnected()
         val snapshot = known ?: _library.value ?: when (val r = refreshLocked()) {
             is Outcome.Err -> return r
             is Outcome.Ok -> r.value
         }
         pruneLinks()
-        val barcodes = mutableMapOf<String, String>()
+        val barcodeIngredients = mutableMapOf<String, Ingredient>()
         snapshot.items.filter { it.kind == ShareKind.INGREDIENT }
             .mapNotNull { SharePayloads.decodeIngredient(it.payload)?.barcode }
             .distinct()
-            .forEach { code -> ingredients.getByBarcode(code)?.let { barcodes[code] = it.id.toString() } }
+            .forEach { code -> ingredients.getByBarcode(code)?.let { barcodeIngredients[code] = it } }
         val plan = SharePlanner.planImport(
-            shareIds, snapshot.items.associateBy { it.shareId }, linksByShareId(), config.uid,
-        ) { barcode -> barcodes[barcode] }
+            shareIds = shareIds,
+            remote = snapshot.items.associateBy { it.shareId },
+            linksByShareId = linksByShareId(),
+            me = config.uid,
+            barcodeOwner = { barcode -> barcodeIngredients[barcode]?.id?.toString() },
+            barcodeConflict = { barcode, item, incoming ->
+                if (item.shareId in forceReuseBarcodeShareIds) {
+                    null
+                } else {
+                    val local = barcodeIngredients[barcode]
+                    if (local != null && SharePlanner.hasMacroDivergence(local, incoming)) {
+                        SharePlanner.ImportProblem.BarcodeConflict(
+                            shareId = item.shareId,
+                            itemName = item.name,
+                            authorName = item.authorName,
+                            localIngredientId = local.id,
+                            localName = local.name,
+                            localKcal = local.kcal,
+                            incomingKcal = incoming.kcal,
+                        )
+                    } else {
+                        null
+                    }
+                }
+            },
+            importSeparateShareIds = forceSeparateBarcodeShareIds,
+        )
         val reused = mutableMapOf<String, Long>()
         var imported = 0
         var updated = 0
@@ -319,7 +384,8 @@ class ShareService(
             }
             ShareKind.INGREDIENT -> {
                 val p = SharePayloads.decodeIngredient(item.payload) ?: return unreadable(item)
-                ingredients.upsert(p.toIngredient(now)).orReturn { return it }.toString()
+                val model = p.toIngredient(now).let { if (step.clearBarcode) it.copy(barcode = null) else it }
+                ingredients.upsert(model).orReturn { return it }.toString()
             }
             ShareKind.MEAL -> {
                 val p = SharePayloads.decodeMeal(item.payload) ?: return unreadable(item)
@@ -328,6 +394,22 @@ class ShareService(
             ShareKind.WORKOUT -> {
                 val p = SharePayloads.decodeWorkout(item.payload) ?: return unreadable(item)
                 workouts.upsertWorkout(p.toWorkout(now).withExerciseIds(p)).orReturn { return it }.toString()
+            }
+            ShareKind.MEAL_PLAN -> {
+                val p = SharePayloads.decodeMealPlan(item.payload) ?: return unreadable(item)
+                val today = clock.todayEpochDay()
+                val byShare = linksByShareId()
+                var lastId = 0L
+                for (entry in p.entries) {
+                    val slot = MealSlot.entries.firstOrNull { it.name == entry.slot } ?: MealSlot.DINNER
+                    val day = today + entry.dayOffset.toLong()
+                    val tplId = entry.mealShareId?.let { byShare[it]?.localKey?.toLongOrNull() }
+                    if (tplId != null) {
+                        val res = meals.logTemplate(tplId, day, slot, entry.servings)
+                        if (res is Outcome.Ok) lastId = res.value
+                    }
+                }
+                "plan:$lastId"
             }
         }
         dao.upsertLink(SharePlanner.importedLink(item, localKey, now).toEntity())
@@ -375,6 +457,7 @@ class ShareService(
                     ),
                 ).orReturn { return it }
             }
+            ShareKind.MEAL_PLAN -> Unit
         }
         dao.upsertLink(SharePlanner.importedLink(item, key, now).toEntity())
         return Outcome.Ok(Unit)
@@ -429,6 +512,7 @@ class ShareService(
                 workouts.upsertWorkout(old.copy(id = 0L, exercises = old.exercises.map { it.copy(id = 0L, workoutId = 0L) }))
                     .orReturn { return@withLock it }.toString()
             }
+            ShareKind.MEAL_PLAN -> return@withLock missing()
         }
         dao.upsertLink(SharePlanner.forkLink(link, name, newKey).toEntity())
         Outcome.Ok(ShareRef(ref.kind, newKey))
@@ -455,6 +539,7 @@ class ShareService(
         ShareKind.INGREDIENT -> ref.localKey.toLongOrNull()?.let { ingredients.getById(it) }?.name
         ShareKind.MEAL -> ref.localKey.toLongOrNull()?.let { meals.getTemplate(it) }?.name
         ShareKind.WORKOUT -> ref.localKey.toLongOrNull()?.let { workouts.getById(it) }?.takeIf { !it.isBuiltIn }?.name
+        ShareKind.MEAL_PLAN -> null
     }
 
     private suspend fun dependenciesOf(ref: ShareRef): List<ShareRef> = when (ref.kind) {
@@ -463,7 +548,7 @@ class ShareService(
         ShareKind.WORKOUT -> ref.localKey.toLongOrNull()?.let { workouts.getById(it) }?.exercises
             ?.map { it.exerciseId }?.filter { it.startsWith(Exercise.USER_EXERCISE_PREFIX) }
             ?.map { ShareRef(ShareKind.EXERCISE, it) }.orEmpty().distinct()
-        ShareKind.EXERCISE, ShareKind.INGREDIENT -> emptyList()
+        ShareKind.EXERCISE, ShareKind.INGREDIENT, ShareKind.MEAL_PLAN -> emptyList()
     }
 
     /** The payload [ref] would be shared with now. Dependencies not yet in the library name a local placeholder. */
@@ -477,6 +562,7 @@ class ShareService(
                 ?.let { t -> SharePayloads.meal(t) { shareIdOf(ShareKind.INGREDIENT, it.toString()) } }
             ShareKind.WORKOUT -> ref.localKey.toLongOrNull()?.let { workouts.getById(it) }?.takeIf { !it.isBuiltIn }
                 ?.let { w -> SharePayloads.workout(w) { shareIdOf(ShareKind.EXERCISE, it) } }
+            ShareKind.MEAL_PLAN -> null
         }
     }
 

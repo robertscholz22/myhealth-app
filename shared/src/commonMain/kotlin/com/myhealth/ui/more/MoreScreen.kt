@@ -206,9 +206,12 @@ private fun statusSubtitleFor(route: Any, state: MoreUiState): Pair<String?, Boo
     AiPlanningRoute -> stringResource(
         if (state.aiConnected) Res.string.more_status_connected else Res.string.more_status_not_connected,
     ) to false
-    ShareLibraryRoute -> stringResource(
-        if (state.shareConnected) Res.string.more_status_connected else Res.string.more_status_not_connected,
-    ) to false
+    ShareLibraryRoute -> when {
+        !state.shareConnected -> stringResource(Res.string.more_status_not_connected) to false
+        state.shareUpdatableCount == 1 -> stringResource(Res.string.share_status_updates_one) to false
+        state.shareUpdatableCount > 1 -> stringResource(Res.string.share_status_updates_many, state.shareUpdatableCount) to false
+        else -> stringResource(Res.string.more_status_connected) to false
+    }
     CalendarImportRoute -> when (state.activeCalendarsCount) {
         0 -> null to false
         1 -> stringResource(Res.string.more_status_calendar_one_active) to false

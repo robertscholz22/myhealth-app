@@ -1,10 +1,22 @@
 package com.myhealth.domain.ai
 
+import com.myhealth.domain.engine.nutrition.MealMath
+import com.myhealth.domain.engine.nutrition.MealQuantity
 import com.myhealth.domain.engine.strength.EquipmentWeights
 import com.myhealth.domain.engine.strength.EquipmentWeightsRules
 import com.myhealth.domain.engine.strength.LoadLadder
 import com.myhealth.domain.engine.strength.LoadLadders
+import com.myhealth.domain.model.CalendarEvent
+import com.myhealth.domain.model.EventType
+import com.myhealth.domain.model.Ingredient
+import com.myhealth.domain.model.MealLog
+import com.myhealth.domain.model.MealLogItem
+import com.myhealth.domain.model.MealSlot
+import com.myhealth.domain.model.MealTemplate
+import com.myhealth.domain.model.MealTemplateItem
+import com.myhealth.domain.model.QuantityUnit
 import com.myhealth.domain.model.TrainingPlace
+import com.myhealth.domain.model.WorkoutStructureCodec
 import com.myhealth.domain.engine.strength.ExerciseLibrary
 import com.myhealth.domain.engine.strength.UserExerciseIds
 import com.myhealth.domain.engine.strength.video.VideoLink
@@ -38,6 +50,9 @@ data class AiLocalState(
     val sharedIn: Set<String> = emptySet(),
     /** P29: the owner's weights; workout loads are rounded to them. */
     val weights: EquipmentWeights = EquipmentWeights(),
+    /** Plan 07: meal templates and ingredients for AI meal planning. */
+    val mealTemplates: Map<Long, MealTemplate> = emptyMap(),
+    val ingredients: Map<Long, Ingredient> = emptyMap(),
 ) {
     private val byAiId = links.associateBy { it.aiId }
     private val aiKeys = links.mapTo(mutableSetOf()) { it.kind to it.localKey }
@@ -66,6 +81,10 @@ sealed interface AiStep {
     data class InsertSession(val aiId: String, val session: PlannedSession) : AiStep
     data class ReplaceSession(val before: PlannedSession, val after: PlannedSession) : AiStep
     data class RemoveSession(val before: PlannedSession) : AiStep
+    /** Plan 07: nutrition & calendar steps (all undoable). */
+    data class InsertMealTemplate(val aiId: String, val template: MealTemplate) : AiStep
+    data class InsertMealLog(val aiId: String, val meal: MealLog) : AiStep
+    data class InsertCalendarEvent(val aiId: String, val event: CalendarEvent) : AiStep
 }
 
 sealed interface AiDecision {
@@ -115,6 +134,9 @@ object AiOpPlanner {
         is AiOp.ScheduleSession -> scheduleSession(op, state, now)
         is AiOp.UpdateSession -> updateSession(op, state, now)
         is AiOp.DeleteSession -> deleteSession(op, state)
+        is AiOp.CreateMealTemplate -> createMealTemplate(op, state, now)
+        is AiOp.LogMeal -> logMeal(op, state, now)
+        is AiOp.CreateCalendarEvent -> createCalendarEvent(op, state, now)
     }
 
     // --- exercises and equipment -------------------------------------------------------------------
@@ -329,6 +351,7 @@ object AiOpPlanner {
                     restSec = row.restSec, note = text(row.note),
                     sourceLine = row.sourceLine?.trim()?.take(MAX_SOURCE_LINE)?.takeIf { it.isNotEmpty() },
                     isWarmup = row.warmup == true,
+                    supersetGroup = row.supersetGroup?.trim()?.take(4)?.takeIf { it.isNotEmpty() },
                 )
             },
         )
@@ -427,17 +450,141 @@ object AiOpPlanner {
                 if (it !in MIN_PACE_SEC..MAX_PACE_SEC) return fail("Pace must be between 2:00 and 15:00 per km.")
             }
         }
+        val structureJson = when (val st = f.structure) {
+            null -> base.structureJson
+            else -> {
+                if (!WorkoutStructureCodec.isNestingValid(st)) {
+                    return fail("Structured workout steps may only nest one level deep.")
+                }
+                WorkoutStructureCodec.encode(st)
+            }
+        }
         val trimp = duration?.let { SessionCatalog.entryFor(type)?.estTrimpFor(it, intensity) }
         return Result.success(
             base.copy(
                 day = day, startMinuteOfDay = start, sportType = sport, sessionType = type, intensity = intensity,
                 targetDurationMin = duration, targetDistanceMeters = distance, targetPaceSecPerKm = pace,
                 estimatedTrimp = trimp, workoutId = workoutId,
+                structureJson = structureJson,
                 description = f.description?.let(::text) ?: base.description,
                 rationale = f.rationale?.let(::text) ?: base.rationale,
                 updatedAtMillis = now,
             ),
         )
+    }
+
+    // --- Plan 07: nutrition & calendar events -----------------------------------------------------
+
+    private fun createMealTemplate(op: AiOp.CreateMealTemplate, state: AiLocalState, now: Long): AiDecision {
+        newAiId(op.aiId, state)?.let { return it }
+        val name = op.name.trim()
+        if (name.isEmpty() || name.length > MAX_NAME) return reject("The meal template needs a name of up to $MAX_NAME characters.")
+        if (op.servings <= 0.0 || op.servings > 50.0) return reject("Servings must be between 0.1 and 50.")
+        if (op.items.isEmpty() || op.items.size > 40) return reject("A meal template needs 1 to 40 ingredients.")
+        val defaultSlot = op.defaultSlot?.let {
+            enumOf<MealSlot>(it) ?: return reject("Unknown meal slot $it. Use: ${MealSlot.entries.joinToString()}.")
+        }
+        val builtItems = op.items.mapIndexed { idx, spec ->
+            val ing = state.ingredients[spec.ingredientId]
+                ?: return reject("Unknown ingredient id ${spec.ingredientId}; list_ingredients shows available ids.")
+            if (spec.quantity <= 0.0 || spec.quantity > 10_000.0) return reject("${ing.name}: quantity must be positive.")
+            val unit = enumOf<QuantityUnit>(spec.unit)
+                ?: return reject("Unknown unit ${spec.unit}. Use: ${QuantityUnit.entries.joinToString()}.")
+            MealTemplateItem(
+                id = 0L, templateId = 0L, ingredientId = ing.id, quantity = spec.quantity, unit = unit, sortOrder = idx,
+            )
+        }
+        val tpl = MealTemplate(
+            id = 0L, name = name, defaultSlot = defaultSlot, note = text(op.note),
+            isFavorite = false, useCount = 0, lastUsedAtMillis = null, archived = false,
+            items = builtItems, createdAtMillis = now, updatedAtMillis = now, servings = op.servings,
+        )
+        return AiDecision.Apply(AiStep.InsertMealTemplate(op.aiId, tpl))
+    }
+
+    private fun logMeal(op: AiOp.LogMeal, state: AiLocalState, now: Long): AiDecision {
+        newAiId(op.aiId, state)?.let { return it }
+        val day = parseDay(op.day) ?: return reject("Day ${op.day} is not a date (YYYY-MM-DD).")
+        if (day < state.today - 7L) return reject("Cannot log meals more than 7 days in the past.")
+        if (day > state.today + 30L) return reject("Plan meals at most 30 days ahead.")
+        val slot = enumOf<MealSlot>(op.slot)
+            ?: return reject("Unknown meal slot ${op.slot}. Use: ${MealSlot.entries.joinToString()}.")
+        if (op.servings <= 0.0 || op.servings > 20.0) return reject("Servings must be between 0.1 and 20.")
+
+        val meal: MealLog = if (op.templateRef != null) {
+            val tplId = resolve(op.templateRef, AiKind.MEAL_TEMPLATE, state, AiIds::parseMealTemplate)
+                ?: return reject("No meal template ${op.templateRef}.")
+            val tpl = state.mealTemplates[tplId] ?: return reject("No meal template ${op.templateRef}.")
+            val ratio = op.servings / tpl.servings.coerceAtLeast(0.1)
+            val logItems = tpl.items.mapNotNull { item ->
+                val ing = state.ingredients[item.ingredientId] ?: return@mapNotNull null
+                val qty = item.quantity * ratio
+                val totals = MealMath.nutrientsFor(MealQuantity(qty, item.unit), ing).totals
+                MealLogItem(
+                    id = 0L, mealLogId = 0L, ingredientId = ing.id, nameSnapshot = ing.name,
+                    quantity = qty, unit = item.unit, kcal = totals.kcal, proteinG = totals.proteinG,
+                    carbsG = totals.carbsG, sugarG = totals.sugarG, fatG = totals.fatG,
+                    satFatG = totals.satFatG, fiberG = totals.fiberG, saltG = totals.saltG,
+                )
+            }
+            if (logItems.isEmpty()) return reject("Template \"${tpl.name}\" has no resolvable ingredients.")
+            MealLog(
+                id = 0L, day = day, atMinuteOfDay = null, slot = slot,
+                name = op.name?.trim()?.take(MAX_NAME)?.takeIf { it.isNotEmpty() } ?: tpl.name,
+                templateId = tpl.id, note = text(op.note), items = logItems,
+                createdAtMillis = now, updatedAtMillis = now,
+            )
+        } else {
+            val name = op.name?.trim()?.takeIf { it.isNotEmpty() && it.length <= MAX_NAME }
+                ?: return reject("Give either templateRef or a meal name + kcal.")
+            val kcal = op.kcal?.takeIf { it >= 0.0 && it <= 10_000.0 }
+                ?: return reject("Quick-add meal needs kcal between 0 and 10000.")
+            val item = MealLogItem(
+                id = 0L, mealLogId = 0L, ingredientId = null, nameSnapshot = name,
+                quantity = op.servings, unit = QuantityUnit.SERVING,
+                kcal = kcal,
+                proteinG = (op.proteinG ?: 0.0).coerceAtLeast(0.0),
+                carbsG = (op.carbsG ?: 0.0).coerceAtLeast(0.0),
+                sugarG = 0.0,
+                fatG = (op.fatG ?: 0.0).coerceAtLeast(0.0),
+                satFatG = 0.0, fiberG = 0.0, saltG = 0.0,
+            )
+            MealLog(
+                id = 0L, day = day, atMinuteOfDay = null, slot = slot, name = name,
+                templateId = null, note = text(op.note), items = listOf(item),
+                createdAtMillis = now, updatedAtMillis = now,
+            )
+        }
+        return AiDecision.Apply(AiStep.InsertMealLog(op.aiId, meal))
+    }
+
+    private fun createCalendarEvent(op: AiOp.CreateCalendarEvent, state: AiLocalState, now: Long): AiDecision {
+        newAiId(op.aiId, state)?.let { return it }
+        val day = parseDay(op.day) ?: return reject("Day ${op.day} is not a date (YYYY-MM-DD).")
+        if (day < state.today) return reject("Day ${op.day} is in the past.")
+        if (day > state.today + MAX_DAYS_AHEAD) return reject("Plan at most a year ahead.")
+        val title = op.title.trim()
+        if (title.isEmpty() || title.length > MAX_NAME) return reject("Event title must be 1–$MAX_NAME characters.")
+        val type = enumOf<EventType>(op.eventType)
+            ?: return reject("Unknown event type ${op.eventType}. Use: ${EventType.entries.joinToString()}.")
+        val start = op.start?.takeIf { it.isNotBlank() }?.let {
+            parseTime(it) ?: return reject("Start $it is not a time (HH:MM).")
+        }
+        if (op.durationMin != null && op.durationMin !in 1..MAX_DURATION_MIN) {
+            return reject("Duration must be 1–$MAX_DURATION_MIN minutes.")
+        }
+        val sport = op.sport?.takeIf { it.isNotBlank() }?.let {
+            enumOf<SportType>(it) ?: return reject("Unknown sport $it.")
+        }
+        val event = CalendarEvent(
+            id = 0L, type = type, title = title, startDay = day, startMinuteOfDay = start,
+            durationMin = op.durationMin, location = null, sportType = sport, targetDistanceMeters = null,
+            isKeyEvent = op.isKeyEvent, recurrenceRule = null, recurrenceUntilDay = null,
+            parentEventId = null, linkedActivityId = null, linkMethod = null,
+            notes = text(op.note), createdAtMillis = now, updatedAtMillis = now,
+            externalSource = null, externalId = null, intensity = null,
+        )
+        return AiDecision.Apply(AiStep.InsertCalendarEvent(op.aiId, event))
     }
 
     private fun workoutSport(workout: StrengthWorkout): SportType =

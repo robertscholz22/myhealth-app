@@ -20,6 +20,9 @@ import com.myhealth.ui.common.LocalPlatformUi
 import com.myhealth.ui.nav.MyHealthNavHost
 import com.myhealth.ui.theme.MyHealthTheme
 import com.myhealth.ui.theme.isDarkTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import platform.UIKit.UIViewController
 
 /**
@@ -64,6 +67,9 @@ fun MainViewController(): UIViewController {
 fun onAppBecameActive() {
     consumeSharedVideo()
     IosAppGraph.instance.syncScheduler.syncNow()
+    CoroutineScope(Dispatchers.Default).launch {
+        runCatching { IosAppGraph.instance.aiPlanning.syncIfDue() }
+    }
     com.myhealth.platform.IosBackground.startHealthObservers()
 }
 

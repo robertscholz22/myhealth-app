@@ -96,7 +96,7 @@ class AiSnapshotBuilderTest {
     @Test
     fun sn02_all_groups_fill_load_body_and_cycle() {
         val s = AiSnapshotBuilder.build(input(AiDataGroup.ALL))
-        assertEquals(listOf("BASICS", "LOAD", "BODY", "CYCLE"), s.groups)
+        assertEquals(listOf("BASICS", "LOAD", "BODY", "CYCLE", "NUTRITION"), s.groups)
         val day = s.load!!.days.single()
         assertEquals("2026-11-30", day.day)
         assertEquals(55.1, day.fitness, 0.0)

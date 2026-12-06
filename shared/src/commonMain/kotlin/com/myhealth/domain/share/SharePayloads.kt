@@ -88,6 +88,24 @@ object SharePayloads {
         val items: List<MealItemPayload> = emptyList(),
     )
 
+    /** Plan 07: one scheduled entry in a shared multi-day meal plan. */
+    @Serializable
+    data class MealPlanEntryPayload(
+        val dayOffset: Int = 0,
+        val slot: String,
+        val mealShareId: String? = null,
+        val mealName: String,
+        val servings: Double = 1.0,
+    )
+
+    /** Plan 07: a shareable multi-day meal/dinner plan (`ShareKind.MEAL_PLAN`). */
+    @Serializable
+    data class MealPlanPayload(
+        val name: String,
+        val note: String? = null,
+        val entries: List<MealPlanEntryPayload> = emptyList(),
+    )
+
     @Serializable
     data class WorkoutRowPayload(
         /** A catalog id, or an own exercise's `USER_…` id (then [exerciseShareId] is set). */
@@ -187,6 +205,9 @@ object SharePayloads {
         ),
     )
 
+    fun mealPlan(payload: MealPlanPayload): String =
+        json.encodeToString(MealPlanPayload.serializer(), payload)
+
     // --- decode ---------------------------------------------------------------------------------
 
     fun decodeExercise(payload: String): ExercisePayload? = decode(ExercisePayload.serializer(), payload)
@@ -197,10 +218,13 @@ object SharePayloads {
 
     fun decodeWorkout(payload: String): WorkoutPayload? = decode(WorkoutPayload.serializer(), payload)
 
+    fun decodeMealPlan(payload: String): MealPlanPayload? = decode(MealPlanPayload.serializer(), payload)
+
     /** The library ids an item needs on the device before it can be imported. */
     fun dependencies(item: SharedItem): List<String> = when (item.kind) {
         ShareKind.MEAL -> decodeMeal(item.payload)?.items?.map { it.ingredientShareId }.orEmpty().distinct()
         ShareKind.WORKOUT -> decodeWorkout(item.payload)?.rows?.mapNotNull { it.exerciseShareId }.orEmpty().distinct()
+        ShareKind.MEAL_PLAN -> decodeMealPlan(item.payload)?.entries?.mapNotNull { it.mealShareId }.orEmpty().distinct()
         ShareKind.EXERCISE, ShareKind.INGREDIENT -> emptyList()
     }
 

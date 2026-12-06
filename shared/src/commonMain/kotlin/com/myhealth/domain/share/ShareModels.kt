@@ -1,7 +1,7 @@
 package com.myhealth.domain.share
 
-/** P27: the four kinds of own content that can go into a family library. */
-enum class ShareKind { EXERCISE, INGREDIENT, MEAL, WORKOUT }
+/** P27 / Plan 07: the kinds of own content that can go into a family library. */
+enum class ShareKind { EXERCISE, INGREDIENT, MEAL, WORKOUT, MEAL_PLAN }
 
 /** A local content row: its kind plus its primary key as text (`USER_…` or the numeric id). */
 data class ShareRef(val kind: ShareKind, val localKey: String)

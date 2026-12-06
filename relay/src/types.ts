@@ -44,6 +44,87 @@ export interface WorkoutRow {
   note?: string;
   sourceLine?: string;
   warmup?: boolean;
+  supersetGroup?: string;
+}
+
+export interface WorkoutStep {
+  kind: string;
+  repeat?: number;
+  durationSec?: number;
+  distanceMeters?: number;
+  target?: string;
+  zone?: number;
+  paceLowSecPerKm?: number;
+  paceHighSecPerKm?: number;
+  powerLowW?: number;
+  powerHighW?: number;
+  children?: WorkoutStep[];
+  note?: string;
+}
+
+export interface WorkoutStructure {
+  version?: number;
+  templateId?: string;
+  steps: WorkoutStep[];
+}
+
+export interface MealTemplateItemSpec {
+  ingredientId: number;
+  quantity: number;
+  unit?: string;
+}
+
+export interface NutritionTargetDto {
+  day: string;
+  dayType: string;
+  kcal: number;
+  proteinG: number;
+  carbsG: number;
+  fatG: number;
+  fiberG: number;
+  waterMl: number;
+}
+
+export interface DayIntakeDto {
+  day: string;
+  kcal: number;
+  proteinG: number;
+  carbsG: number;
+  fatG: number;
+  waterMl: number;
+  slots?: Record<string, number>;
+}
+
+export interface MealTemplateDto {
+  id: string;
+  name: string;
+  servings: number;
+  defaultSlot?: string;
+  kcalPerServing: number;
+  proteinPerServing: number;
+  carbsPerServing: number;
+  fatPerServing: number;
+  ingredients?: string[];
+  byAi?: boolean;
+  pending?: boolean;
+}
+
+export interface IngredientDto {
+  id: number;
+  name: string;
+  brand?: string;
+  basis: string;
+  kcal: number;
+  proteinG?: number;
+  carbsG?: number;
+  fatG?: number;
+}
+
+export interface NutritionDto {
+  targets: NutritionTargetDto[];
+  intake: DayIntakeDto[];
+  templates: MealTemplateDto[];
+  ingredients: IngredientDto[];
 }
 
 export interface WorkoutDto {
@@ -75,6 +156,7 @@ export interface SessionFields {
   workout?: string;
   description?: string;
   rationale?: string;
+  structure?: WorkoutStructure;
 }
 
 export interface SessionDto {
@@ -95,6 +177,7 @@ export interface SessionDto {
   locked: boolean;
   changeable: boolean;
   byAi: boolean;
+  structure?: WorkoutStructure;
   pending?: boolean;
 }
 
@@ -116,6 +199,7 @@ export interface Snapshot {
   load?: unknown;
   body?: unknown;
   cycle?: unknown;
+  nutrition?: NutritionDto;
   vocab: Vocab;
   /** P29: absent from phones before 0.14.0. */
   weights?: Weights;
@@ -170,7 +254,10 @@ export type Op =
   | { type: 'delete_workout'; opId: string; ref: string }
   | { type: 'schedule_session'; opId: string; aiId: string; session: SessionFields }
   | { type: 'update_session'; opId: string; ref: string; session: SessionFields }
-  | { type: 'delete_session'; opId: string; ref: string };
+  | { type: 'delete_session'; opId: string; ref: string }
+  | { type: 'create_meal_template'; opId: string; aiId: string; name: string; servings?: number; defaultSlot?: string; note?: string; items: MealTemplateItemSpec[] }
+  | { type: 'log_meal'; opId: string; aiId: string; day: string; slot: string; templateRef?: string; servings?: number; name?: string; kcal?: number; proteinG?: number; carbsG?: number; fatG?: number; note?: string }
+  | { type: 'create_calendar_event'; opId: string; aiId: string; day: string; title: string; eventType?: string; start?: string; durationMin?: number; sport?: string; isKeyEvent?: boolean; note?: string };
 
 export type OpStatus = 'pending' | 'applied' | 'rejected';
 

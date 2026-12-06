@@ -17,6 +17,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
@@ -25,6 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -32,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
@@ -56,7 +59,7 @@ import org.jetbrains.compose.resources.StringResource
  */
 @Composable
 fun ShareLibraryScreen(modifier: Modifier = Modifier) {
-    val vm = rememberVm { g -> ShareLibraryViewModel(g.shareRepo) }
+    val vm = rememberVm { g -> ShareLibraryViewModel(g.shareRepo, g.settings) }
     val state by vm.state.collectAsStateWithLifecycle()
     val share = rememberTextSharer()
     Column(modifier.fillMaxSize()) {
@@ -232,6 +235,24 @@ private fun Connected(state: ShareUiState, vm: ShareLibraryViewModel, share: (St
                             Text(stringResource(Res.string.share_action_leave))
                         }
                     }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(Res.string.share_auto_upload_label), style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                stringResource(Res.string.share_auto_upload_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = state.autoUploadSharedEdits,
+                            onCheckedChange = vm::setAutoUploadSharedEdits,
+                        )
+                    }
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = vm::refresh, enabled = !state.working, modifier = Modifier.testTag("share_refresh")) {
@@ -312,15 +333,58 @@ private fun Connected(state: ShareUiState, vm: ShareLibraryViewModel, share: (St
         )
     }
     if (confirmLeave) {
+        var removeMyItems by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { confirmLeave = false },
-            text = { Text(stringResource(Res.string.share_leave_confirm)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(Res.string.share_leave_confirm))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Checkbox(checked = removeMyItems, onCheckedChange = { removeMyItems = it })
+                        Text(
+                            stringResource(Res.string.share_leave_remove_items),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+            },
             confirmButton = {
-                TextButton(onClick = { confirmLeave = false; vm.leave() }, modifier = Modifier.testTag("share_leave_confirm")) {
+                TextButton(onClick = { confirmLeave = false; vm.leave(removeMyItems) }, modifier = Modifier.testTag("share_leave_confirm")) {
                     Text(stringResource(Res.string.share_action_leave))
                 }
             },
             dismissButton = { TextButton(onClick = { confirmLeave = false }) { Text(stringResource(Res.string.action_cancel)) } },
+        )
+    }
+    state.pendingBarcodeConflict?.let { conflict ->
+        AlertDialog(
+            onDismissRequest = vm::dismissBarcodeConflict,
+            title = { Text(stringResource(Res.string.share_barcode_conflict_title)) },
+            text = {
+                Text(
+                    stringResource(
+                        Res.string.share_barcode_conflict_body,
+                        conflict.itemName,
+                        conflict.localName,
+                        conflict.incomingKcal.toInt(),
+                        conflict.localKcal.toInt(),
+                        conflict.authorName,
+                    ),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { vm.resolveBarcodeConflict(useLocal = false) }) {
+                    Text(stringResource(Res.string.share_barcode_import_separate))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { vm.resolveBarcodeConflict(useLocal = true) }) {
+                    Text(stringResource(Res.string.share_barcode_keep_local))
+                }
+            },
         )
     }
     if (renaming) {
@@ -391,6 +455,9 @@ private fun previewLines(row: LibraryRow): List<String> {
         ShareKind.WORKOUT -> com.myhealth.domain.share.SharePayloads.decodeWorkout(payload)?.let { p ->
             listOfNotNull(stringResource(Res.string.share_preview_rows, p.rows.size), p.videoTitle)
         }
+        ShareKind.MEAL_PLAN -> com.myhealth.domain.share.SharePayloads.decodeMealPlan(payload)?.let { p ->
+            listOfNotNull(p.note, "${p.entries.size} meals")
+        }
     }.orEmpty()
 }
 
@@ -399,6 +466,7 @@ fun ShareKind.label(): StringResource = when (this) {
     ShareKind.INGREDIENT -> Res.string.share_kind_ingredient
     ShareKind.MEAL -> Res.string.share_kind_meal
     ShareKind.WORKOUT -> Res.string.share_kind_workout
+    ShareKind.MEAL_PLAN -> Res.string.share_kind_meal_plan
 }
 
 /** The search field appears once the library is longer than a screen. */

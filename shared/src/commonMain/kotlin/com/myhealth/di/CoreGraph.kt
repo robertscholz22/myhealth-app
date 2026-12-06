@@ -159,6 +159,9 @@ abstract class CoreGraph : UiGraph {
 
         // P28: AI planning — apply what the AI planned since the app last ran, refresh the relay's copy.
         appScope.launch { aiPlanning.syncIfConnected() }
+
+        // Plan 07: Family sharing — lightweight startup refresh for update count badges.
+        appScope.launch { shareRepo.refreshIfDue() }
     }
 
     /** The calendar import (v10); also run by the background sync on Android. */
@@ -327,7 +330,8 @@ abstract class CoreGraph : UiGraph {
             com.myhealth.data.ai.AiContent(
                 exercises = userExerciseRepo, workouts = strengthRepo, plan = planRepo, profile = profileRepo, goals = goalRepo,
                 calendar = calendarRepo, activities = activityRepo, load = loadRepo, body = bodyRepo, health = healthRepo,
-                cycle = cycleRepo, share = shareRepo,
+                cycle = cycleRepo, share = shareRepo, nutrition = nutritionRepo, meals = mealRepo,
+                ingredients = ingredientRepo, wellness = wellnessRepo, runningBests = runningBestRepo, rideBests = rideBestRepo,
             ),
             clock,
         )

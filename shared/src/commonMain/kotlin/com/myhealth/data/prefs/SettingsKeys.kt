@@ -35,6 +35,7 @@ object SettingsKeys {
     val REST_TIMER_SOUND = booleanPreferencesKey("rest_timer_sound")
     val DEFAULT_REST_SEC = intPreferencesKey("default_rest_sec")
     val REST_STEP_SEC = intPreferencesKey("rest_step_sec")
+    val AUTO_UPLOAD_SHARED_EDITS = booleanPreferencesKey("auto_upload_shared_edits")
 
     /** Single source of truth for every key's default — reuses [AppSettings]'s own defaults. */
     val Defaults = AppSettings()

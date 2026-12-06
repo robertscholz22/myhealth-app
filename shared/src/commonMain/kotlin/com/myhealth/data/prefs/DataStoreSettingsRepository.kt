@@ -51,6 +51,7 @@ class DataStoreSettingsRepository(private val dataStore: DataStore<Preferences>)
         restTimerSound = this[SettingsKeys.REST_TIMER_SOUND] ?: defaults.restTimerSound,
         defaultRestSec = this[SettingsKeys.DEFAULT_REST_SEC] ?: defaults.defaultRestSec,
         restStepSec = this[SettingsKeys.REST_STEP_SEC] ?: defaults.restStepSec,
+        autoUploadSharedEdits = this[SettingsKeys.AUTO_UPLOAD_SHARED_EDITS] ?: defaults.autoUploadSharedEdits,
     )
 
     override suspend fun update(transform: (AppSettings) -> AppSettings) {
@@ -78,6 +79,7 @@ class DataStoreSettingsRepository(private val dataStore: DataStore<Preferences>)
             prefs[SettingsKeys.REST_TIMER_SOUND] = next.restTimerSound
             prefs[SettingsKeys.DEFAULT_REST_SEC] = next.defaultRestSec
             prefs[SettingsKeys.REST_STEP_SEC] = next.restStepSec
+            prefs[SettingsKeys.AUTO_UPLOAD_SHARED_EDITS] = next.autoUploadSharedEdits
         }
     }
 

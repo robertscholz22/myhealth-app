@@ -50,11 +50,17 @@ interface ShareRepository {
 
     /**
      * Forgets the connection. Local content stays; my rows lose their library link (the copies in
-     * the library stay), imported rows stay credited to their authors.
+     * the library stay unless [removeMySharedItems] is true), imported rows stay credited to their authors.
      */
     suspend fun leave(): Outcome<Unit>
 
+    /** Plan 07: leave with optional cleanup of own shared items + best-effort member doc delete. */
+    suspend fun leave(removeMySharedItems: Boolean): Outcome<Unit> = leave()
+
     suspend fun refresh(): Outcome<LibrarySnapshot>
+
+    /** Plan 07: lightweight debounced background/startup refresh for update badges. */
+    suspend fun refreshIfDue(minIntervalMillis: Long = 6L * 3_600_000L) {}
 
     /** Uploads [ref] plus my rows it needs. Returns how many items were uploaded. */
     suspend fun share(ref: ShareRef): Outcome<Int>
@@ -71,6 +77,13 @@ interface ShareRepository {
     suspend fun deleteRemote(shareId: String): Outcome<Unit>
 
     suspend fun import(shareIds: List<String>): Outcome<ImportResult>
+
+    /** Plan 07: import with explicit conflict resolution (use local barcode vs import separate). */
+    suspend fun import(
+        shareIds: List<String>,
+        forceReuseBarcodeShareIds: Set<String> = emptySet(),
+        forceSeparateBarcodeShareIds: Set<String> = emptySet(),
+    ): Outcome<ImportResult> = import(shareIds)
 
     suspend fun updateAll(): Outcome<ImportResult>
 

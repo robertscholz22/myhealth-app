@@ -37,7 +37,7 @@ data class AiUiState(
     val loaded: Boolean = false,
     val setup: AiSetup? = null,
     val codeText: String = "",
-    val groups: Set<AiDataGroup> = AiDataGroup.ALL,
+    val groups: Set<AiDataGroup> = AiDataGroup.DEFAULT,
     val working: Boolean = false,
     val message: AiMessage? = null,
     val pairing: AiPairingCode? = null,
@@ -106,6 +106,12 @@ class AiPlanningViewModel(private val repo: AiPlanningRepository) : ViewModel() 
 
     fun undo(batchId: String) = run {
         repo.undo(batchId).also { r -> if (r is Outcome.Ok) _state.update { it.copy(message = AiMessage.Undone(r.value)) } }
+    }
+
+    fun undoChange(changeId: Long) = run {
+        repo.undoChange(changeId).also { r ->
+            if (r is Outcome.Ok) _state.update { it.copy(message = AiMessage.Undone(if (r.value) 1 else 0)) }
+        }
     }
 
     fun disconnect() = run {

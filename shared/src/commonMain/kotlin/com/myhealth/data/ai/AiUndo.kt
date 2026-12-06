@@ -109,6 +109,8 @@ data class WorkoutJson(
         val bodyweight: Boolean, val restSec: Int?, val note: String?, val sourceLine: String?,
         /** P30; absent in an undo record written before DB v16. */
         val warmup: Boolean = false,
+        /** Plan 04/07: optional superset group label. */
+        val supersetGroup: String? = null,
     )
 
     fun toModel() = StrengthWorkout(
@@ -117,7 +119,7 @@ data class WorkoutJson(
             StrengthWorkoutExercise(
                 id = 0L, workoutId = id, orderIndex = r.order, exerciseId = r.exerciseId, sets = r.sets, reps = r.reps,
                 seconds = r.seconds, loadKg = r.loadKg, isBodyweight = r.bodyweight, restSec = r.restSec, note = r.note,
-                sourceLine = r.sourceLine, isWarmup = r.warmup,
+                sourceLine = r.sourceLine, isWarmup = r.warmup, supersetGroup = r.supersetGroup,
             )
         },
         createdAtMillis = createdAt, updatedAtMillis = updatedAt, useInSuggestions = useInSuggestions, videoUrl = videoUrl,
@@ -128,7 +130,7 @@ data class WorkoutJson(
     companion object {
         fun of(w: StrengthWorkout) = WorkoutJson(
             w.id, w.name, w.kind.name, w.templateId, w.isBuiltIn, w.notes,
-            w.exercises.map { Row(it.orderIndex, it.exerciseId, it.sets, it.reps, it.seconds, it.loadKg, it.isBodyweight, it.restSec, it.note, it.sourceLine, it.isWarmup) },
+            w.exercises.map { Row(it.orderIndex, it.exerciseId, it.sets, it.reps, it.seconds, it.loadKg, it.isBodyweight, it.restSec, it.note, it.sourceLine, it.isWarmup, it.supersetGroup) },
             w.createdAtMillis, w.updatedAtMillis, w.useInSuggestions, w.videoUrl, w.videoTitle, w.durationMin, w.sourceText,
             w.place.name,
         )

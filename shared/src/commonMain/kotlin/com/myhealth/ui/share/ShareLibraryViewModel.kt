@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.myhealth.domain.repository.ImportResult
 import com.myhealth.domain.repository.LibrarySnapshot
+import com.myhealth.domain.repository.SettingsRepository
 import com.myhealth.domain.repository.ShareRepository
 import com.myhealth.domain.repository.ShareSetup
 import com.myhealth.domain.share.RemoteStatus
@@ -59,6 +60,10 @@ data class ShareUiState(
     val author: String? = null,
     val query: String = "",
     val changedCount: Int = 0,
+    /** Plan 07: auto-upload switch + pending barcode macro-divergence dialog. */
+    val autoUploadSharedEdits: Boolean = false,
+    val pendingBarcodeConflict: SharePlanner.ImportProblem.BarcodeConflict? = null,
+    val pendingConflictRootShareId: String? = null,
 ) {
     val rules: String get() = if (joinCode.isEmpty()) "" else ShareRules.text(joinCode)
 
@@ -95,7 +100,10 @@ data class ShareUiState(
 }
 
 /** Backs [ShareLibraryScreen]: set up or join a library, browse it, import, update, upload. */
-class ShareLibraryViewModel(private val repo: ShareRepository) : ViewModel() {
+class ShareLibraryViewModel(
+    private val repo: ShareRepository,
+    private val settingsRepo: SettingsRepository? = null,
+) : ViewModel() {
 
     private val _state = MutableStateFlow(ShareUiState())
     val state: StateFlow<ShareUiState> = _state.asStateFlow()
@@ -110,6 +118,14 @@ class ShareLibraryViewModel(private val repo: ShareRepository) : ViewModel() {
                 if (first && setup != null) refresh()
             }
             .launchIn(viewModelScope)
+        settingsRepo?.settings
+            ?.onEach { s -> _state.update { it.copy(autoUploadSharedEdits = s.autoUploadSharedEdits) } }
+            ?.launchIn(viewModelScope)
+    }
+
+    fun setAutoUploadSharedEdits(enabled: Boolean) {
+        val sr = settingsRepo ?: return
+        viewModelScope.launch { sr.update { it.copy(autoUploadSharedEdits = enabled) } }
     }
 
     fun setMode(mode: ShareMode) = _state.update {
@@ -150,8 +166,8 @@ class ShareLibraryViewModel(private val repo: ShareRepository) : ViewModel() {
 
     fun rename() = run { repo.rename(_state.value.name) }
 
-    fun leave() = run {
-        repo.leave().also { _state.update { it.copy(filter = null, author = null, query = "") } }
+    fun leave(removeMySharedItems: Boolean = false) = run {
+        repo.leave(removeMySharedItems).also { _state.update { it.copy(filter = null, author = null, query = "") } }
     }
 
     fun refresh() = run { refreshNow() }
@@ -165,8 +181,34 @@ class ShareLibraryViewModel(private val repo: ShareRepository) : ViewModel() {
     fun import(shareId: String) = run {
         when (val r = repo.import(listOf(shareId))) {
             is Outcome.Err -> r
-            is Outcome.Ok -> r.also { _state.update { s -> s.copy(message = ShareMessage.Imported(r.value)) } }
+            is Outcome.Ok -> r.also {
+                val conflict = r.value.problems.filterIsInstance<SharePlanner.ImportProblem.BarcodeConflict>().firstOrNull()
+                if (conflict != null) {
+                    _state.update { s -> s.copy(pendingBarcodeConflict = conflict, pendingConflictRootShareId = shareId) }
+                } else {
+                    _state.update { s -> s.copy(message = ShareMessage.Imported(r.value)) }
+                }
+            }
         }
+    }
+
+    fun resolveBarcodeConflict(useLocal: Boolean) {
+        val conflict = _state.value.pendingBarcodeConflict ?: return
+        val rootId = _state.value.pendingConflictRootShareId ?: conflict.shareId
+        _state.update { it.copy(pendingBarcodeConflict = null, pendingConflictRootShareId = null) }
+        run {
+            val res = if (useLocal) {
+                repo.import(listOf(rootId), forceReuseBarcodeShareIds = setOf(conflict.shareId))
+            } else {
+                repo.import(listOf(rootId), forceSeparateBarcodeShareIds = setOf(conflict.shareId))
+            }
+            if (res is Outcome.Ok) _state.update { s -> s.copy(message = ShareMessage.Imported(res.value)) }
+            res
+        }
+    }
+
+    fun dismissBarcodeConflict() {
+        _state.update { it.copy(pendingBarcodeConflict = null, pendingConflictRootShareId = null) }
     }
 
     fun updateAll() = run {

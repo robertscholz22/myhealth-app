@@ -71,6 +71,31 @@ const rowSchema = z.object({
   note: z.string().optional(),
   sourceLine: z.string().optional().describe('For a video workout: the line of the video text this row came from, e.g. "0:45 Glute bridge x15"'),
   warmup: z.boolean().optional().describe('true for a warm-up row: the owner ticks its sets, but it is never rated, never sets a level and keeps its numbers'),
+  supersetGroup: z.string().optional().describe('Optional superset group label such as "A" or "B" linking paired rows'),
+});
+
+const workoutLeafStepSchema = z.object({
+  kind: z.string().describe('WARMUP, WORK, RECOVERY, COOLDOWN, REST'),
+  repeat: z.number().int().optional(),
+  durationSec: z.number().int().optional(),
+  distanceMeters: z.number().optional(),
+  target: z.string().optional().describe('NONE, ZONE, PACE, POWER, RPE'),
+  zone: z.number().int().optional(),
+  paceLowSecPerKm: z.number().int().optional(),
+  paceHighSecPerKm: z.number().int().optional(),
+  powerLowW: z.number().int().optional(),
+  powerHighW: z.number().int().optional(),
+  note: z.string().optional(),
+});
+
+const workoutStepSchema = workoutLeafStepSchema.extend({
+  children: z.array(workoutLeafStepSchema).optional().describe('For REPEAT steps (one nesting level max)'),
+});
+
+const workoutStructureSchema = z.object({
+  version: z.number().int().optional(),
+  templateId: z.string().optional(),
+  steps: z.array(workoutStepSchema),
 });
 
 const videoShape = {
@@ -99,6 +124,7 @@ const sessionShape = {
   workout: z.string().optional().describe('Workout id (w12 or ai-…) for a strength or mobility session; "" for none'),
   description: z.string().optional().describe('What to do, e.g. "6 x 3 min at 10k pace, 2 min jog"'),
   rationale: z.string().optional().describe('Why this session, shown to the owner'),
+  structure: workoutStructureSchema.optional().describe('Optional structured interval steps (warmup, repeat blocks, cooldown)'),
 };
 
 function buildServer(space: Space): McpServer {
@@ -408,7 +434,7 @@ function buildServer(space: Space): McpServer {
       return {
         from, to,
         sessions: v.sessions.filter((x) => inRange(x.day)).sort(byDay).map((x) => ({ ...x, workoutName: workoutName(x.workout) })),
-        events: s.events.filter((x) => inRange(x.day)),
+        events: v.events.filter((x) => inRange(x.day)),
         activities: s.activities.filter((x) => inRange(x.day)),
       };
     }),
@@ -446,6 +472,171 @@ function buildServer(space: Space): McpServer {
     'delete_session',
     { title: 'Delete session', description: 'Removes a planned session marked changeable.', inputSchema: { id: z.string() }, annotations: DELETE },
     (a) => submit([{ op: { type: 'delete_session', opId: newOpId(), ref: a.id }, summary: `Delete session ${a.id}` }], { id: a.id }),
+  );
+
+  server.registerTool(
+    'create_calendar_event',
+    {
+      title: 'Create calendar event',
+      description: 'Adds a manual calendar event (race, match, appointment, custom). Never touches imported device calendars; fully undoable.',
+      inputSchema: {
+        day: z.string().describe('YYYY-MM-DD'),
+        title: z.string(),
+        eventType: z.string().optional().describe('SOCCER_MATCH, SOCCER_TRAINING, RACE, WORK, TRAVEL, APPOINTMENT, CUSTOM'),
+        start: z.string().optional().describe('HH:MM'),
+        durationMin: z.number().int().optional(),
+        sport: z.string().optional(),
+        isKeyEvent: z.boolean().optional(),
+        note: z.string().optional(),
+      },
+      annotations: WRITE,
+    },
+    (a) => {
+      const aiId = newAiId();
+      return submit(
+        [{
+          op: {
+            type: 'create_calendar_event',
+            opId: newOpId(),
+            aiId,
+            day: a.day,
+            title: a.title,
+            eventType: a.eventType ?? 'CUSTOM',
+            start: a.start,
+            durationMin: a.durationMin,
+            sport: a.sport,
+            isKeyEvent: a.isKeyEvent,
+            note: a.note,
+          },
+          summary: `Add event ${a.title} on ${a.day}`,
+        }],
+        { id: aiId },
+      );
+    },
+  );
+
+  // --- nutrition (Plan 07, opt-in NUTRITION group) ----------------------------------------------
+
+  const nutritionOff = 'Not shared: the owner has not enabled the Nutrition data group in MyHealth › More › AI planning.';
+
+  server.registerTool(
+    'get_nutrition_status',
+    {
+      title: 'Nutrition status',
+      description: 'Daily nutrition targets vs logged intake & water when the owner enabled the Nutrition group.',
+      inputSchema: { from: z.string().optional().describe('YYYY-MM-DD'), to: z.string().optional().describe('YYYY-MM-DD') },
+      annotations: READ,
+    },
+    (a) => withView((v) => {
+      const s = v.snapshot;
+      if (!s.groups.includes('NUTRITION') || !s.nutrition) return nutritionOff;
+      const from = a.from ?? addDays(s.today, -14);
+      const to = a.to ?? addDays(s.today, 7);
+      const inRange = (d: string) => d >= from && d <= to;
+      return {
+        from,
+        to,
+        targets: s.nutrition.targets.filter((t) => inRange(t.day)),
+        intake: s.nutrition.intake.filter((i) => inRange(i.day)),
+      };
+    }),
+  );
+
+  server.registerTool(
+    'list_meal_templates',
+    {
+      title: 'List meal templates',
+      description: 'Active meal templates (recipes) with per-serving calories & macros when the Nutrition group is shared.',
+      inputSchema: { query: z.string().optional(), slot: z.string().optional() },
+      annotations: READ,
+    },
+    (a) => withView((v) => {
+      if (!v.snapshot.groups.includes('NUTRITION') || !v.snapshot.nutrition) return nutritionOff;
+      const q = a.query?.toLowerCase().trim();
+      const slot = a.slot?.toUpperCase().trim();
+      const rows = v.mealTemplates.filter((t) =>
+        (!q || t.name.toLowerCase().includes(q) || (t.ingredients ?? []).some((i) => i.toLowerCase().includes(q))) &&
+        (!slot || t.defaultSlot === slot));
+      return { total: rows.length, templates: rows };
+    }),
+  );
+
+  server.registerTool(
+    'list_ingredients',
+    {
+      title: 'List ingredients',
+      description: 'Top/favorite ingredients in the owner\'s nutrition library when the Nutrition group is shared.',
+      inputSchema: { query: z.string().optional() },
+      annotations: READ,
+    },
+    (a) => withView((v) => {
+      if (!v.snapshot.groups.includes('NUTRITION') || !v.snapshot.nutrition) return nutritionOff;
+      const q = a.query?.toLowerCase().trim();
+      const rows = v.snapshot.nutrition.ingredients.filter((i) =>
+        !q || i.name.toLowerCase().includes(q) || (i.brand ?? '').toLowerCase().includes(q));
+      return { total: rows.length, ingredients: rows };
+    }),
+  );
+
+  server.registerTool(
+    'create_meal_template',
+    {
+      title: 'Create meal template',
+      description: 'Creates a reusable meal template from existing ingredient ids (from list_ingredients). Undoable on the phone.',
+      inputSchema: {
+        name: z.string(),
+        servings: z.number().optional().describe('Number of servings the recipe yields (default 1)'),
+        defaultSlot: z.string().optional().describe('BREAKFAST, LUNCH, DINNER, SNACK, PRE_WORKOUT, POST_WORKOUT'),
+        note: z.string().optional(),
+        items: z.array(z.object({
+          ingredientId: z.number().int(),
+          quantity: z.number(),
+          unit: z.string().optional().describe('G, ML, PIECE, SERVING (default G)'),
+        })).min(1).max(40),
+      },
+      annotations: WRITE,
+    },
+    (a) => {
+      const aiId = newAiId();
+      return submit(
+        [{
+          op: { type: 'create_meal_template', opId: newOpId(), aiId, name: a.name, servings: a.servings, defaultSlot: a.defaultSlot, note: a.note, items: a.items },
+          summary: `Create meal template ${a.name}`,
+        }],
+        { id: aiId },
+      );
+    },
+  );
+
+  server.registerTool(
+    'log_meal',
+    {
+      title: 'Plan or log meal',
+      description: 'Logs/plans a meal on a day & slot using either an existing templateRef (m12 or ai-…) or quick-add name + kcal/macros. Undoable.',
+      inputSchema: {
+        day: z.string().describe('YYYY-MM-DD'),
+        slot: z.string().describe('BREAKFAST, LUNCH, DINNER, SNACK, PRE_WORKOUT, DURING_WORKOUT, POST_WORKOUT'),
+        templateRef: z.string().optional().describe('Meal template id (m12 or ai-…)'),
+        servings: z.number().optional().describe('Servings (default 1)'),
+        name: z.string().optional().describe('Meal name (required when templateRef is omitted)'),
+        kcal: z.number().optional().describe('Total kcal (required when templateRef is omitted)'),
+        proteinG: z.number().optional(),
+        carbsG: z.number().optional(),
+        fatG: z.number().optional(),
+        note: z.string().optional(),
+      },
+      annotations: WRITE,
+    },
+    (a) => {
+      const aiId = newAiId();
+      return submit(
+        [{
+          op: { type: 'log_meal', opId: newOpId(), aiId, day: a.day, slot: a.slot, templateRef: a.templateRef, servings: a.servings, name: a.name, kcal: a.kcal, proteinG: a.proteinG, carbsG: a.carbsG, fatG: a.fatG, note: a.note },
+          summary: `Plan meal ${a.name ?? a.templateRef ?? a.slot} on ${a.day}`,
+        }],
+        { id: aiId },
+      );
+    },
   );
 
   // --- status -----------------------------------------------------------------------------------

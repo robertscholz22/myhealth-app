@@ -43,7 +43,10 @@ import com.myhealth.ui.common.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.myhealth.di.appGraph
 import com.myhealth.di.rememberDayVm
+import com.myhealth.domain.repository.AiArrivalBanner
+import kotlinx.coroutines.launch
 import com.myhealth.domain.engine.calendar.LinkProposal
 import com.myhealth.domain.model.ActivitySource
 import com.myhealth.domain.model.ActivitySummary
@@ -96,6 +99,8 @@ fun TodayScreen(
     onQuickAddFood: (epochDay: Long, slot: MealSlot) -> Unit = { _, _ -> },
     onOpenWorkouts: () -> Unit = {},
     onEditEvent: (eventId: Long, occurrenceDay: Long) -> Unit = { _, _ -> },
+    /** Plan 07: open AI planning screen from arrival banner. */
+    onOpenAiPlanning: () -> Unit = {},
 ) {
     val vm = rememberDayVm { graph ->
         TodayViewModel(
@@ -119,6 +124,9 @@ fun TodayScreen(
         )
     }
     val state by vm.state.collectAsStateWithLifecycle()
+    val graph = appGraph()
+    val aiBanner by graph.aiPlanning.arrivalBanner.collectAsStateWithLifecycle(initialValue = null)
+    val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
 
     LaunchedEffect(state.message) {
@@ -132,38 +140,58 @@ fun TodayScreen(
         modifier = modifier,
         snackbarHost = { SnackbarHost(snackbar) },
     ) { innerPadding ->
-        TodayContent(
-            state = state,
-            onSyncNow = vm::syncNow,
-            onOpenActivity = onOpenActivity,
-            onOpenDay = onOpenDay,
-            onOpenNutrition = onOpenNutrition,
-            onOpenLoad = onOpenLoad,
-            onAcceptSuggestion = vm::acceptSuggestion,
-            onDismissSuggestion = vm::dismissSuggestion,
-            onMarkPlannedDone = { id ->
-                // P30: a workout's sets (or a video's minutes) are logged on its session screen.
-                val session = state.plannedToday.firstOrNull { it.id == id }
-                if (session?.workoutId != null) onOpenSession(id, true) else vm.markPlannedDone(id)
-            },
-            onOpenSession = { id -> onOpenSession(id, false) },
-            onOpenTraining = onOpenTraining,
-            onReviewSuggestions = onReviewSuggestions,
-            onOpenCycle = onOpenCycle,
-            onOpenBody = onOpenBody,
-            onOpenSleep = onOpenSleep,
-            onOpenIntegrations = onOpenIntegrations,
-            onQuickWater = { vm.quickAddWater() },
-            onQuickFood = { onQuickAddFood(state.day, defaultSlotForMinuteOfDay(vm.currentMinuteOfDay())) },
-            onQuickWeight = vm::openQuickWeight,
-            onQuickWorkout = {
-                val active = state.plannedToday.firstOrNull { it.status == PlannedStatus.PLANNED }
-                if (active != null) onOpenSession(active.id, false) else onOpenWorkouts()
-            },
-            onQuickCheckIn = vm::openWellnessDialog,
-            onEditEvent = onEditEvent,
-            modifier = Modifier.fillMaxSize().padding(innerPadding),
-        )
+        Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+            aiBanner?.let { banner ->
+                AiArrivalBannerBar(
+                    banner = banner,
+                    onReview = {
+                        coroutineScope.launch { graph.aiPlanning.dismissArrivalBanner() }
+                        onOpenAiPlanning()
+                    },
+                    onUndo = {
+                        coroutineScope.launch {
+                            graph.aiPlanning.undo(banner.batchId)
+                            graph.aiPlanning.dismissArrivalBanner()
+                        }
+                    },
+                    onDismiss = {
+                        coroutineScope.launch { graph.aiPlanning.dismissArrivalBanner() }
+                    },
+                )
+            }
+            TodayContent(
+                state = state,
+                onSyncNow = vm::syncNow,
+                onOpenActivity = onOpenActivity,
+                onOpenDay = onOpenDay,
+                onOpenNutrition = onOpenNutrition,
+                onOpenLoad = onOpenLoad,
+                onAcceptSuggestion = vm::acceptSuggestion,
+                onDismissSuggestion = vm::dismissSuggestion,
+                onMarkPlannedDone = { id ->
+                    // P30: a workout's sets (or a video's minutes) are logged on its session screen.
+                    val session = state.plannedToday.firstOrNull { it.id == id }
+                    if (session?.workoutId != null) onOpenSession(id, true) else vm.markPlannedDone(id)
+                },
+                onOpenSession = { id -> onOpenSession(id, false) },
+                onOpenTraining = onOpenTraining,
+                onReviewSuggestions = onReviewSuggestions,
+                onOpenCycle = onOpenCycle,
+                onOpenBody = onOpenBody,
+                onOpenSleep = onOpenSleep,
+                onOpenIntegrations = onOpenIntegrations,
+                onQuickWater = { vm.quickAddWater() },
+                onQuickFood = { onQuickAddFood(state.day, defaultSlotForMinuteOfDay(vm.currentMinuteOfDay())) },
+                onQuickWeight = vm::openQuickWeight,
+                onQuickWorkout = {
+                    val active = state.plannedToday.firstOrNull { it.status == PlannedStatus.PLANNED }
+                    if (active != null) onOpenSession(active.id, false) else onOpenWorkouts()
+                },
+                onQuickCheckIn = vm::openWellnessDialog,
+                onEditEvent = onEditEvent,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            )
+        }
     }
 
     if (state.showQuickWeightDialog) {
@@ -625,6 +653,41 @@ private fun SleepTile(sleep: SleepRecord?, today: Long, onOpen: () -> Unit) {
         } else {
             val hours = sleep.totalSleepMin / 60.0
             StatTile(label = nightTitle(sleep.night, today), value = fmtDecimal(hours, 1), unit = "h")
+        }
+    }
+}
+
+@Composable
+private fun AiArrivalBannerBar(
+    banner: AiArrivalBanner,
+    onReview: () -> Unit,
+    onUndo: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val label = if (banner.appliedCount == 1) {
+        stringResource(Res.string.ai_banner_applied_one)
+    } else {
+        stringResource(Res.string.ai_banner_applied_many, banner.appliedCount)
+    }
+    androidx.compose.material3.Surface(
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = SCREEN_PADDING, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onReview) { Text(stringResource(Res.string.ai_banner_review)) }
+            TextButton(onClick = onUndo) { Text(stringResource(Res.string.ai_undo_single)) }
+            TextButton(onClick = onDismiss) { Text("×") }
         }
     }
 }

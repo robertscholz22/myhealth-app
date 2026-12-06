@@ -20,10 +20,20 @@ import com.myhealth.domain.model.MovementPattern
 import com.myhealth.domain.model.MuscleGroup
 import com.myhealth.domain.model.StrengthWorkoutKind
 import com.myhealth.domain.model.GoalStatus
+import com.myhealth.domain.model.Ingredient
+import com.myhealth.domain.model.MacroTotals
+import com.myhealth.domain.model.MealLogSummary
+import com.myhealth.domain.model.MealTemplate
+import com.myhealth.domain.model.NutritionTarget
 import com.myhealth.domain.model.PlannedSession
 import com.myhealth.domain.model.PlannedStatus
 import com.myhealth.domain.model.PredictedCycle
 import com.myhealth.domain.model.StrengthWorkout
+import com.myhealth.domain.model.WaterLog
+import com.myhealth.domain.model.WorkoutStructure
+import com.myhealth.domain.model.WorkoutStructureCodec
+import com.myhealth.domain.engine.nutrition.MealMath
+import com.myhealth.domain.engine.nutrition.MealQuantity
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -53,6 +63,8 @@ data class AiSnapshot(
     val load: AiLoadDto? = null,
     val body: AiBodyDto? = null,
     val cycle: AiCycleDto? = null,
+    /** Plan 07: opt-in nutrition targets, intake totals, templates and top ingredients. */
+    val nutrition: AiNutritionDto? = null,
     /** The values each field accepts, so the relay checks ops without its own copy of the enums. */
     val vocab: AiVocab = AiVocab.CURRENT,
     /** P29: the owner's weights per place; a missing section means the fixed steps. */
@@ -177,6 +189,12 @@ data class AiGoalDto(
     val distanceKm: Double? = null,
     val timeSec: Int? = null,
     val priority: Int,
+    /** Plan 07: full target fields for non-running goals too. */
+    val targetWeightKg: Double? = null,
+    val targetFtpWatts: Int? = null,
+    val targetSessionsPerWeek: Int? = null,
+    val targetLoadKg: Double? = null,
+    val linkedExerciseId: String? = null,
 )
 
 @Serializable
@@ -198,6 +216,8 @@ data class AiSessionDto(
     /** Whether the AI may change or delete it (not locked, still planned, not in the past). */
     val changeable: Boolean,
     val byAi: Boolean,
+    /** Plan 07: structured interval steps when present. */
+    val structure: WorkoutStructure? = null,
 )
 
 @Serializable
@@ -220,12 +240,30 @@ data class AiActivityDto(
     val distanceKm: Double? = null,
     val loadAu: Double? = null,
     val avgHr: Int? = null,
+    val rpe: Int? = null,
+)
+
+@Serializable
+data class AiMuscleLoadEntry(
+    val au: Int,
+    val band: String,
+)
+
+@Serializable
+data class AiPrDto(
+    val kind: String,
+    val value: Double,
+    val day: String,
 )
 
 @Serializable
 data class AiLoadDto(
     val days: List<AiDayLoad>,
     val progress: List<AiProgressDto>,
+    val muscleLoad: Map<String, AiMuscleLoadEntry>? = null,
+    val vdot: Double? = null,
+    val runningPrs: List<AiPrDto>? = null,
+    val rideBests: List<AiPrDto>? = null,
 )
 
 @Serializable
@@ -248,6 +286,33 @@ data class AiProgressDto(
 )
 
 @Serializable
+data class AiHrZoneDto(
+    val index: Int,
+    val lowBpm: Int,
+    val highBpm: Int? = null,
+)
+
+@Serializable
+data class AiSleepNightDto(
+    val day: String,
+    val hours: Double,
+    val deepMin: Int? = null,
+    val remMin: Int? = null,
+    val score: Int? = null,
+)
+
+@Serializable
+data class AiWellnessDto(
+    val status: String,
+    val soreness: Int? = null,
+    val fatigue: Int? = null,
+    val stress: Int? = null,
+    val mood: Int? = null,
+    val soreMuscles: List<String> = emptyList(),
+    val note: String? = null,
+)
+
+@Serializable
 data class AiBodyDto(
     val age: Int? = null,
     val sex: String? = null,
@@ -257,6 +322,79 @@ data class AiBodyDto(
     val sleepHoursAvg7d: Double? = null,
     val recoveryToday: Int? = null,
     val recoveryBand: String? = null,
+    /** Plan 07: richer physiology & recovery context. */
+    val hrZones: List<AiHrZoneDto>? = null,
+    val lthrBpm: Int? = null,
+    val ftpWatts: Int? = null,
+    val sleepNights: List<AiSleepNightDto>? = null,
+    val hrvAvg7dMs: Double? = null,
+    val hrvLatestMs: Double? = null,
+    val wellnessToday: AiWellnessDto? = null,
+)
+
+@Serializable
+data class AiNutritionTargetDto(
+    val day: String,
+    val dayType: String,
+    val kcal: Int,
+    val proteinG: Int,
+    val carbsG: Int,
+    val fatG: Int,
+    val fiberG: Int,
+    val waterMl: Int,
+)
+
+@Serializable
+data class AiDayIntakeDto(
+    val day: String,
+    val kcal: Int,
+    val proteinG: Int,
+    val carbsG: Int,
+    val fatG: Int,
+    val waterMl: Int,
+    val slots: Map<String, Int> = emptyMap(),
+)
+
+@Serializable
+data class AiMealTemplateDto(
+    val id: String,
+    val name: String,
+    val servings: Double,
+    val defaultSlot: String? = null,
+    val kcalPerServing: Int,
+    val proteinPerServing: Int,
+    val carbsPerServing: Int,
+    val fatPerServing: Int,
+    val ingredients: List<String> = emptyList(),
+    val byAi: Boolean = false,
+)
+
+@Serializable
+data class AiIngredientDto(
+    val id: Long,
+    val name: String,
+    val brand: String? = null,
+    val basis: String,
+    val kcal: Double,
+    val proteinG: Double? = null,
+    val carbsG: Double? = null,
+    val fatG: Double? = null,
+)
+
+@Serializable
+data class AiNutritionDto(
+    val targets: List<AiNutritionTargetDto> = emptyList(),
+    val intake: List<AiDayIntakeDto> = emptyList(),
+    val templates: List<AiMealTemplateDto> = emptyList(),
+    val ingredients: List<AiIngredientDto> = emptyList(),
+)
+
+data class AiNutritionInput(
+    val targets: List<NutritionTarget> = emptyList(),
+    val meals: List<MealLogSummary> = emptyList(),
+    val water: List<WaterLog> = emptyList(),
+    val templates: List<MealTemplate> = emptyList(),
+    val ingredients: List<Ingredient> = emptyList(),
 )
 
 @Serializable
@@ -292,10 +430,15 @@ data class AiSnapshotInput(
     val links: List<AiLink>,
     val dailyLoads: List<DailyLoad> = emptyList(),
     val progress: List<ExerciseProgress> = emptyList(),
+    val muscleLoad: Map<String, AiMuscleLoadEntry>? = null,
+    val vdot: Double? = null,
+    val runningPrs: List<AiPrDto>? = null,
+    val rideBests: List<AiPrDto>? = null,
     val body: AiBodyDto? = null,
     val cycle: CycleStatus? = null,
     val predictedCycles: List<PredictedCycle> = emptyList(),
     val weights: EquipmentWeights = EquipmentWeights(),
+    val nutrition: AiNutritionInput? = null,
 )
 
 object AiSnapshotBuilder {
@@ -361,7 +504,11 @@ object AiSnapshotBuilder {
                 AiWorkoutDto(
                     id = AiIds.workout(w.id), name = w.name, kind = w.kind.name, minutes = w.estimatedMinutes,
                     rows = w.exercises.sortedBy { it.orderIndex }.map { r ->
-                        AiWorkoutRow(r.exerciseId, r.sets, r.reps, r.seconds, r.loadKg, r.restSec, r.note, r.sourceLine, warmup = r.isWarmup.takeIf { it })
+                        AiWorkoutRow(
+                            r.exerciseId, r.sets, r.reps, r.seconds, r.loadKg, r.restSec, r.note, r.sourceLine,
+                            warmup = r.isWarmup.takeIf { it },
+                            supersetGroup = r.supersetGroup,
+                        )
                     },
                     video = w.videoUrl != null, byAi = (AiKind.WORKOUT to w.id.toString()) in links, notes = w.notes,
                     videoUrl = w.videoUrl, videoTitle = w.videoTitle, videoMinutes = w.durationMin?.takeIf { w.videoUrl != null },
@@ -372,6 +519,9 @@ object AiSnapshotBuilder {
                 AiGoalDto(
                     title = g.title, type = g.type.name, day = g.targetDay?.let(::iso),
                     distanceKm = g.targetDistanceMeters?.let { km(it) }, timeSec = g.targetTimeSec, priority = g.priority,
+                    targetWeightKg = g.targetWeightKg,
+                    targetLoadKg = g.targetValue,
+                    linkedExerciseId = g.linkedExerciseId,
                 )
             },
             sessions = input.sessions.filter { inWindow(it.day) }.sortedWith(compareBy({ it.day }, { it.startMinuteOfDay ?: 0 })).map { s ->
@@ -383,6 +533,7 @@ object AiSnapshotBuilder {
                     workout = s.workoutId?.let(AiIds::workout), description = s.description, status = s.status.name,
                     locked = s.locked, changeable = isChangeable(s, input.today),
                     byAi = (AiKind.SESSION to s.id.toString()) in links,
+                    structure = WorkoutStructureCodec.decode(s.structureJson),
                 )
             },
             events = input.events.filter { inWindow(it.occurrenceDay) }
@@ -396,7 +547,8 @@ object AiSnapshotBuilder {
             activities = input.activities.filter { it.day in from..input.today }.sortedBy { it.startAtMillis }.map { a ->
                 AiActivityDto(
                     day = iso(a.day), sport = a.sportType.name, durationMin = (a.durationSec + 30) / 60,
-                    distanceKm = a.distanceMeters?.let { km(it) }, loadAu = input.activityLoad[a.id]?.let(::one), avgHr = a.avgHr,
+                    distanceKm = a.distanceMeters?.let { km(it) }, loadAu = input.activityLoad[a.id]?.let(::one),
+                    avgHr = a.avgHr, rpe = a.rpe,
                 )
             },
             links = input.links.associate { l ->
@@ -404,6 +556,9 @@ object AiSnapshotBuilder {
                     AiKind.EXERCISE -> l.localKey
                     AiKind.WORKOUT -> "w${l.localKey}"
                     AiKind.SESSION -> "s${l.localKey}"
+                    AiKind.MEAL_TEMPLATE -> "m${l.localKey}"
+                    AiKind.MEAL_LOG -> "ml${l.localKey}"
+                    AiKind.EVENT -> "e${l.localKey}"
                 }
             },
             load = if (AiDataGroup.LOAD in groups) {
@@ -412,6 +567,10 @@ object AiSnapshotBuilder {
                         AiDayLoad(iso(d.day), one(d.trimp), one(d.ctl), one(d.atl), d.acwr?.let(::two), d.recoveryScore)
                     },
                     progress = input.progress.map { p -> AiProgressDto(p.exerciseId, p.loadKg, p.reps, p.seconds, p.lastFeedback?.name) },
+                    muscleLoad = input.muscleLoad,
+                    vdot = input.vdot?.let(::one),
+                    runningPrs = input.runningPrs,
+                    rideBests = input.rideBests,
                 )
             } else {
                 null
@@ -426,7 +585,83 @@ object AiSnapshotBuilder {
                         .map { AiWindow(iso(it.periodStart), iso(it.periodEnd)) },
                 )
             },
+            nutrition = input.nutrition?.takeIf { AiDataGroup.NUTRITION in groups }?.let { n ->
+                buildNutrition(n, input.today, links)
+            },
         )
+    }
+
+    private fun buildNutrition(
+        n: AiNutritionInput,
+        today: Long,
+        links: Map<Pair<AiKind, String>, AiLink>,
+    ): AiNutritionDto {
+        val targetFrom = today - 14L
+        val targetTo = today + 7L
+        val targets = n.targets
+            .filter { it.day in targetFrom..targetTo }
+            .sortedBy { it.day }
+            .map { t ->
+                AiNutritionTargetDto(
+                    day = iso(t.day), dayType = t.dayType.name, kcal = t.kcal, proteinG = t.proteinG,
+                    carbsG = t.carbsG, fatG = t.fatG, fiberG = t.fiberG, waterMl = t.waterMl,
+                )
+            }
+        val mealsByDay = n.meals.filter { it.day in targetFrom..today }.groupBy { it.day }
+        val waterByDay = n.water.filter { it.day in targetFrom..today }.groupBy { it.day }
+            .mapValues { (_, list) -> list.sumOf { it.ml } }
+        val intakeDays = (mealsByDay.keys + waterByDay.keys).sorted()
+        val intake = intakeDays.map { day ->
+            val dayMeals = mealsByDay[day].orEmpty()
+            val totals = dayMeals.fold(MacroTotals.ZERO) { acc, m -> acc + m.totals }
+            val slotKcal = dayMeals.groupBy { it.slot.name }
+                .mapValues { (_, list) -> list.sumOf { it.totals.kcal }.toInt() }
+            AiDayIntakeDto(
+                day = iso(day),
+                kcal = totals.kcal.toInt(),
+                proteinG = totals.proteinG.toInt(),
+                carbsG = totals.carbsG.toInt(),
+                fatG = totals.fatG.toInt(),
+                waterMl = waterByDay[day] ?: 0,
+                slots = slotKcal,
+            )
+        }
+        val ingredientById = n.ingredients.associateBy { it.id }
+        val templates = n.templates
+            .filter { !it.archived }
+            .sortedWith(compareByDescending<MealTemplate> { it.isFavorite }.thenByDescending { it.useCount }.thenBy { it.name })
+            .take(60)
+            .map { tpl ->
+                val totals = tpl.items.fold(MacroTotals.ZERO) { acc, item ->
+                    val ing = ingredientById[item.ingredientId] ?: return@fold acc
+                    acc + MealMath.nutrientsFor(MealQuantity(item.quantity, item.unit), ing).totals
+                }
+                val div = tpl.servings.coerceAtLeast(0.1)
+                AiMealTemplateDto(
+                    id = AiIds.mealTemplate(tpl.id),
+                    name = tpl.name,
+                    servings = tpl.servings,
+                    defaultSlot = tpl.defaultSlot?.name,
+                    kcalPerServing = (totals.kcal / div).toInt(),
+                    proteinPerServing = (totals.proteinG / div).toInt(),
+                    carbsPerServing = (totals.carbsG / div).toInt(),
+                    fatPerServing = (totals.fatG / div).toInt(),
+                    ingredients = tpl.items.mapNotNull { ingredientById[it.ingredientId]?.name }.distinct().take(12),
+                    byAi = (AiKind.MEAL_TEMPLATE to tpl.id.toString()) in links,
+                )
+            }
+        val ingredients = n.ingredients
+            .filter { !it.archived }
+            .sortedWith(compareByDescending<Ingredient> { it.isFavorite }.thenByDescending { it.useCount }.thenByDescending { it.lastUsedAtMillis ?: 0L })
+            .take(120)
+            .map { i ->
+                AiIngredientDto(
+                    id = i.id, name = i.name, brand = i.brand, basis = i.basis.name,
+                    kcal = one(i.kcal), proteinG = i.proteinG?.let(::one),
+                    carbsG = i.carbsG?.let(::one), fatG = i.fatG?.let(::one),
+                )
+            }
+        return AiNutritionDto(targets = targets, intake = intake, templates = templates, ingredients = ingredients)
     }
 
     /** The same rule [AiOpPlanner] applies before it changes or deletes a session. */

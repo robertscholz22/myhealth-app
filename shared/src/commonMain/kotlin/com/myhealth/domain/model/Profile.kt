@@ -125,4 +125,6 @@ data class AppSettings(
     val defaultRestSec: Int = 90,
     /** Plan 04: increment in seconds for the "+15 s" rest button on SessionScreen. */
     val restStepSec: Int = 15,
+    /** Plan 07: automatically upload edits to items the user shared with the family library. */
+    val autoUploadSharedEdits: Boolean = false,
 )

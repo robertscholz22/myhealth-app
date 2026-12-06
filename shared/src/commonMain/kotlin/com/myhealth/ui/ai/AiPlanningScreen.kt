@@ -211,7 +211,13 @@ private fun Connected(state: AiUiState, vm: AiPlanningViewModel) {
                         }
                     }
                 }
-                batch.changes.forEach { ChangeRow(it) }
+                batch.changes.forEach { change ->
+                    ChangeRow(
+                        change = change,
+                        working = state.working,
+                        onUndoSingle = { vm.undoChange(change.id) },
+                    )
+                }
             }
         }
 
@@ -222,22 +228,36 @@ private fun Connected(state: AiUiState, vm: AiPlanningViewModel) {
 }
 
 @Composable
-private fun ChangeRow(change: AiChange) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 2.dp).testTag("ai_change")) {
-        Text(
-            change.summary,
-            style = MaterialTheme.typography.bodyMedium,
-            textDecoration = if (change.result == AiChangeResult.UNDONE) TextDecoration.LineThrough else null,
-            color = if (change.result == AiChangeResult.APPLIED) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        when (change.result) {
-            AiChangeResult.REJECTED -> Text(
-                stringResource(Res.string.ai_result_rejected, change.reason.orEmpty()),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
+private fun ChangeRow(
+    change: AiChange,
+    working: Boolean = false,
+    onUndoSingle: (() -> Unit)? = null,
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 2.dp).testTag("ai_change"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                change.summary,
+                style = MaterialTheme.typography.bodyMedium,
+                textDecoration = if (change.result == AiChangeResult.UNDONE) TextDecoration.LineThrough else null,
+                color = if (change.result == AiChangeResult.APPLIED) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            AiChangeResult.UNDONE -> Text(stringResource(Res.string.ai_result_undone), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            AiChangeResult.APPLIED -> Unit
+            when (change.result) {
+                AiChangeResult.REJECTED -> Text(
+                    stringResource(Res.string.ai_result_rejected, change.reason.orEmpty()),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                AiChangeResult.UNDONE -> Text(stringResource(Res.string.ai_result_undone), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                AiChangeResult.APPLIED -> Unit
+            }
+        }
+        if (change.result == AiChangeResult.APPLIED && onUndoSingle != null) {
+            TextButton(onClick = onUndoSingle, enabled = !working) {
+                Text(stringResource(Res.string.ai_undo_single))
+            }
         }
     }
 }
@@ -251,6 +271,7 @@ private fun GroupsCard(state: AiUiState, vm: AiPlanningViewModel) {
                 AiDataGroup.LOAD -> Res.string.ai_group_load to Res.string.ai_group_load_desc
                 AiDataGroup.BODY -> Res.string.ai_group_body to Res.string.ai_group_body_desc
                 AiDataGroup.CYCLE -> Res.string.ai_group_cycle to Res.string.ai_group_cycle_desc
+                AiDataGroup.NUTRITION -> Res.string.ai_group_nutrition to Res.string.ai_group_nutrition_desc
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f)) {

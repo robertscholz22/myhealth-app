@@ -143,7 +143,7 @@ class AiSyncServiceTest {
         assertEquals("Bearer reg-key-0123456789abcdef", relay.registerAuth)
         val snap = relay.snapshots.single()
         assertEquals("2026-12-01", snap["today"]!!.jsonPrimitive.content)
-        assertEquals(listOf("BASICS", "LOAD", "BODY", "CYCLE"), snap["groups"]!!.jsonArray.map { it.jsonPrimitive.content })
+        assertEquals(listOf("BASICS", "LOAD", "BODY", "CYCLE", "NUTRITION"), snap["groups"]!!.jsonArray.map { it.jsonPrimitive.content })
         assertEquals(listOf("s1", "s2", "s3"), snap["sessions"]!!.jsonArray.map { it.jsonObject["id"]!!.jsonPrimitive.content })
         assertEquals(clock.millis(), config.lastSyncAtMillis)
         assertNull(config.lastError)

@@ -114,7 +114,7 @@ class AiRelayFixture {
                 AiSnapshotInput(
                     nowMillis = 1_796_100_000_000L,
                     today = TODAY,
-                    groups = AiDataGroup.ALL,
+                    groups = AiDataGroup.DEFAULT,
                     exercises = ExerciseCatalog.ALL + mine,
                     ownExerciseIds = setOf(mine.id),
                     equipment = setOf(Equipment.BODYWEIGHT, Equipment.DUMBBELL, Equipment.BAND),
