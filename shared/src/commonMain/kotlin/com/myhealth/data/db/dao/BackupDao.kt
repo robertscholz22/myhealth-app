@@ -20,6 +20,8 @@ import com.myhealth.data.db.entity.UserExerciseEntity
 import com.myhealth.data.db.entity.AiChangeEntity
 import com.myhealth.data.db.entity.AiConfigEntity
 import com.myhealth.data.db.entity.AiLinkEntity
+import com.myhealth.data.db.entity.BodyCircumferenceEntity
+import com.myhealth.data.db.entity.CycleDailyLogEntity
 import com.myhealth.data.db.entity.DailyWellnessEntity
 import com.myhealth.data.db.entity.GearItemEntity
 import com.myhealth.data.db.entity.TrainingOverrideEntity
@@ -440,4 +442,22 @@ interface BackupDao {
 
     @Query("DELETE FROM gear_item")
     suspend fun deleteGearItem()
+
+    @Query("SELECT * FROM body_circumference")
+    suspend fun allBodyCircumference(): List<BodyCircumferenceEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertBodyCircumference(rows: List<BodyCircumferenceEntity>): List<Long>
+
+    @Query("DELETE FROM body_circumference")
+    suspend fun deleteBodyCircumference()
+
+    @Query("SELECT * FROM cycle_daily_log")
+    suspend fun allCycleDailyLog(): List<CycleDailyLogEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertCycleDailyLog(rows: List<CycleDailyLogEntity>): List<Long>
+
+    @Query("DELETE FROM cycle_daily_log")
+    suspend fun deleteCycleDailyLog()
 }

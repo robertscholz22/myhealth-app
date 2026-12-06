@@ -36,6 +36,7 @@ import com.myhealth.domain.model.LinkMethod
 import com.myhealth.domain.model.PlannedStatus
 import com.myhealth.ui.common.SCREEN_PADDING
 import com.myhealth.ui.theme.MyHealthTheme
+import com.myhealth.ui.cycle.CycleDailyLogDialog
 import com.myhealth.ui.wellness.WellnessCheckInDialog
 import com.myhealth.ui.wellness.WellnessSummaryCard
 import kotlinx.datetime.LocalDate
@@ -75,6 +76,7 @@ fun DayDetailScreen(
             handle,
             graph.videoSessions,
             graph.wellnessRepo,
+            graph.cycleDailyLogRepo,
         )
     }
     val state by vm.state.collectAsStateWithLifecycle()
@@ -88,6 +90,7 @@ fun DayDetailScreen(
         onOpenLinkSheet = vm::openLinkSheet,
         onSetSessionStatus = vm::setSessionStatus,
         onEditWellness = vm::openWellnessDialog,
+        onEditCycleSymptoms = vm::openCycleDailyLogDialog,
         onMessageShown = vm::consumeMessage,
         modifier = modifier,
     )
@@ -98,6 +101,15 @@ fun DayDetailScreen(
             initial = state.wellness,
             onSave = vm::saveWellness,
             onDismiss = vm::dismissWellnessDialog,
+        )
+    }
+
+    if (state.showCycleDailyLogDialog) {
+        CycleDailyLogDialog(
+            day = state.day,
+            initial = state.cycleDailyLog,
+            onDismiss = vm::dismissCycleDailyLogDialog,
+            onSave = vm::saveCycleDailyLog,
         )
     }
 
@@ -138,6 +150,7 @@ private fun DayDetailContent(
     onOpenLinkSheet: (EventOccurrence) -> Unit,
     onSetSessionStatus: (Long, PlannedStatus) -> Unit,
     onEditWellness: () -> Unit = {},
+    onEditCycleSymptoms: () -> Unit = {},
     onMessageShown: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -219,7 +232,14 @@ private fun DayDetailContent(
                 WellnessSummaryCard(wellness = state.wellness, onEdit = onEditWellness)
             }
             if (state.cycleTrackingEnabled) {
-                item("cycle") { CycleSection(state.cycleStatus, onOpenCycle = nav.onOpenCycle) }
+                item("cycle") {
+                    CycleSection(
+                        status = state.cycleStatus,
+                        dailyLog = state.cycleDailyLog,
+                        onOpenCycle = nav.onOpenCycle,
+                        onLogSymptoms = onEditCycleSymptoms,
+                    )
+                }
             }
         }
     }

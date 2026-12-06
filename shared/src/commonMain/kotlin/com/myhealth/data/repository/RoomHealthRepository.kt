@@ -82,6 +82,20 @@ class RoomHealthRepository(
             }
         }
 
+    override suspend fun saveManualSleep(record: SleepRecord): Outcome<Unit> =
+        withContext(ioDispatcher) {
+            runCatchingApp {
+                val existingId = if (record.id != 0L) record.id else sleepDao.getByNight(record.night)?.id ?: 0L
+                sleepDao.upsert(record.copy(id = existingId).toEntity())
+                Unit
+            }
+        }
+
+    override suspend fun deleteSleepById(id: Long): Outcome<Unit> =
+        withContext(ioDispatcher) {
+            runCatchingApp { sleepDao.deleteById(id) }
+        }
+
     override suspend fun deleteSleepByExternalId(
         source: ActivitySource,
         externalId: String,

@@ -3,6 +3,7 @@ package com.myhealth.ui.zones
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.myhealth.data.time.today
+import com.myhealth.domain.engine.bike.FtpEstimator
 import com.myhealth.domain.engine.load.HrBounds
 import com.myhealth.domain.engine.load.HrZoneModel
 import com.myhealth.domain.engine.load.PolarisationSplit
@@ -15,10 +16,12 @@ import com.myhealth.domain.engine.running.VdotCalculator
 import com.myhealth.domain.model.ActivitySession
 import com.myhealth.domain.model.AppSettings
 import com.myhealth.domain.model.Profile
+import com.myhealth.domain.model.RideBestKind
 import com.myhealth.domain.model.SportGroup
 import com.myhealth.domain.repository.ActivityRepository
 import com.myhealth.domain.repository.HealthRepository
 import com.myhealth.domain.repository.ProfileRepository
+import com.myhealth.domain.repository.RideBestRepository
 import com.myhealth.domain.repository.RunningBestRepository
 import com.myhealth.domain.repository.SettingsRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -57,6 +60,7 @@ class ZonesViewModel(
     private val healthRepo: HealthRepository,
     private val settingsRepo: SettingsRepository,
     private val clock: PlatformClock,
+    private val rideBestRepo: RideBestRepository? = null,
 ) : ViewModel() {
 
     private fun today(): Long = clock.today().toEpochDays()
@@ -83,13 +87,27 @@ class ZonesViewModel(
                 includeTreadmillInPrs = settings.includeTreadmillInPrs,
             ),
         )
+        val ftpWatts = resolveFtpWatts(profile, todayDay)
         return ZonesUiState(
             isLoading = false,
             model = model,
             bands = bands,
             vdot = vdot,
             polarisation = polarisationOf(model, sessions, todayDay),
+            ftpWatts = ftpWatts,
         )
+    }
+
+    private suspend fun resolveFtpWatts(profile: Profile, todayDay: Long): Int? {
+        profile.ftpWattsManual?.let { return it }
+        val repo = rideBestRepo ?: return null
+        val bests20 = repo.observeByKind(RideBestKind.POWER_20MIN, 20).first()
+        return FtpEstimator.estimateFromSummaries(
+            manualWatts = null,
+            powerBests = bests20,
+            rides = emptyList(),
+            todayDay = todayDay,
+        )?.watts
     }
 
     private suspend fun resolveVdot(todayDay: Long): Double? {

@@ -7,12 +7,14 @@ import androidx.lifecycle.viewModelScope
 import com.myhealth.domain.engine.calendar.LinkProposal
 import com.myhealth.domain.engine.cycle.CycleEngine
 import com.myhealth.domain.model.CalendarDay
+import com.myhealth.domain.model.CycleDailyLog
 import com.myhealth.domain.model.CycleStatus
 import com.myhealth.domain.model.DailyWellness
 import com.myhealth.domain.model.EventOccurrence
 import com.myhealth.domain.model.LinkMethod
 import com.myhealth.domain.model.PlannedStatus
 import com.myhealth.domain.repository.CalendarRepository
+import com.myhealth.domain.repository.CycleDailyLogRepository
 import com.myhealth.domain.repository.CycleRepository
 import com.myhealth.domain.repository.PlanRepository
 import com.myhealth.domain.repository.VideoSessions
@@ -52,6 +54,7 @@ class DayDetailViewModel(
     /** P26.5: a reopened / skipped session drops its video estimate. */
     private val videoSessions: VideoSessions? = null,
     private val wellnessRepo: WellnessRepository? = null,
+    private val cycleDailyLogRepo: CycleDailyLogRepository? = null,
 ) : ViewModel() {
 
     private val dayFlow: StateFlow<Long> = savedState.getStateFlow(KEY_DAY, initialDay)
@@ -59,6 +62,7 @@ class DayDetailViewModel(
     private val pendingDeleteRecurring = MutableStateFlow(false)
     private val linkSheetOccurrence = MutableStateFlow<EventOccurrence?>(null)
     private val showWellnessDialog = MutableStateFlow(false)
+    private val showCycleDailyLogDialog = MutableStateFlow(false)
     private val message = MutableStateFlow<UiMessage?>(null)
 
     private val dayData: Flow<CalendarDay> = dayFlow.flatMapLatest { day -> calendarRepo.observeDay(day) }
@@ -66,15 +70,27 @@ class DayDetailViewModel(
         dayFlow.flatMapLatest { day -> calendarRepo.observeLinkProposals(day, day) }
     private val wellnessFlow: Flow<DailyWellness?> =
         dayFlow.flatMapLatest { day -> wellnessRepo?.observeByDay(day) ?: flowOf(null) }
+    private val cycleDailyLogFlow: Flow<CycleDailyLog?> =
+        dayFlow.flatMapLatest { day -> cycleDailyLogRepo?.observeByDay(day) ?: flowOf(null) }
 
     /** The "Cycle" line's source (P11.3): the day's status, computed straight from
      * [com.myhealth.domain.engine.cycle.CycleEngine] — reactive to both the shown day and the
      * logged entries, `null` while tracking is off or nothing is logged yet. */
-    private data class DayCycle(val trackingEnabled: Boolean, val status: CycleStatus?)
+    private data class DayCycle(
+        val trackingEnabled: Boolean,
+        val status: CycleStatus?,
+        val dailyLog: CycleDailyLog?,
+        val showDialog: Boolean,
+    )
 
     private val cycle: Flow<DayCycle> = dayFlow.flatMapLatest { day ->
-        combine(cycleRepo.isTrackingEnabled(), cycleRepo.observeAll()) { enabled, entries ->
-            DayCycle(enabled, if (enabled) CycleEngine.statusFor(day, entries) else null)
+        combine(
+            cycleRepo.isTrackingEnabled(),
+            cycleRepo.observeAll(),
+            cycleDailyLogFlow,
+            showCycleDailyLogDialog,
+        ) { enabled, entries, dailyLog, showDlg ->
+            DayCycle(enabled, if (enabled) CycleEngine.statusFor(day, entries) else null, dailyLog, showDlg)
         }
     }
 
@@ -103,6 +119,8 @@ class DayDetailViewModel(
                 cycleStatus = cyc.status,
                 wellness = extra.wellness,
                 showWellnessDialog = extra.showWellnessDialog,
+                cycleDailyLog = cyc.dailyLog,
+                showCycleDailyLogDialog = cyc.showDialog,
             )
         }.stateIn(
             viewModelScope,
@@ -235,6 +253,24 @@ class DayDetailViewModel(
             showWellnessDialog.value = false
             syncScheduler.requestLoadRecompute(day)
             message.value = UiMessage.of(Res.string.wellness_saved_msg)
+        }
+    }
+
+    fun openCycleDailyLogDialog() {
+        showCycleDailyLogDialog.value = true
+    }
+
+    fun dismissCycleDailyLogDialog() {
+        showCycleDailyLogDialog.value = false
+    }
+
+    fun saveCycleDailyLog(log: CycleDailyLog) {
+        val repo = cycleDailyLogRepo ?: return
+        val day = dayFlow.value
+        viewModelScope.launch {
+            repo.upsert(log.copy(day = day))
+            showCycleDailyLogDialog.value = false
+            message.value = UiMessage.of(Res.string.cycle_symptoms_saved_msg)
         }
     }
 

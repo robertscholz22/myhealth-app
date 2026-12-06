@@ -30,6 +30,8 @@ import com.myhealth.data.db.entity.UserExerciseEntity
 import com.myhealth.data.db.entity.AiChangeEntity
 import com.myhealth.data.db.entity.AiConfigEntity
 import com.myhealth.data.db.entity.AiLinkEntity
+import com.myhealth.data.db.entity.BodyCircumferenceEntity
+import com.myhealth.data.db.entity.CycleDailyLogEntity
 import com.myhealth.data.db.entity.DailyWellnessEntity
 import com.myhealth.data.db.entity.GearItemEntity
 import com.myhealth.data.db.entity.TrainingOverrideEntity
@@ -442,4 +444,22 @@ internal class FakeBackupDao : BackupDao {
         auto(gearItem, rows, { it.id }) { row, id -> row.copy(id = id) }
 
     override suspend fun deleteGearItem() = gearItem.clear()
+
+    val bodyCircumference: MutableList<BodyCircumferenceEntity> = mutableListOf()
+
+    override suspend fun allBodyCircumference(): List<BodyCircumferenceEntity> = bodyCircumference.toList()
+
+    override suspend fun insertBodyCircumference(rows: List<BodyCircumferenceEntity>) =
+        auto(bodyCircumference, rows, { it.id }) { row, id -> row.copy(id = id) }
+
+    override suspend fun deleteBodyCircumference() = bodyCircumference.clear()
+
+    val cycleDailyLog: MutableList<CycleDailyLogEntity> = mutableListOf()
+
+    override suspend fun allCycleDailyLog(): List<CycleDailyLogEntity> = cycleDailyLog.toList()
+
+    override suspend fun insertCycleDailyLog(rows: List<CycleDailyLogEntity>) =
+        keyed(cycleDailyLog, rows) { it.day }
+
+    override suspend fun deleteCycleDailyLog() = cycleDailyLog.clear()
 }

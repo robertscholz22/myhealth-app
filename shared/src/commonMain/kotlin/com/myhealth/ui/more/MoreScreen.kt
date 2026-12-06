@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material.icons.filled.MonitorWeight
@@ -53,6 +54,7 @@ import com.myhealth.ui.nav.GearRoute
 import com.myhealth.ui.nav.GoalsRoute
 import com.myhealth.ui.nav.ImportRoute
 import com.myhealth.ui.nav.IngredientsRoute
+import com.myhealth.ui.nav.InsightsRoute
 import com.myhealth.ui.nav.IntegrationsRoute
 import com.myhealth.ui.nav.LoadRoute
 import com.myhealth.ui.nav.MealTemplatesRoute
@@ -99,6 +101,7 @@ fun moreSections(cycleTrackingEnabled: Boolean): List<MoreSection> = listOf(
         entries = buildList {
             add(MoreEntry(Res.string.body_title, BodyRoute, Icons.Filled.MonitorWeight))
             add(MoreEntry(Res.string.sleep_title, SleepRoute, Icons.Filled.Bedtime))
+            add(MoreEntry(Res.string.insights_title, InsightsRoute, Icons.Filled.Insights))
             if (cycleTrackingEnabled) add(MoreEntry(Res.string.more_entry_cycle, CycleRoute, Icons.Filled.CalendarMonth))
         },
     ),
@@ -216,6 +219,7 @@ private fun statusSubtitleFor(route: Any, state: MoreUiState): Pair<String?, Boo
     } else {
         stringResource(Res.string.more_gear_subtitle_empty) to false
     }
+    InsightsRoute -> stringResource(Res.string.insights_more_subtitle) to false
     else -> null to false
 }
 

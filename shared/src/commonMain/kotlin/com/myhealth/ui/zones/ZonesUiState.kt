@@ -1,5 +1,7 @@
 package com.myhealth.ui.zones
 
+import com.myhealth.domain.engine.bike.PowerZone
+import com.myhealth.domain.engine.bike.PowerZones
 import com.myhealth.domain.engine.load.HrBounds
 import com.myhealth.domain.engine.load.HrZone
 import com.myhealth.domain.engine.load.HrZoneModel
@@ -31,11 +33,15 @@ data class ZonesUiState(
     val bands: List<PaceZoneBand> = emptyList(),
     val vdot: Double? = null,
     val polarisation: PolarisationSplit? = null,
+    /** Plan 06: resolved FTP for the Cycling Power Zones tab. */
+    val ftpWatts: Int? = null,
 ) {
     /** E/M/T/I/R in that order; empty without a VDOT. */
     val danielsPaces: Map<DanielsPace, Int> get() = vdot?.let { DanielsPaces.table(it) }.orEmpty()
 
     val sessionRows: List<SessionZoneRow> get() = sessionZoneRows(model, bands)
+
+    val powerZones: List<PowerZone> get() = ftpWatts?.let { PowerZones.zonesForFtp(it) }.orEmpty()
 
     /**
      * Whether there is anything at all to show — gates the empty state (`zui08`). A zone model
@@ -45,6 +51,7 @@ data class ZonesUiState(
     val hasAnyData: Boolean
         get() = model != null ||
             vdot != null ||
+            ftpWatts != null ||
             bands.any { it.confidence != PaceConfidence.NONE } ||
             (polarisation?.totalMinutes ?: 0.0) > 0.0
 

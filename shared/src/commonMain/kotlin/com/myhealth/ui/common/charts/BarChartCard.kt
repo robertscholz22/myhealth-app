@@ -18,6 +18,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import com.myhealth.resources.*
 import com.myhealth.ui.common.stringResource
@@ -50,6 +51,7 @@ fun BarChartCard(
     yFormatter: (Double) -> String,
     modifier: Modifier = Modifier,
     highlightIndex: Int? = null,
+    goalLine: Double? = null,
     height: Dp = ChartHeight,
     emptyMessage: String = stringResource(Res.string.chart_common_no_data),
     action: @Composable (() -> Unit)? = null,
@@ -69,6 +71,7 @@ fun BarChartCard(
         val gridColor = chartGridColor()
         val barColor = MaterialTheme.colorScheme.primary
         val highlightColor = MaterialTheme.colorScheme.tertiary
+        val goalColor = MaterialTheme.colorScheme.onSurfaceVariant
         var selectedIndex by remember(values) { mutableStateOf<Int?>(null) }
 
         selectedIndex?.let { idx ->
@@ -108,6 +111,8 @@ fun BarChartCard(
                 xLabels = xLabels,
                 yFormatter = yFormatter,
                 highlightIndex = selectedIndex ?: highlightIndex,
+                goalLine = goalLine,
+                goalColor = goalColor,
                 barColor = barColor,
                 highlightColor = highlightColor,
                 measurer = measurer,
@@ -124,6 +129,8 @@ private fun DrawScope.drawBarChart(
     xLabels: List<String>,
     yFormatter: (Double) -> String,
     highlightIndex: Int?,
+    goalLine: Double?,
+    goalColor: Color,
     barColor: Color,
     highlightColor: Color,
     measurer: TextMeasurer,
@@ -133,7 +140,8 @@ private fun DrawScope.drawBarChart(
     val finite = values.filter { it.isFinite() }
     if (finite.isEmpty()) return
     // Bars are read against zero, so the axis always includes it.
-    val range = ChartScale.niceRange(min(0.0, finite.min()), max(0.0, finite.max()))
+    val maxVal = max(0.0, max(finite.max(), goalLine?.takeIf { it.isFinite() } ?: 0.0))
+    val range = ChartScale.niceRange(min(0.0, finite.min()), maxVal)
     val gap = 6.dp.toPx()
     val showValues = values.size <= VALUE_LABEL_MAX_BARS
     val labelHeight = measurer.measure("0", labelStyle).size.height.toFloat()
@@ -176,6 +184,16 @@ private fun DrawScope.drawBarChart(
                 ),
             )
         }
+    }
+    if (goalLine != null && goalLine.isFinite()) {
+        val gy = plot.top + ChartScale.toY(goalLine, range, plot.height)
+        drawLine(
+            color = goalColor,
+            start = Offset(plot.left, gy),
+            end = Offset(plot.right, gy),
+            strokeWidth = 1.5.dp.toPx(),
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())),
+        )
     }
     drawXAxis(plot, xLabels, measurer, labelStyle, gap)
 }

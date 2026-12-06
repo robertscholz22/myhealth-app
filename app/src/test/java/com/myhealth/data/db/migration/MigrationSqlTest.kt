@@ -280,10 +280,25 @@ class MigrationSqlTest {
         assertThat(createSqlOf(v18, "goal")).contains("`linkedExerciseId` TEXT")
     }
 
+    /** Plan 06 (v19): body_circumference and cycle_daily_log tables. */
     @Test
-    fun the_exported_schema_is_version_eighteen_and_the_older_ones_are_untouched() {
-        val latest = Json.parseToJsonElement(schemaFile(18).readText()).jsonObject.getValue("database")
-        assertThat(latest.jsonObject.getValue("version").jsonPrimitive.content).isEqualTo("18")
+    fun migration_18_to_19_creates_circumference_and_cycle_daily_log_tables() {
+        val v19 = exportedEntities(19)
+        val sql = flattenedMigrationSource()
+        listOf("body_circumference", "cycle_daily_log").forEach { table ->
+            assertThat(sql).contains(createSqlOf(v19, table))
+            assertThat(exportedEntities(18)).doesNotContainKey(table)
+        }
+        assertThat(sql).contains(
+            "CREATE INDEX IF NOT EXISTS `idx_body_circ_day` ON `body_circumference` (`day`)",
+        )
+    }
+
+    @Test
+    fun the_exported_schema_is_version_nineteen_and_the_older_ones_are_untouched() {
+        val latest = Json.parseToJsonElement(schemaFile(19).readText()).jsonObject.getValue("database")
+        assertThat(latest.jsonObject.getValue("version").jsonPrimitive.content).isEqualTo("19")
+        assertThat(schemaFile(18).readText()).doesNotContain("body_circumference")
         assertThat(schemaFile(17).readText()).doesNotContain("daily_wellness")
         assertThat(schemaFile(16).readText()).doesNotContain("supersetGroup")
         assertThat(schemaFile(15).readText()).doesNotContain("isWarmup")
@@ -291,7 +306,7 @@ class MigrationSqlTest {
         assertThat(schemaFile(13).readText()).doesNotContain("ai_link")
         assertThat(schemaFile(12).readText()).doesNotContain("share_link")
         assertThat(schemaFile(11).readText()).doesNotContain("user_exercise")
-        (1..17).forEach { assertThat(schemaFile(it).isFile).isTrue() }
+        (1..18).forEach { assertThat(schemaFile(it).isFile).isTrue() }
         // `strength_*` exists only from v6 on: v5 must not have grown a table retroactively.
         assertThat(schemaFile(5).readText()).doesNotContain("strength_workout")
         // … and `exercise_progress` only from v7 on.
@@ -326,8 +341,8 @@ class MigrationSqlTest {
         entities.getValue(table).indices
 
     @Test
-    fun p20_2_the_steps_chain_1_to_18_and_each_platform_migration_runs_exactly_their_sql() {
-        assertThat(Migrations.STEPS.map { it.from to it.to }).isEqualTo((1..17).map { it to it + 1 })
+    fun p20_2_the_steps_chain_1_to_19_and_each_platform_migration_runs_exactly_their_sql() {
+        assertThat(Migrations.STEPS.map { it.from to it.to }).isEqualTo((1..18).map { it to it + 1 })
         val source = flattenedMigrationSource()
         Migrations.STEPS.flatMap { it.statements }.forEach { assertThat(source).contains(it) }
 

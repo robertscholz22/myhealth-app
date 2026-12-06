@@ -14,8 +14,10 @@ import com.myhealth.data.repository.ImportContentSource
 import com.myhealth.data.repository.ImportService
 import com.myhealth.data.repository.LoadRecomputeService
 import com.myhealth.data.repository.RoomActivityRepository
+import com.myhealth.data.repository.RoomBodyCircumferenceRepository
 import com.myhealth.data.repository.RoomBodyRepository
 import com.myhealth.data.repository.RoomCalendarRepository
+import com.myhealth.data.repository.RoomCycleDailyLogRepository
 import com.myhealth.data.repository.RoomCycleRepository
 import com.myhealth.data.repository.RoomGearRepository
 import com.myhealth.data.repository.RoomGoalRepository
@@ -49,8 +51,10 @@ import com.myhealth.domain.engine.suggest.SuggestionEngine
 import com.myhealth.domain.repository.ActivityImporter
 import com.myhealth.domain.repository.ActivityRepository
 import com.myhealth.domain.repository.BackupRepository
+import com.myhealth.domain.repository.BodyCircumferenceRepository
 import com.myhealth.domain.repository.BodyRepository
 import com.myhealth.domain.repository.CalendarRepository
+import com.myhealth.domain.repository.CycleDailyLogRepository
 import com.myhealth.domain.repository.CycleRepository
 import com.myhealth.domain.repository.GoalRepository
 import com.myhealth.domain.repository.GearRepository
@@ -245,6 +249,14 @@ abstract class CoreGraph : UiGraph {
 
     override val gearRepo: GearRepository by lazy {
         RoomGearRepository(db.gearDao(), clock)
+    }
+
+    override val bodyCircumferenceRepo: BodyCircumferenceRepository by lazy {
+        RoomBodyCircumferenceRepository(db.bodyCircumferenceDao(), clock)
+    }
+
+    override val cycleDailyLogRepo: CycleDailyLogRepository by lazy {
+        RoomCycleDailyLogRepository(db.cycleDailyLogDao(), clock)
     }
 
     override val activityRepo: ActivityRepository by lazy {

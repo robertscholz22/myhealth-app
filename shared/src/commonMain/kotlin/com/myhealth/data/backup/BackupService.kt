@@ -153,6 +153,8 @@ class BackupService(
         dailyWellness = dao.allDailyWellness(),
         trainingOverride = dao.allTrainingOverride(),
         gearItem = dao.allGearItem(),
+        bodyCircumference = dao.allBodyCircumference(),
+        cycleDailyLog = dao.allCycleDailyLog(),
     )
 
     /** Child-first wipe, then parent-first insert with the backup's own ids. */
@@ -168,6 +170,8 @@ class BackupService(
         dao.deleteDailyWellness()
         dao.deleteTrainingOverride()
         dao.deleteGearItem()
+        dao.deleteBodyCircumference()
+        dao.deleteCycleDailyLog()
         dao.deleteShareLink()
         dao.deleteShareConfig()
         dao.deleteAiConfig()
@@ -260,6 +264,8 @@ class BackupService(
         written += dao.insertDailyWellness(file.dailyWellness).size
         written += dao.insertTrainingOverride(file.trainingOverride).size
         written += dao.insertGearItem(file.gearItem).size
+        written += dao.insertBodyCircumference(file.bodyCircumference).size
+        written += dao.insertCycleDailyLog(file.cycleDailyLog).size
         return written
     }
 }

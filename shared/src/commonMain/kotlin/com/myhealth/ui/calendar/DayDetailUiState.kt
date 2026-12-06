@@ -4,6 +4,7 @@ import com.myhealth.domain.engine.calendar.LinkProposal
 import com.myhealth.domain.model.ActivitySource
 import com.myhealth.domain.model.ActivitySummary
 import com.myhealth.domain.model.CalendarDay
+import com.myhealth.domain.model.CycleDailyLog
 import com.myhealth.domain.model.CycleStatus
 import com.myhealth.domain.model.DailyLoad
 import com.myhealth.domain.model.DailyWellness
@@ -57,6 +58,9 @@ data class DayDetailUiState(
     /** Plan 05: this day's subjective wellness check-in & dialog flag. */
     val wellness: DailyWellness? = null,
     val showWellnessDialog: Boolean = false,
+    /** Plan 06: this day's cycle symptom log & dialog flag. */
+    val cycleDailyLog: CycleDailyLog? = null,
+    val showCycleDailyLogDialog: Boolean = false,
 ) {
     val date: LocalDate get() = day.epochDayDate()
 

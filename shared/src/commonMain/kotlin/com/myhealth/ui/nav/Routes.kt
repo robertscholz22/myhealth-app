@@ -33,6 +33,7 @@ const val CREATED_INGREDIENT_KEY: String = "created_ingredient_id"
 @Serializable data object BodyRoute
 @Serializable data object SleepRoute
 @Serializable data object LoadRoute
+@Serializable data object InsightsRoute
 @Serializable data object RunningPrsRoute
 @Serializable data object GoalsRoute
 @Serializable data class GoalDetailRoute(val id: Long)

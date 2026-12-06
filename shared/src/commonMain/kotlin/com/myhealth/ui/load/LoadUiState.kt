@@ -10,6 +10,7 @@ import com.myhealth.domain.engine.load.RecoveryFlags
 import com.myhealth.domain.engine.strength.MuscleLoadState
 import com.myhealth.domain.model.DailyLoad
 import com.myhealth.domain.model.DailyWellness
+import com.myhealth.domain.model.MuscleGroup
 import com.myhealth.domain.model.RecoveryBand
 import com.myhealth.domain.model.RecoveryComponent
 import com.myhealth.domain.model.RecoveryState
@@ -23,6 +24,14 @@ enum class LoadRange(val days: Int, val labelRes: StringResource) {
     D90(90, Res.string.load_range_90d),
     D365(365, Res.string.load_range_365d),
 }
+
+/** Plan 06: one recent activity contributing load to a specific [MuscleGroup]. */
+data class MuscleContributor(
+    val activityId: Long,
+    val day: Long,
+    val title: String,
+    val au: Int,
+)
 
 /** ViewModel state for [LoadScreen] (PLAN §4.2 Load & recovery, P5.6). */
 data class LoadUiState(
@@ -39,6 +48,8 @@ data class LoadUiState(
      * `SuggestionMuscleResolver` assembles it for the suggester — but directly against the domain
      * repositories, since `ui/` may not import `data/` (`ArchitectureTest`). */
     val muscleLoad: MuscleLoadState? = null,
+    /** Plan 06: recent sessions contributing to each muscle group in the 14-day window. */
+    val muscleContributors: Map<MuscleGroup, List<MuscleContributor>> = emptyMap(),
     /** Plan 05: today's subjective wellness check-in & dialog flag. */
     val todayDay: Long = 0L,
     val todayWellness: DailyWellness? = null,

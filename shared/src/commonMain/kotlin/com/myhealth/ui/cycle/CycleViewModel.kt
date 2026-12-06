@@ -2,11 +2,15 @@ package com.myhealth.ui.cycle
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.myhealth.data.time.PlatformClock
 import com.myhealth.data.time.today
+import com.myhealth.domain.engine.cycle.CycleStatsEngine
+import com.myhealth.domain.model.CycleDailyLog
 import com.myhealth.domain.model.CycleEntry
 import com.myhealth.domain.model.PeriodSessionKind
-import com.myhealth.domain.repository.SettingsRepository
+import com.myhealth.domain.repository.CycleDailyLogRepository
 import com.myhealth.domain.repository.CycleRepository
+import com.myhealth.domain.repository.SettingsRepository
 import com.myhealth.domain.util.Outcome
 import com.myhealth.resources.*
 import com.myhealth.ui.common.UiMessage
@@ -19,47 +23,44 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import com.myhealth.data.time.PlatformClock
-import kotlinx.datetime.LocalDate
 
 /**
- * Backs [CycleScreen] (PLAN §5 P11.3): the status card, "Log period start" / "Period ended" and
- * the history/forecast lists. All the forecasting math lives in
- * [com.myhealth.domain.engine.cycle.CycleEngine] behind [CycleRepository] — this class only wires
- * its flows together and turns two user actions into [CycleRepository.upsert] calls.
+ * Backs [CycleScreen] (PLAN §5 P11.3 & Plan 06 Task 6.3): the status card, daily symptoms log,
+ * cycle stats, "Log period start" / "Period ended" / "Edit entry", and the history/forecast lists.
  */
 class CycleViewModel(
     private val cycleRepo: CycleRepository,
     private val clock: PlatformClock,
     private val settingsRepo: SettingsRepository? = null,
+    private val dailyLogRepo: CycleDailyLogRepository? = null,
 ) : ViewModel() {
 
     private val today: Long = clock.today().toEpochDays()
 
-    /** Dialog visibility, the pending delete and the one-shot snackbar message — kept in one flow
-     * so the four-flow `combine` below stays inside `kotlinx.coroutines.flow`'s typed overloads. */
     private data class Extras(
         val showLogStart: Boolean = false,
         val showPeriodEnded: Boolean = false,
+        val showDailyLog: Boolean = false,
+        val editingEntry: CycleEntry? = null,
         val pendingDeleteId: Long? = null,
         val message: UiMessage? = null,
     )
 
     private val extras = MutableStateFlow(Extras())
 
-    /** The dialogs plus the "During my period, suggest" setting, as one flow for the combine below. */
-    private val extrasAndKinds = combine(
+    private val extrasAndLogs = combine(
         extras,
         settingsRepo?.settings?.map { it.periodSessionKinds } ?: flowOf(PeriodSessionKind.ALL),
-    ) { extra, kinds -> extra to kinds }
+        dailyLogRepo?.observeAll() ?: flowOf(emptyList()),
+    ) { extra, kinds, logs -> Triple(extra, kinds, logs) }
 
     val state: StateFlow<CycleUiState> = combine(
         cycleRepo.isTrackingEnabled(),
         cycleRepo.observeAll(),
         cycleRepo.observeStatus(today),
         cycleRepo.observeForecast(today),
-        extrasAndKinds,
-    ) { trackingEnabled, history, status, forecast, (extra, kinds) ->
+        extrasAndLogs,
+    ) { trackingEnabled, history, status, forecast, (extra, kinds, logs) ->
         CycleUiState(
             isLoading = false,
             trackingEnabled = trackingEnabled,
@@ -67,8 +68,11 @@ class CycleViewModel(
             status = status,
             forecast = forecast,
             history = history,
+            dailyLogs = logs,
             showLogStartDialog = extra.showLogStart,
             showPeriodEndedDialog = extra.showPeriodEnded,
+            showDailyLogDialog = extra.showDailyLog,
+            editingEntry = extra.editingEntry,
             pendingDeleteId = extra.pendingDeleteId,
             message = extra.message,
             periodSessionKinds = kinds,
@@ -89,6 +93,57 @@ class CycleViewModel(
 
     fun dismissPeriodEndedDialog() {
         extras.update { it.copy(showPeriodEnded = false) }
+    }
+
+    fun openDailyLogDialog() {
+        extras.update { it.copy(showDailyLog = true) }
+    }
+
+    fun dismissDailyLogDialog() {
+        extras.update { it.copy(showDailyLog = false) }
+    }
+
+    fun saveDailyLog(log: CycleDailyLog) {
+        val repo = dailyLogRepo ?: return
+        viewModelScope.launch {
+            repo.upsert(log.copy(updatedAtMillis = clock.millis()))
+            extras.update {
+                it.copy(showDailyLog = false, message = UiMessage.of(Res.string.cycle_symptoms_saved_msg))
+            }
+        }
+    }
+
+    fun openEditEntry(entry: CycleEntry) {
+        extras.update { it.copy(editingEntry = entry) }
+    }
+
+    fun dismissEditEntry() {
+        extras.update { it.copy(editingEntry = null) }
+    }
+
+    fun saveEditedEntry(entry: CycleEntry) {
+        val error = CycleStatsEngine.validateEdit(entry, state.value.history)
+        if (error != null) {
+            val res = when {
+                error.contains("before start", ignoreCase = true) -> Res.string.cycle_error_period_end_before_start
+                error.contains("starts on that date", ignoreCase = true) -> Res.string.cycle_error_duplicate_start
+                else -> Res.string.cycle_error_save_failed
+            }
+            extras.update { it.copy(message = UiMessage.of(res)) }
+            return
+        }
+        viewModelScope.launch {
+            val result = cycleRepo.upsert(entry.copy(updatedAtMillis = clock.millis()))
+            extras.update {
+                it.copy(
+                    editingEntry = null,
+                    message = when (result) {
+                        is Outcome.Ok -> UiMessage.of(Res.string.cycle_msg_period_logged)
+                        is Outcome.Err -> UiMessage.of(Res.string.cycle_error_save_failed)
+                    },
+                )
+            }
+        }
     }
 
     fun requestDelete(id: Long) {

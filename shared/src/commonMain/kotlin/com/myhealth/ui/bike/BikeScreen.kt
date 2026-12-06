@@ -11,15 +11,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.myhealth.resources.*
@@ -30,11 +36,16 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.myhealth.di.rememberDayVm
 import com.myhealth.domain.engine.bike.FtpEstimate
 import com.myhealth.domain.engine.bike.FtpSource
+import com.myhealth.domain.engine.bike.PowerZone
 import com.myhealth.domain.model.RideBest
 import com.myhealth.domain.model.RideBestKind
 import com.myhealth.ui.common.EmptyState
+import com.myhealth.ui.common.NumberField
 import com.myhealth.ui.common.SCREEN_PADDING
 import com.myhealth.ui.common.SectionCard
+import com.myhealth.ui.common.charts.ChartSeries
+import com.myhealth.ui.common.charts.LineChartCard
+import com.myhealth.ui.common.fmtDecimal
 import com.myhealth.ui.theme.MyHealthTheme
 import kotlinx.datetime.LocalDate
 
@@ -42,7 +53,16 @@ import kotlinx.datetime.LocalDate
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BikeScreen(onBack: () -> Unit, onOpenActivity: (Long) -> Unit, modifier: Modifier = Modifier) {
-    val vm = rememberDayVm { graph -> BikeViewModel(graph.rideBestRepo, graph.profileRepo, graph.activityRepo, graph.clock) }
+    val vm = rememberDayVm { graph ->
+        BikeViewModel(
+            rideBestRepo = graph.rideBestRepo,
+            profileRepo = graph.profileRepo,
+            activityRepo = graph.activityRepo,
+            clock = graph.clock,
+            bodyRepo = graph.bodyRepo,
+            syncScheduler = graph.syncScheduler,
+        )
+    }
     val state by vm.state.collectAsStateWithLifecycle()
 
     Scaffold(
@@ -55,10 +75,23 @@ fun BikeScreen(onBack: () -> Unit, onOpenActivity: (Long) -> Unit, modifier: Mod
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.action_back))
                     }
                 },
+                actions = {
+                    TextButton(onClick = vm::openEditFtpDialog) {
+                        Text(stringResource(Res.string.bike_edit_ftp_action))
+                    }
+                },
             )
         },
     ) { innerPadding ->
         BikeContent(state = state, onOpenActivity = onOpenActivity, modifier = Modifier.fillMaxSize().padding(innerPadding))
+    }
+
+    if (state.showEditFtpDialog) {
+        EditFtpDialog(
+            initialWatts = state.manualFtpWatts,
+            onDismiss = vm::dismissEditFtpDialog,
+            onSave = vm::saveManualFtp,
+        )
     }
 }
 
@@ -69,7 +102,25 @@ internal fun BikeContent(state: BikeUiState, onOpenActivity: (Long) -> Unit, mod
         contentPadding = PaddingValues(SCREEN_PADDING),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        item { FtpCard(state.ftp, state.indoorTrainerAvailable, onOpenActivity) }
+        item { FtpCard(state.ftp, state.wattsPerKg, state.indoorTrainerAvailable, onOpenActivity) }
+        if (state.ftpHistory.size >= 2) {
+            item {
+                val labels = listOf(
+                    formatShortDate(state.ftpHistory.first().x.toLong()),
+                    formatShortDate(state.ftpHistory.last().x.toLong()),
+                )
+                LineChartCard(
+                    title = stringResource(Res.string.bike_ftp_chart_title),
+                    series = listOf(ChartSeries(name = stringResource(Res.string.bike_ftp_title), points = state.ftpHistory)),
+                    xLabels = labels,
+                    yFormatter = { "${fmtDecimal(it, 0)} W" },
+                    emptyMessage = "",
+                )
+            }
+        }
+        if (state.powerZones.isNotEmpty()) {
+            item { PowerZonesCard(state.powerZones) }
+        }
         if (state.powerBests.isEmpty() && state.timeBests.isEmpty()) {
             item {
                 EmptyState(
@@ -89,12 +140,29 @@ internal fun BikeContent(state: BikeUiState, onOpenActivity: (Long) -> Unit, mod
 }
 
 @Composable
-private fun FtpCard(ftp: FtpEstimate?, indoorTrainerAvailable: Boolean, onOpenActivity: (Long) -> Unit) {
+private fun FtpCard(
+    ftp: FtpEstimate?,
+    wattsPerKg: Double?,
+    indoorTrainerAvailable: Boolean,
+    onOpenActivity: (Long) -> Unit,
+) {
     SectionCard(title = stringResource(Res.string.bike_ftp_title)) {
         if (ftp == null) {
             Text(stringResource(Res.string.bike_ftp_hint_no_estimate), style = MaterialTheme.typography.bodyMedium)
         } else {
-            Text("${ftp.watts} W", style = MaterialTheme.typography.headlineSmall)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                Text("${ftp.watts} W", style = MaterialTheme.typography.headlineSmall)
+                wattsPerKg?.let { wkg ->
+                    Text(
+                        text = stringResource(Res.string.bike_wkg_format, fmtDecimal(wkg, 2)),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
             Text(ftp.source.label(), style = MaterialTheme.typography.bodyMedium)
             val basisText = ftp.basisDay?.let { day ->
                 stringResource(Res.string.bike_ftp_basis_date_format, formatShortDate(day))
@@ -125,6 +193,61 @@ private fun FtpCard(ftp: FtpEstimate?, indoorTrainerAvailable: Boolean, onOpenAc
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
+}
+
+@Composable
+fun PowerZonesCard(zones: List<PowerZone>) {
+    SectionCard(title = stringResource(Res.string.bike_power_zones_title)) {
+        zones.forEach { z ->
+            val wattsText = z.maxWatts?.let { "${z.minWatts}–$it W" } ?: "${z.minWatts}+ W"
+            val pctText = z.maxPct?.let { "${z.minPct}–$it%" } ?: "${z.minPct}%+"
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column {
+                    Text("Z${z.index} · ${z.name}", style = MaterialTheme.typography.bodyMedium)
+                    Text(pctText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Text(wattsText, style = MaterialTheme.typography.bodyLarge)
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditFtpDialog(
+    initialWatts: Int?,
+    onDismiss: () -> Unit,
+    onSave: (Int?) -> Unit,
+) {
+    var watts by remember(initialWatts) { mutableStateOf(initialWatts?.toDouble()) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(Res.string.bike_edit_ftp_dialog_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                NumberField(
+                    label = stringResource(Res.string.bike_ftp_title),
+                    value = watts,
+                    onValueChange = { watts = it },
+                    suffix = "W",
+                    decimals = 0,
+                    min = 50.0,
+                    max = 600.0,
+                    supportingText = stringResource(Res.string.bike_edit_ftp_hint),
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSave(watts?.toInt()) },
+                enabled = watts == null || watts!! in 50.0..600.0,
+            ) { Text(stringResource(Res.string.action_save)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.action_cancel)) } },
+    )
 }
 
 @Composable

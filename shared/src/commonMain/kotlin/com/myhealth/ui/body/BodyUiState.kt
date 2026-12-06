@@ -1,5 +1,6 @@
 package com.myhealth.ui.body
 
+import com.myhealth.domain.model.BodyCircumference
 import com.myhealth.domain.model.BodyMeasurement
 import com.myhealth.domain.model.DailyHealthSummary
 import com.myhealth.domain.model.SleepRecord
@@ -20,7 +21,8 @@ enum class BodyRange(val days: Long, val labelRes: StringResource) {
 
 /**
  * ViewModel state for [BodyScreen] (§4.2 Body & Health: latest weight card, goal delta,
- * "Log weight" dialog, the weight/body-fat/resting-HR/sleep charts of P8.3 and the history list).
+ * "Log weight" dialog, the weight/body-fat/resting-HR/sleep charts of P8.3, Plan 06 LBM/fat mass,
+ * conditional wearable vitals charts, tape circumferences, and the history list).
  */
 data class BodyUiState(
     val isLoading: Boolean = true,
@@ -28,15 +30,20 @@ data class BodyUiState(
     val range: BodyRange = BodyRange.D90,
     /** The selected window, most recent first — see [sortedByRecencyDescending]. */
     val measurements: List<BodyMeasurement> = emptyList(),
-    /** Daily summaries over the selected window — the resting-HR chart's source. */
+    /** Daily summaries over the selected window — the resting-HR & vitals charts' source. */
     val health: List<DailyHealthSummary> = emptyList(),
     /** The last 14 nights, for the sleep-duration bars. */
     val sleep: List<SleepRecord> = emptyList(),
+    /** Plan 06: Tape measurements in the selected window, most recent first. */
+    val circumferences: List<BodyCircumference> = emptyList(),
     /** Today as an epoch day, so the charts' x domain does not depend on the data. */
     val today: Long = 0L,
     val showLogDialog: Boolean = false,
     /** Plan 01: non-null when editing an existing manual measurement in the dialog. */
     val editingMeasurement: BodyMeasurement? = null,
+    /** Plan 06: dialog visibility for logging tape measurements. */
+    val showCircumferenceDialog: Boolean = false,
+    val dailyStepGoal: Int = 10_000,
 ) {
     val fromDay: Long get() = today - range.days + 1
     val sleepFromNight: Long get() = today - SLEEP_BAR_NIGHTS + 1
@@ -44,6 +51,32 @@ data class BodyUiState(
     val latest: BodyMeasurement? get() = measurements.firstOrNull()
 
     val deltaToGoalKg: Double? get() = weightDeltaToGoalKg(latest?.weightKg, goalWeightKg)
+
+    val hasLbmData: Boolean
+        get() = measurements.count { leanBodyMassKg(it.weightKg, it.bodyFatPercent) != null } >= 2
+
+    val hasHrvData: Boolean
+        get() = health.count { it.hrvRmssdMs != null } >= 2
+
+    val hasStepsData: Boolean
+        get() = health.count { (it.steps ?: 0) > 0 } >= 2
+
+    val hasVo2MaxData: Boolean
+        get() = health.count { it.vo2Max != null } >= 2
+
+    val hasSpo2OrRespData: Boolean
+        get() = health.count { it.avgSpo2Percent != null } >= 2 ||
+            health.count { it.avgRespiratoryRate != null } >= 2
+
+    val hasBodyBatteryOrStressData: Boolean
+        get() = health.count { it.bodyBattery != null } >= 2 ||
+            health.count { it.stressAvg != null } >= 2
+
+    val hasAnyVitalsData: Boolean
+        get() = hasHrvData || hasStepsData || hasVo2MaxData || hasSpo2OrRespData || hasBodyBatteryOrStressData
+
+    val hasWaistChart: Boolean
+        get() = circumferences.count { it.waistCm != null } >= 2
 }
 
 /**

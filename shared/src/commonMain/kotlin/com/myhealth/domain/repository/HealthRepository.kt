@@ -38,6 +38,12 @@ interface HealthRepository {
 
     suspend fun upsertSleep(records: List<SleepRecord>): Outcome<Unit>
 
+    /** Plan 06: directly save/overwrite a manual sleep session without max-duration merging. */
+    suspend fun saveManualSleep(record: SleepRecord): Outcome<Unit> = upsertSleep(listOf(record))
+
+    /** Plan 06: delete a manually logged sleep session by its row id. */
+    suspend fun deleteSleepById(id: Long): Outcome<Unit> = Outcome.Ok(Unit)
+
     /** Health Connect deleted the session behind this row (P2.6); a no-op when it is unknown. */
     suspend fun deleteSleepByExternalId(source: ActivitySource, externalId: String): Outcome<Unit>
 }

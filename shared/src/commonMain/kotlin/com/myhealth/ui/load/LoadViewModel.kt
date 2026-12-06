@@ -15,10 +15,13 @@ import com.myhealth.domain.model.ActivitySummary
 import com.myhealth.domain.model.DailyHealthSummary
 import com.myhealth.domain.model.DailyLoad
 import com.myhealth.domain.model.DailyWellness
+import com.myhealth.domain.model.MuscleGroup
 import com.myhealth.domain.model.Profile
 import com.myhealth.domain.model.RecoveryState
 import com.myhealth.domain.model.SleepRecord
 import com.myhealth.domain.model.StrengthWorkout
+import com.myhealth.ui.common.displayName
+import kotlin.math.roundToInt
 import com.myhealth.domain.repository.ActivityRepository
 import com.myhealth.domain.repository.HealthRepository
 import com.myhealth.domain.repository.LoadRepository
@@ -53,6 +56,7 @@ private data class LoadCore(
     val latest: DailyLoad?,
     val recovery: RecoveryState?,
     val muscleLoad: MuscleLoadState,
+    val muscleContributors: Map<MuscleGroup, List<MuscleContributor>>,
 )
 
 /**
@@ -106,11 +110,11 @@ class LoadViewModel(
         loadRepo.observeLatest(),
     ) { activities, latest -> activities to (latest?.ctl ?: 0.0) }
         .flatMapLatest { (activities, ctl) ->
-            flow { emit(resolveMuscleLoadState(activities, ctl, today(), planRepo, strengthRepo)) }
+            flow { emit(resolveMuscleLoadWithContributors(activities, ctl, today(), planRepo, strengthRepo)) }
         }
 
-    private val core = combine(series, loadRepo.observeLatest(), recovery, muscleLoad) { s, latest, r, m ->
-        LoadCore(series = s, latest = latest, recovery = r, muscleLoad = m)
+    private val core = combine(series, loadRepo.observeLatest(), recovery, muscleLoad) { s, latest, r, (m, contribs) ->
+        LoadCore(series = s, latest = latest, recovery = r, muscleLoad = m, muscleContributors = contribs)
     }
 
     val state: StateFlow<LoadUiState> = combine(range, core, todayWellness, showWellnessDialog) { r, c, w, showW ->
@@ -121,6 +125,7 @@ class LoadViewModel(
             latest = c.latest,
             recovery = c.recovery,
             muscleLoad = c.muscleLoad,
+            muscleContributors = c.muscleContributors,
             todayDay = today(),
             todayWellness = w,
             showWellnessDialog = showW,
@@ -163,22 +168,54 @@ internal suspend fun resolveMuscleLoadState(
     todayDay: Long,
     planRepo: PlanRepository,
     strengthRepo: StrengthRepository,
-): MuscleLoadState {
+): MuscleLoadState = resolveMuscleLoadWithContributors(activities, ctl, todayDay, planRepo, strengthRepo).first
+
+internal suspend fun resolveMuscleLoadWithContributors(
+    activities: List<ActivitySummary>,
+    ctl: Double,
+    todayDay: Long,
+    planRepo: PlanRepository,
+    strengthRepo: StrengthRepository,
+): Pair<MuscleLoadState, Map<MuscleGroup, List<MuscleContributor>>> {
     val fromDay = todayDay - MuscleLoadEngine.WINDOW_DAYS
     val planned = planRepo.getSessions(fromDay, todayDay)
     val linked = planned.filter { it.linkedActivityId != null }.associateBy { it.linkedActivityId!! }
     val workouts = mutableMapOf<Long, StrengthWorkout?>()
+    val byGroup = mutableMapOf<MuscleGroup, MutableList<MuscleContributor>>()
     val sessions = activities.map { activity ->
         val link = linked[activity.id]
-        MuscleSession(
+        val session = MuscleSession(
             day = activity.day,
             sportGroup = activity.sportGroup,
             sessionType = link?.sessionType,
             trimp = activity.trimp ?: 0.0,
             workout = link?.workoutId?.let { id -> workouts.getOrPut(id) { strengthRepo.getById(id) } },
         )
+        val ageDays = (todayDay - activity.day).toDouble()
+        if (ageDays >= 0.0) {
+            val decay = MuscleLoadEngine.decay(ageDays)
+            val title = activity.title?.trim()?.ifBlank { null } ?: activity.sportType.displayName()
+            MuscleLoadEngine.depositOf(session).forEach { (group, rawAu) ->
+                val decayed = (rawAu * decay).roundToInt()
+                if (decayed > 0) {
+                    byGroup.getOrPut(group) { mutableListOf() }.add(
+                        MuscleContributor(
+                            activityId = activity.id,
+                            day = activity.day,
+                            title = title,
+                            au = decayed,
+                        ),
+                    )
+                }
+            }
+        }
+        session
     }
-    return MuscleLoadEngine.compute(MuscleLoadInput(today = todayDay, ctl = ctl, sessions = sessions))
+    val state = MuscleLoadEngine.compute(MuscleLoadInput(today = todayDay, ctl = ctl, sessions = sessions))
+    val sortedContribs = byGroup.mapValues { (_, list) ->
+        list.sortedWith(compareByDescending<MuscleContributor> { it.au }.thenByDescending { it.day }).take(5)
+    }
+    return state to sortedContribs
 }
 
 /** Rebuilds a [RecoveryInput] for `today` from bulk-fetched history, mirroring

@@ -2,23 +2,33 @@ package com.myhealth.ui.bike
 
 import com.myhealth.domain.engine.bike.FtpEstimate
 import com.myhealth.domain.engine.bike.FtpSource
+import com.myhealth.domain.engine.bike.PowerZone
+import com.myhealth.domain.engine.bike.PowerZones
 import com.myhealth.domain.engine.goal.GoalProgress
 import com.myhealth.domain.model.RideBest
 import com.myhealth.domain.model.RideBestKind
+import com.myhealth.ui.common.charts.ChartPoint
 import com.myhealth.ui.common.usText
 import kotlinx.datetime.LocalDate
 
 /**
- * ViewModel state for [BikeScreen] (PLAN "UI.", P12.4): the FTP card, and the power/time PR
- * tables, one row per [RideBestKind] the athlete has an effort for.
+ * ViewModel state for [BikeScreen] (PLAN "UI.", P12.4 & Plan 06 Task 6.4): FTP + W/kg, FTP
+ * progression chart, Coggan Z1–Z7 power zones, manual FTP edit, and power/time PR tables.
  */
 data class BikeUiState(
     val isLoading: Boolean = true,
     val ftp: FtpEstimate? = null,
+    val latestWeightKg: Double? = null,
+    val ftpHistory: List<ChartPoint> = emptyList(),
+    val manualFtpWatts: Int? = null,
+    val showEditFtpDialog: Boolean = false,
     val powerBests: List<RideBest> = emptyList(),
     val timeBests: List<RideBest> = emptyList(),
     val indoorTrainerAvailable: Boolean = false,
-)
+) {
+    val wattsPerKg: Double? get() = PowerZones.wattsPerKg(ftp?.watts, latestWeightKg)
+    val powerZones: List<PowerZone> get() = ftp?.watts?.let { PowerZones.zonesForFtp(it) }.orEmpty()
+}
 
 /**
  * The current PR for every kind an athlete has an effort for: `MAX(value)` for the `POWER_*`

@@ -16,6 +16,8 @@ import com.myhealth.data.db.entity.UserExerciseEntity
 import com.myhealth.data.db.entity.AiChangeEntity
 import com.myhealth.data.db.entity.AiConfigEntity
 import com.myhealth.data.db.entity.AiLinkEntity
+import com.myhealth.data.db.entity.BodyCircumferenceEntity
+import com.myhealth.data.db.entity.CycleDailyLogEntity
 import com.myhealth.data.db.entity.DailyWellnessEntity
 import com.myhealth.data.db.entity.GearItemEntity
 import com.myhealth.data.db.entity.TrainingOverrideEntity
@@ -184,6 +186,9 @@ data class BackupFile(
     val dailyWellness: List<DailyWellnessEntity> = emptyList(),
     val trainingOverride: List<TrainingOverrideEntity> = emptyList(),
     val gearItem: List<GearItemEntity> = emptyList(),
+    // Plan 06 (DB v19): body circumferences & daily cycle symptom logs
+    val bodyCircumference: List<BodyCircumferenceEntity> = emptyList(),
+    val cycleDailyLog: List<CycleDailyLogEntity> = emptyList(),
     /** Non-secret DataStore preferences (Plan 01); nullable for backwards compatibility with older backups. */
     val settings: AppSettingsBackup? = null,
 ) {
@@ -232,6 +237,8 @@ data class BackupFile(
         "daily_wellness" to dailyWellness.size,
         "training_override" to trainingOverride.size,
         "gear_item" to gearItem.size,
+        "body_circumference" to bodyCircumference.size,
+        "cycle_daily_log" to cycleDailyLog.size,
     ).filterValues { it > 0 }
 
     val totalRows: Int get() = rowsPerTable().values.sum()
@@ -252,6 +259,6 @@ data class BackupFile(
          * P29 raises it to **15** (`profile.equipmentWeightsJson`, `strength_workout.place`; an
          * older file decodes with no weights and every workout at the gym).
          */
-        const val CURRENT_SCHEMA_VERSION: Int = 18
+        const val CURRENT_SCHEMA_VERSION: Int = 19
     }
 }

@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.myhealth.di.rememberDayVm
 import com.myhealth.domain.model.ActivitySource
+import com.myhealth.domain.model.BodyCircumference
 import com.myhealth.domain.model.BodyMeasurement
 import com.myhealth.ui.common.DatePickerField
 import com.myhealth.ui.common.NumberField
@@ -63,7 +64,14 @@ import com.myhealth.domain.util.epochDayDate
 @Composable
 fun BodyScreen(modifier: Modifier = Modifier) {
     val vm = rememberDayVm { graph ->
-        BodyViewModel(graph.profileRepo, graph.bodyRepo, graph.healthRepo, graph.syncScheduler, graph.clock)
+        BodyViewModel(
+            profileRepo = graph.profileRepo,
+            bodyRepo = graph.bodyRepo,
+            healthRepo = graph.healthRepo,
+            syncScheduler = graph.syncScheduler,
+            clock = graph.clock,
+            bodyCircumferenceRepo = graph.bodyCircumferenceRepo,
+        )
     }
     val state by vm.state.collectAsStateWithLifecycle()
 
@@ -77,6 +85,10 @@ fun BodyScreen(modifier: Modifier = Modifier) {
         onDismissDialog = vm::dismissLogDialog,
         onSaveWeight = vm::logWeight,
         onDelete = confirmDelete,
+        onOpenCircumferenceDialog = vm::openCircumferenceDialog,
+        onDismissCircumferenceDialog = vm::dismissCircumferenceDialog,
+        onSaveCircumference = vm::saveCircumference,
+        onDeleteCircumference = vm::deleteCircumference,
         modifier = modifier,
     )
 }
@@ -91,6 +103,10 @@ private fun BodyContent(
     onDelete: (Long) -> Unit,
     modifier: Modifier = Modifier,
     onEditMeasurement: (BodyMeasurement) -> Unit = {},
+    onOpenCircumferenceDialog: () -> Unit = {},
+    onDismissCircumferenceDialog: () -> Unit = {},
+    onSaveCircumference: (BodyCircumference) -> Unit = {},
+    onDeleteCircumference: (Long) -> Unit = {},
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -111,8 +127,31 @@ private fun BodyContent(
             item { RangeSelector(state.range, onRangeSelect) }
             item { WeightChartCard(state) }
             item { BodyFatChartCard(state) }
+            if (state.hasLbmData) {
+                item { LbmChartCard(state) }
+            }
             item { RestingHrChartCard(state) }
             item { SleepChartCard(state) }
+            if (state.hasAnyVitalsData) {
+                item {
+                    Text(
+                        text = stringResource(Res.string.body_vitals_section_title),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                }
+                if (state.hasHrvData) item { HrvChartCard(state) }
+                if (state.hasStepsData) item { StepsChartCard(state) }
+                if (state.hasVo2MaxData) item { Vo2MaxChartCard(state) }
+                if (state.hasSpo2OrRespData) item { Spo2AndRespChartCard(state) }
+                if (state.hasBodyBatteryOrStressData) item { BodyBatteryAndStressChartCard(state) }
+            }
+            item {
+                TapeMeasurementsCard(
+                    state = state,
+                    onAddClick = onOpenCircumferenceDialog,
+                    onDelete = onDeleteCircumference,
+                )
+            }
             item {
                 Text(
                     text = stringResource(Res.string.body_history_title, state.range.days),
@@ -154,6 +193,14 @@ private fun BodyContent(
             defaultDay = state.today,
             onDismiss = onDismissDialog,
             onSave = onSaveWeight,
+        )
+    }
+
+    if (state.showCircumferenceDialog) {
+        LogCircumferenceDialog(
+            defaultDay = state.today,
+            onDismiss = onDismissCircumferenceDialog,
+            onSave = onSaveCircumference,
         )
     }
 }
@@ -239,6 +286,261 @@ private fun SleepChartCard(state: BodyUiState) {
         yFormatter = { fmtDecimal(it, 1) },
         highlightIndex = hours.lastIndex.takeIf { it >= 0 },
         emptyMessage = stringResource(Res.string.body_chart_sleep_empty, SLEEP_BAR_NIGHTS),
+    )
+}
+
+@Composable
+private fun LbmChartCard(state: BodyUiState) {
+    val lbm = leanBodyMassPoints(state.measurements, state.fromDay, state.today).dropGaps()
+    val fat = fatMassPoints(state.measurements, state.fromDay, state.today).dropGaps()
+    LineChartCard(
+        title = stringResource(Res.string.body_lbm_chart_title),
+        series = listOf(
+            ChartSeries(name = stringResource(Res.string.body_lbm_series), points = lbm),
+            ChartSeries(name = stringResource(Res.string.body_fat_mass_series), points = fat, dashed = true),
+        ),
+        xLabels = dayAxisLabels(state.fromDay, state.today),
+        yFormatter = { fmtDecimal(it, 1) },
+        emptyMessage = "",
+        xRange = state.fromDay.toDouble()..state.today.toDouble(),
+    )
+}
+
+@Composable
+private fun HrvChartCard(state: BodyUiState) {
+    val daily = hrvPoints(state.health, state.fromDay, state.today)
+    LineChartCard(
+        title = stringResource(Res.string.body_chart_hrv_title),
+        series = listOf(
+            ChartSeries(name = stringResource(Res.string.body_chart_hrv_series), points = daily.dropGaps()),
+            ChartSeries(
+                name = stringResource(Res.string.body_chart_weight_avg_series),
+                points = movingAveragePoints(daily).dropGaps(),
+                dashed = true,
+            ),
+        ),
+        xLabels = dayAxisLabels(state.fromDay, state.today),
+        yFormatter = { fmtDecimal(it, 0) },
+        emptyMessage = "",
+        xRange = state.fromDay.toDouble()..state.today.toDouble(),
+    )
+}
+
+@Composable
+private fun StepsChartCard(state: BodyUiState) {
+    val bars = stepsBars(state.health, state.fromDay, state.today)
+    BarChartCard(
+        title = stringResource(Res.string.body_chart_steps_title),
+        values = bars,
+        xLabels = dayAxisLabels(state.fromDay, state.today),
+        yFormatter = { fmtDecimal(it, 0) },
+        highlightIndex = bars.lastIndex.takeIf { it >= 0 },
+        goalLine = state.dailyStepGoal.toDouble(),
+        emptyMessage = "",
+    )
+}
+
+@Composable
+private fun Vo2MaxChartCard(state: BodyUiState) {
+    LineChartCard(
+        title = stringResource(Res.string.body_chart_vo2max_title),
+        series = listOf(
+            ChartSeries(
+                name = stringResource(Res.string.body_chart_vo2max_series),
+                points = vo2MaxPoints(state.health, state.fromDay, state.today).dropGaps(),
+            ),
+        ),
+        xLabels = dayAxisLabels(state.fromDay, state.today),
+        yFormatter = { fmtDecimal(it, 1) },
+        emptyMessage = "",
+        xRange = state.fromDay.toDouble()..state.today.toDouble(),
+    )
+}
+
+@Composable
+private fun Spo2AndRespChartCard(state: BodyUiState) {
+    val spo2 = spo2Points(state.health, state.fromDay, state.today).dropGaps()
+    val resp = respRatePoints(state.health, state.fromDay, state.today).dropGaps()
+    val series = buildList {
+        if (spo2.size >= 2) add(ChartSeries(name = stringResource(Res.string.body_chart_spo2_series), points = spo2))
+        if (resp.size >= 2) add(ChartSeries(name = stringResource(Res.string.body_chart_resp_series), points = resp, dashed = true))
+    }
+    LineChartCard(
+        title = stringResource(Res.string.body_chart_spo2_title),
+        series = series,
+        xLabels = dayAxisLabels(state.fromDay, state.today),
+        yFormatter = { fmtDecimal(it, 1) },
+        emptyMessage = "",
+        xRange = state.fromDay.toDouble()..state.today.toDouble(),
+    )
+}
+
+@Composable
+private fun BodyBatteryAndStressChartCard(state: BodyUiState) {
+    val bb = bodyBatteryPoints(state.health, state.fromDay, state.today).dropGaps()
+    val stress = stressPoints(state.health, state.fromDay, state.today).dropGaps()
+    val series = buildList {
+        if (bb.size >= 2) add(ChartSeries(name = stringResource(Res.string.body_chart_bb_series), points = bb))
+        if (stress.size >= 2) add(ChartSeries(name = stringResource(Res.string.body_chart_stress_series), points = stress, dashed = true))
+    }
+    LineChartCard(
+        title = stringResource(Res.string.body_chart_bb_title),
+        series = series,
+        xLabels = dayAxisLabels(state.fromDay, state.today),
+        yFormatter = { fmtDecimal(it, 0) },
+        emptyMessage = "",
+        xRange = state.fromDay.toDouble()..state.today.toDouble(),
+    )
+}
+
+@Composable
+private fun TapeMeasurementsCard(
+    state: BodyUiState,
+    onAddClick: () -> Unit,
+    onDelete: (Long) -> Unit,
+) {
+    SectionCard(title = stringResource(Res.string.body_circumference_title)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+        ) {
+            TextButton(onClick = onAddClick) {
+                Text(stringResource(Res.string.body_circumference_add))
+            }
+        }
+        if (state.hasWaistChart) {
+            LineChartCard(
+                title = stringResource(Res.string.body_circ_chart_title),
+                series = listOf(
+                    ChartSeries(
+                        name = stringResource(Res.string.body_circ_waist),
+                        points = waistPoints(state.circumferences, state.fromDay, state.today).dropGaps(),
+                    ),
+                ),
+                xLabels = dayAxisLabels(state.fromDay, state.today),
+                yFormatter = { fmtDecimal(it, 1) },
+                emptyMessage = "",
+                xRange = state.fromDay.toDouble()..state.today.toDouble(),
+            )
+        }
+        if (state.circumferences.isEmpty()) {
+            Text(
+                text = stringResource(Res.string.body_circumference_empty),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            state.circumferences.take(8).forEach { c ->
+                val summary = listOfNotNull(
+                    c.waistCm?.let { "W ${fmtDecimal(it, 1)}" },
+                    c.hipsCm?.let { "H ${fmtDecimal(it, 1)}" },
+                    c.chestCm?.let { "Ch ${fmtDecimal(it, 1)}" },
+                    c.neckCm?.let { "N ${fmtDecimal(it, 1)}" },
+                    c.leftArmCm?.let { "LA ${fmtDecimal(it, 1)}" },
+                    c.rightArmCm?.let { "RA ${fmtDecimal(it, 1)}" },
+                    c.leftThighCm?.let { "LT ${fmtDecimal(it, 1)}" },
+                    c.rightThighCm?.let { "RT ${fmtDecimal(it, 1)}" },
+                ).joinToString(" · ")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(c.day.epochDayDate().toString(), style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            text = if (summary.isNotBlank()) "$summary cm" else "—",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        c.note?.takeIf { it.isNotBlank() }?.let {
+                            Text(
+                                text = it,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    IconButton(onClick = { onDelete(c.id) }) {
+                        Icon(Icons.Filled.Delete, contentDescription = stringResource(Res.string.action_delete))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LogCircumferenceDialog(
+    defaultDay: Long,
+    onDismiss: () -> Unit,
+    onSave: (BodyCircumference) -> Unit,
+) {
+    var date by remember(defaultDay) { mutableStateOf(defaultDay.takeIf { it > 0L }?.epochDayDate()) }
+    var waist by remember { mutableStateOf<Double?>(null) }
+    var hips by remember { mutableStateOf<Double?>(null) }
+    var chest by remember { mutableStateOf<Double?>(null) }
+    var neck by remember { mutableStateOf<Double?>(null) }
+    var leftArm by remember { mutableStateOf<Double?>(null) }
+    var rightArm by remember { mutableStateOf<Double?>(null) }
+    var leftThigh by remember { mutableStateOf<Double?>(null) }
+    var rightThigh by remember { mutableStateOf<Double?>(null) }
+    var note by remember { mutableStateOf("") }
+
+    val hasAny = listOf(waist, hips, chest, neck, leftArm, rightArm, leftThigh, rightThigh).any { it != null }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(Res.string.body_circumference_dialog_title)) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                DatePickerField(
+                    label = stringResource(Res.string.body_date_field),
+                    value = date,
+                    onValueChange = { date = it },
+                )
+                NumberField(label = stringResource(Res.string.body_circ_waist), value = waist, onValueChange = { waist = it }, suffix = "cm", decimals = 1, min = 30.0, max = 200.0)
+                NumberField(label = stringResource(Res.string.body_circ_hips), value = hips, onValueChange = { hips = it }, suffix = "cm", decimals = 1, min = 40.0, max = 220.0)
+                NumberField(label = stringResource(Res.string.body_circ_chest), value = chest, onValueChange = { chest = it }, suffix = "cm", decimals = 1, min = 40.0, max = 200.0)
+                NumberField(label = stringResource(Res.string.body_circ_neck), value = neck, onValueChange = { neck = it }, suffix = "cm", decimals = 1, min = 20.0, max = 70.0)
+                NumberField(label = stringResource(Res.string.body_circ_left_arm), value = leftArm, onValueChange = { leftArm = it }, suffix = "cm", decimals = 1, min = 15.0, max = 80.0)
+                NumberField(label = stringResource(Res.string.body_circ_right_arm), value = rightArm, onValueChange = { rightArm = it }, suffix = "cm", decimals = 1, min = 15.0, max = 80.0)
+                NumberField(label = stringResource(Res.string.body_circ_left_thigh), value = leftThigh, onValueChange = { leftThigh = it }, suffix = "cm", decimals = 1, min = 25.0, max = 120.0)
+                NumberField(label = stringResource(Res.string.body_circ_right_thigh), value = rightThigh, onValueChange = { rightThigh = it }, suffix = "cm", decimals = 1, min = 25.0, max = 120.0)
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { note = it },
+                    label = { Text(stringResource(Res.string.body_note_field)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val chosenDay = date?.toEpochDays() ?: defaultDay
+                    onSave(
+                        BodyCircumference(
+                            day = chosenDay,
+                            waistCm = waist,
+                            hipsCm = hips,
+                            chestCm = chest,
+                            neckCm = neck,
+                            leftArmCm = leftArm,
+                            rightArmCm = rightArm,
+                            leftThighCm = leftThigh,
+                            rightThighCm = rightThigh,
+                            note = note.trim().ifBlank { null },
+                        ),
+                    )
+                },
+                enabled = hasAny,
+            ) { Text(stringResource(Res.string.action_save)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.action_cancel)) } },
     )
 }
 

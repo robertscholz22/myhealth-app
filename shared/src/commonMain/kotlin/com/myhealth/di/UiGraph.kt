@@ -5,8 +5,10 @@ import com.myhealth.data.time.PlatformClock
 import com.myhealth.domain.repository.ActivityImporter
 import com.myhealth.domain.repository.ActivityRepository
 import com.myhealth.domain.repository.BackupRepository
+import com.myhealth.domain.repository.BodyCircumferenceRepository
 import com.myhealth.domain.repository.BodyRepository
 import com.myhealth.domain.repository.CalendarRepository
+import com.myhealth.domain.repository.CycleDailyLogRepository
 import com.myhealth.domain.repository.CycleRepository
 import com.myhealth.domain.repository.GoalRepository
 import com.myhealth.domain.repository.GearRepository
@@ -92,4 +94,7 @@ interface UiGraph {
     val wellnessRepo: WellnessRepository
     val overrideRepo: TrainingOverrideRepository
     val gearRepo: GearRepository
+    /** Plan 06: body circumferences & daily cycle symptom logs. */
+    val bodyCircumferenceRepo: BodyCircumferenceRepository
+    val cycleDailyLogRepo: CycleDailyLogRepository
 }

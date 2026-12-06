@@ -1,5 +1,6 @@
 package com.myhealth.ui.load
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -9,12 +10,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import com.myhealth.resources.*
@@ -29,8 +35,10 @@ import com.myhealth.domain.engine.strength.MuscleLoadInput
 import com.myhealth.domain.engine.strength.MuscleLoadState
 import com.myhealth.domain.engine.strength.MuscleSession
 import com.myhealth.domain.model.DailyLoad
+import com.myhealth.domain.model.MuscleGroup
 import com.myhealth.domain.model.RecoveryState
 import com.myhealth.domain.model.SportGroup
+import com.myhealth.domain.util.epochDayDate
 import com.myhealth.ui.common.EmptyState
 import com.myhealth.ui.common.SCREEN_PADDING
 import com.myhealth.ui.common.SectionCard
@@ -51,7 +59,11 @@ import com.myhealth.ui.wellness.WellnessCheckInDialog
 import com.myhealth.ui.wellness.WellnessSummaryCard
 
 @Composable
-fun LoadScreen(modifier: Modifier = Modifier) {
+fun LoadScreen(
+    modifier: Modifier = Modifier,
+    onOpenInsights: (() -> Unit)? = null,
+    onOpenActivity: (Long) -> Unit = {},
+) {
     val vm = rememberDayVm { graph ->
         LoadViewModel(
             graph.loadRepo,
@@ -71,6 +83,8 @@ fun LoadScreen(modifier: Modifier = Modifier) {
         state = state,
         onRangeSelect = vm::setRange,
         onEditWellness = vm::openWellnessDialog,
+        onOpenInsights = onOpenInsights,
+        onOpenActivity = onOpenActivity,
         modifier = modifier,
     )
 
@@ -89,6 +103,8 @@ private fun LoadContent(
     state: LoadUiState,
     onRangeSelect: (LoadRange) -> Unit,
     onEditWellness: () -> Unit = {},
+    onOpenInsights: (() -> Unit)? = null,
+    onOpenActivity: (Long) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
@@ -96,7 +112,23 @@ private fun LoadContent(
         contentPadding = PaddingValues(SCREEN_PADDING),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        item { RangeSelector(state.range, onRangeSelect) }
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                RangeSelector(
+                    selected = state.range,
+                    onSelect = onRangeSelect,
+                    modifier = Modifier.weight(1f),
+                )
+                if (onOpenInsights != null) {
+                    OutlinedButton(onClick = onOpenInsights) {
+                        Text(stringResource(Res.string.load_insights_button))
+                    }
+                }
+            }
+        }
         if (!state.hasData) {
             item {
                 EmptyState(
@@ -113,14 +145,24 @@ private fun LoadContent(
         }
         item { RecoveryCard(state.recovery) }
         item { WellnessSummaryCard(wellness = state.todayWellness, onEdit = onEditWellness) }
-        item { MuscleLoadCard(state.muscleLoad) }
+        item {
+            MuscleLoadCard(
+                muscleLoad = state.muscleLoad,
+                contributors = state.muscleContributors,
+                onOpenActivity = onOpenActivity,
+            )
+        }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun RangeSelector(selected: LoadRange, onSelect: (LoadRange) -> Unit) {
-    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+private fun RangeSelector(
+    selected: LoadRange,
+    onSelect: (LoadRange) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    SingleChoiceSegmentedButtonRow(modifier = modifier.fillMaxWidth()) {
         LoadRange.entries.forEachIndexed { index, range ->
             SegmentedButton(
                 selected = range == selected,
@@ -285,7 +327,14 @@ private fun RecoveryCard(recovery: RecoveryState?) {
  * and a one-line hint — or the empty state when nothing has loaded a muscle in the last 14 days.
  */
 @Composable
-private fun MuscleLoadCard(muscleLoad: MuscleLoadState?) {
+private fun MuscleLoadCard(
+    muscleLoad: MuscleLoadState?,
+    contributors: Map<MuscleGroup, List<MuscleContributor>> = emptyMap(),
+    onOpenActivity: (Long) -> Unit = {},
+) {
+    var showAll by remember { mutableStateOf(false) }
+    var selectedGroup by remember { mutableStateOf<MuscleGroup?>(null) }
+
     SectionCard(title = stringResource(Res.string.load_muscle_title)) {
         if (muscleLoad == null || !hasMuscleLoadActivity(muscleLoad)) {
             Text(stringResource(Res.string.load_muscle_empty), style = MaterialTheme.typography.bodyMedium)
@@ -293,12 +342,62 @@ private fun MuscleLoadCard(muscleLoad: MuscleLoadState?) {
         }
         BodyFigure(highlight = muscleLoadHeatMap(muscleLoad), modifier = Modifier.fillMaxWidth())
         BodyFigureLegend(kind = BodyFigureLegendKind.LOAD_BAND)
+        val rows = if (showAll) allMuscleLoadRows(muscleLoad) else topMuscleLoadRows(muscleLoad)
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            topMuscleLoadRows(muscleLoad).forEach { row ->
+            rows.forEach { row ->
                 val bandLabel = stringResource(muscleLoadBandLabelRes(row.band))
+                val isSelected = selectedGroup == row.group
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { selectedGroup = if (isSelected) null else row.group }
+                        .padding(vertical = 2.dp),
+                ) {
+                    Text(
+                        stringResource(Res.string.load_muscle_row, row.group.label(), row.au, bandLabel),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    )
+                    if (isSelected) {
+                        val sessions = contributors[row.group].orEmpty()
+                        if (sessions.isNotEmpty()) {
+                            Text(
+                                text = stringResource(Res.string.load_muscle_sessions_title, row.group.label()),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
+                            sessions.forEach { s ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { onOpenActivity(s.activityId) }
+                                        .padding(start = 8.dp, top = 2.dp, bottom = 2.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        text = "${s.day.epochDayDate()} · ${s.title}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Text(
+                                        text = "+${s.au} AU",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = { showAll = !showAll }) {
                 Text(
-                    stringResource(Res.string.load_muscle_row, row.group.label(), row.au, bandLabel),
-                    style = MaterialTheme.typography.bodyMedium,
+                    stringResource(
+                        if (showAll) Res.string.load_muscle_hide_all_toggle else Res.string.load_muscle_all_toggle,
+                    ),
                 )
             }
         }

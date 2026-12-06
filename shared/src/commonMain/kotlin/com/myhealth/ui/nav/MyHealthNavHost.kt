@@ -43,6 +43,7 @@ import com.myhealth.ui.goals.GoalsScreen
 import com.myhealth.ui.ingredients.IngredientEditScreen
 import com.myhealth.ui.ingredients.IngredientsScreen
 import com.myhealth.ui.imports.ImportScreen
+import com.myhealth.ui.insights.InsightsScreen
 import com.myhealth.ui.load.LoadScreen
 import com.myhealth.ui.meals.MealTemplateEditScreen
 import com.myhealth.ui.meals.MealTemplatesScreen
@@ -397,7 +398,17 @@ fun MyHealthNavHost(
                     // ---- body / load / goals -------------------------------------------------
                     composable<BodyRoute> { BackBar(Res.string.body_title, onBack = { navController.popBackStack() }) { BodyScreen() } }
                     composable<SleepRoute> { BackBar(Res.string.sleep_title, onBack = { navController.popBackStack() }) { SleepScreen() } }
-                    composable<LoadRoute> { BackBar(Res.string.more_entry_load_recovery, onBack = { navController.popBackStack() }) { LoadScreen() } }
+                    composable<LoadRoute> {
+                        BackBar(Res.string.more_entry_load_recovery, onBack = { navController.popBackStack() }) {
+                            LoadScreen(
+                                onOpenInsights = { navController.navigate(InsightsRoute) },
+                                onOpenActivity = { id -> navController.navigate(ActivityDetailRoute(id)) },
+                            )
+                        }
+                    }
+                    composable<InsightsRoute> {
+                        InsightsScreen(onBack = { navController.popBackStack() })
+                    }
                     composable<RunningPrsRoute> {
                         BackBar(Res.string.more_entry_running_prs, onBack = { navController.popBackStack() }) {
                             RunningPrsScreen(onOpenActivity = { id -> navController.navigate(ActivityDetailRoute(id)) })
@@ -409,7 +420,12 @@ fun MyHealthNavHost(
                             onOpenActivity = { id -> navController.navigate(ActivityDetailRoute(id)) },
                         )
                     }
-                    composable<ZonesRoute> { ZonesScreen(onBack = { navController.popBackStack() }) }
+                    composable<ZonesRoute> {
+                        ZonesScreen(
+                            onBack = { navController.popBackStack() },
+                            onEditZones = { navController.navigate(SettingsRoute) },
+                        )
+                    }
                     composable<WorkoutsRoute> {
                         WorkoutsScreen(
                             onBack = { navController.popBackStack() },

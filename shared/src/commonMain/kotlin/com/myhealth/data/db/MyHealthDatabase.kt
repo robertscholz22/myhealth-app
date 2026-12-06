@@ -66,12 +66,16 @@ import com.myhealth.data.db.entity.ExerciseAliasEntity
 import com.myhealth.data.db.dao.UserExerciseDao
 import com.myhealth.data.db.dao.ShareDao
 import com.myhealth.data.db.dao.AiDao
+import com.myhealth.data.db.dao.BodyCircumferenceDao
+import com.myhealth.data.db.dao.CycleDailyLogDao
 import com.myhealth.data.db.dao.GearDao
 import com.myhealth.data.db.dao.TrainingOverrideDao
 import com.myhealth.data.db.dao.WellnessDao
 import com.myhealth.data.db.entity.AiChangeEntity
 import com.myhealth.data.db.entity.AiConfigEntity
 import com.myhealth.data.db.entity.AiLinkEntity
+import com.myhealth.data.db.entity.BodyCircumferenceEntity
+import com.myhealth.data.db.entity.CycleDailyLogEntity
 import com.myhealth.data.db.entity.DailyWellnessEntity
 import com.myhealth.data.db.entity.GearItemEntity
 import com.myhealth.data.db.entity.TrainingOverrideEntity
@@ -146,8 +150,11 @@ import com.myhealth.data.db.entity.TrainingOverrideEntity
         DailyWellnessEntity::class,
         TrainingOverrideEntity::class,
         GearItemEntity::class,
+        // Plan 06 (DB v19): body circumferences & daily cycle symptom logs
+        BodyCircumferenceEntity::class,
+        CycleDailyLogEntity::class,
     ],
-    version = 18,
+    version = 19,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -214,6 +221,12 @@ abstract class MyHealthDatabase : RoomDatabase() {
 
     /** `gear_item` (Plan 05, DB v18). */
     abstract fun gearDao(): GearDao
+
+    /** `body_circumference` (Plan 06, DB v19). */
+    abstract fun bodyCircumferenceDao(): BodyCircumferenceDao
+
+    /** `cycle_daily_log` (Plan 06, DB v19). */
+    abstract fun cycleDailyLogDao(): CycleDailyLogDao
 
     companion object {
         const val NAME: String = "myhealth.db"

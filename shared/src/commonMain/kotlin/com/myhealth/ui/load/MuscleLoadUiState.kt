@@ -31,9 +31,12 @@ private const val TOP_ROW_COUNT = 3
  * (`mlui01`).
  */
 fun topMuscleLoadRows(state: MuscleLoadState): List<MuscleLoadRow> =
+    allMuscleLoadRows(state).take(TOP_ROW_COUNT)
+
+/** Plan 06: all 16 muscle groups ordered by AU descending, ties broken by enum ordinal. */
+fun allMuscleLoadRows(state: MuscleLoadState): List<MuscleLoadRow> =
     state.byGroup.entries
         .sortedWith(compareByDescending<Map.Entry<MuscleGroup, Double>> { it.value }.thenBy { it.key.ordinal })
-        .take(TOP_ROW_COUNT)
         .map { (group, load) -> MuscleLoadRow(group = group, au = load.roundToInt(), band = state.bandOf(group)) }
 
 /** The band label string, reusing [BodyFigureLegend]'s own fresh/loaded/fatigued swatches text

@@ -6,6 +6,7 @@ import com.myhealth.domain.model.ActivitySource
 import com.myhealth.domain.model.DayType
 import com.myhealth.domain.model.EventType
 import com.myhealth.domain.model.Feedback
+import com.myhealth.domain.model.FlowLevel
 import com.myhealth.domain.model.GoalStatus
 import com.myhealth.domain.model.GoalType
 import com.myhealth.domain.model.ImportKind
@@ -276,6 +277,15 @@ class Converters {
     @TypeConverter
     fun toOverrideKind(value: String): OverrideKind =
         decode(value, OverrideKind.entries.toTypedArray(), OverrideKind.MANUAL_DELOAD)
+
+    // ---- Cycle daily log (Plan 06, DB v19) ---------------------------------------------------
+
+    @TypeConverter
+    fun fromFlowLevel(value: FlowLevel): String = value.name
+
+    @TypeConverter
+    fun toFlowLevel(value: String): FlowLevel =
+        decode(value, FlowLevel.entries.toTypedArray(), FlowLevel.NONE)
 
     // ---- List<String> <-> CSV ----------------------------------------------------------------
 

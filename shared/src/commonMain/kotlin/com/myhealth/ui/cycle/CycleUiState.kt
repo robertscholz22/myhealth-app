@@ -1,7 +1,10 @@
 package com.myhealth.ui.cycle
 
 import com.myhealth.domain.engine.cycle.CycleEngine
+import com.myhealth.domain.engine.cycle.CycleStats
+import com.myhealth.domain.engine.cycle.CycleStatsEngine
 import com.myhealth.domain.model.CycleConfidence
+import com.myhealth.domain.model.CycleDailyLog
 import com.myhealth.domain.model.CycleEntry
 import com.myhealth.domain.model.CycleForecast
 import com.myhealth.domain.model.CyclePhase
@@ -14,8 +17,8 @@ import com.myhealth.ui.common.usText
 import kotlinx.datetime.LocalDate
 import org.jetbrains.compose.resources.StringResource
 
-/** ViewModel state for [CycleScreen] (PLAN §5 P11.3): the current status card, the "Log period
- * start" / "Period ended" dialogs, the history list and the six-cycle forecast. */
+/** ViewModel state for [CycleScreen] (PLAN §5 P11.3 & Plan 06 Task 6.3): status card, daily
+ * symptom log, cycle statistics, entry editing, history list, and six-cycle forecast. */
 data class CycleUiState(
     val isLoading: Boolean = true,
     val trackingEnabled: Boolean = false,
@@ -25,8 +28,14 @@ data class CycleUiState(
     val forecast: CycleForecast = CycleForecast(),
     /** Every logged entry, in no particular order — see [historyRows] for the display order. */
     val history: List<CycleEntry> = emptyList(),
+    /** Plan 06: daily symptom/flow logs. */
+    val dailyLogs: List<CycleDailyLog> = emptyList(),
     val showLogStartDialog: Boolean = false,
     val showPeriodEndedDialog: Boolean = false,
+    /** Plan 06: daily symptoms dialog visibility. */
+    val showDailyLogDialog: Boolean = false,
+    /** Plan 06: non-null when editing a historical period entry. */
+    val editingEntry: CycleEntry? = null,
     /** Entry id awaiting the delete confirmation dialog, or `null`. */
     val pendingDeleteId: Long? = null,
     val message: UiMessage? = null,
@@ -37,6 +46,12 @@ data class CycleUiState(
 
     /** The entry "Period ended" edits: the most recently started one. `null` when there is none. */
     val latestEntry: CycleEntry? get() = history.maxByOrNull { it.periodStartDay }
+
+    /** Today's daily symptom log if any. */
+    val todayLog: CycleDailyLog? get() = dailyLogs.firstOrNull { it.day == today }
+
+    /** Plan 06: aggregate cycle statistics and recurring phase-symptom patterns. */
+    val stats: CycleStats get() = CycleStatsEngine.summarize(history, dailyLogs)
 
     /** History rows, most recent period first — see [historyRows]. */
     val historyRows: List<CycleHistoryRow> get() = historyRows(history)

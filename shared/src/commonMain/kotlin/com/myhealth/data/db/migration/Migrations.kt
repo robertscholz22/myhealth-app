@@ -420,6 +420,29 @@ object Migrations {
     }
 
     /**
+     * v19 (Plan 06): body tape measurements (`body_circumference`) and daily menstrual symptom &
+     * flow logs (`cycle_daily_log`).
+     */
+    private val MIGRATION_18_19 = MigrationStep(18, 19) { db ->
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `body_circumference` (" +
+                "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `day` INTEGER NOT NULL, " +
+                "`waistCm` REAL, `hipsCm` REAL, `chestCm` REAL, `neckCm` REAL, " +
+                "`leftArmCm` REAL, `rightArmCm` REAL, `leftThighCm` REAL, `rightThighCm` REAL, " +
+                "`note` TEXT, `createdAtMillis` INTEGER NOT NULL, `updatedAtMillis` INTEGER NOT NULL)",
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `idx_body_circ_day` ON `body_circumference` (`day`)",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `cycle_daily_log` (" +
+                "`day` INTEGER NOT NULL, `flow` TEXT, `cramps` INTEGER, `energy` INTEGER, " +
+                "`mood` TEXT, `symptomsCsv` TEXT NOT NULL, `bbtCelsius` REAL, `note` TEXT, " +
+                "`updatedAtMillis` INTEGER NOT NULL, PRIMARY KEY(`day`))",
+        )
+    }
+
+    /**
      * Every migration, oldest first. `.addMigrations(*ALL)` is the only call site, in each
      * platform's database builder, so adding a migration never changes it.
      */
@@ -446,6 +469,7 @@ object Migrations {
             MIGRATION_15_16,
             MIGRATION_16_17,
             MIGRATION_17_18,
+            MIGRATION_18_19,
         )
 }
 

@@ -20,10 +20,17 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,6 +46,7 @@ import com.myhealth.domain.engine.load.HrZoneModel
 import com.myhealth.domain.engine.load.PolarisationSplit
 import com.myhealth.domain.engine.running.DanielsPace
 import com.myhealth.domain.model.HrZoneScheme
+import com.myhealth.ui.bike.PowerZonesCard
 import com.myhealth.ui.calendar.displayName
 import com.myhealth.ui.common.EmptyState
 import com.myhealth.ui.common.SCREEN_PADDING
@@ -53,7 +61,11 @@ import com.myhealth.ui.training.formatPaceSecPerKm
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ZonesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun ZonesScreen(
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    onEditZones: (() -> Unit)? = null,
+) {
     val vm = rememberDayVm { graph ->
         ZonesViewModel(
             graph.profileRepo,
@@ -62,6 +74,7 @@ fun ZonesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             graph.healthRepo,
             graph.settings,
             graph.clock,
+            graph.rideBestRepo,
         )
     }
     val state by vm.state.collectAsStateWithLifecycle()
@@ -76,6 +89,13 @@ fun ZonesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.action_back))
                     }
                 },
+                actions = {
+                    if (onEditZones != null) {
+                        TextButton(onClick = onEditZones) {
+                            Text(stringResource(Res.string.zones_edit_action))
+                        }
+                    }
+                },
             )
         },
     ) { innerPadding ->
@@ -83,6 +103,7 @@ fun ZonesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ZonesContent(state: ZonesUiState, modifier: Modifier = Modifier) {
     if (state.isEmpty) {
@@ -93,26 +114,48 @@ internal fun ZonesContent(state: ZonesUiState, modifier: Modifier = Modifier) {
         )
         return
     }
+    var selectedTab by remember { mutableIntStateOf(0) }
+    val showPowerTab = state.powerZones.isNotEmpty()
     LazyColumn(
         modifier = modifier,
         contentPadding = PaddingValues(SCREEN_PADDING),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        val model = state.model
-        if (model != null) {
-            item { SectionCard(title = stringResource(Res.string.zones_section_zones_title)) { ZoneTable(model) } }
+        if (showPowerTab) {
             item {
-                SectionCard(title = stringResource(Res.string.zones_section_paces_title)) {
-                    state.bands.forEach { band -> PaceBandRow(band) }
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    SegmentedButton(
+                        selected = selectedTab == 0,
+                        onClick = { selectedTab = 0 },
+                        shape = SegmentedButtonDefaults.itemShape(0, 2),
+                    ) { Text(stringResource(Res.string.zones_tab_hr)) }
+                    SegmentedButton(
+                        selected = selectedTab == 1,
+                        onClick = { selectedTab = 1 },
+                        shape = SegmentedButtonDefaults.itemShape(1, 2),
+                    ) { Text(stringResource(Res.string.zones_tab_power)) }
                 }
             }
         }
-        item { DanielsPacesCard(state.vdot, state.danielsPaces) }
-        state.polarisation?.let { split ->
-            if (split.totalMinutes > 0.0) item { PolarisationCard(split) }
-        }
-        if (model != null) {
-            item { SessionTargetsCard(state.sessionRows) }
+        if (showPowerTab && selectedTab == 1) {
+            item { PowerZonesCard(state.powerZones) }
+        } else {
+            val model = state.model
+            if (model != null) {
+                item { SectionCard(title = stringResource(Res.string.zones_section_zones_title)) { ZoneTable(model) } }
+                item {
+                    SectionCard(title = stringResource(Res.string.zones_section_paces_title)) {
+                        state.bands.forEach { band -> PaceBandRow(band) }
+                    }
+                }
+            }
+            item { DanielsPacesCard(state.vdot, state.danielsPaces) }
+            state.polarisation?.let { split ->
+                if (split.totalMinutes > 0.0) item { PolarisationCard(split) }
+            }
+            if (model != null) {
+                item { SessionTargetsCard(state.sessionRows) }
+            }
         }
     }
 }

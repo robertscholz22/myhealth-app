@@ -33,6 +33,7 @@ import com.myhealth.ui.common.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.myhealth.domain.model.ActivitySummary
+import com.myhealth.domain.model.CycleDailyLog
 import com.myhealth.domain.model.CycleStatus
 import com.myhealth.domain.model.DailyLoad
 import com.myhealth.domain.model.EventOccurrence
@@ -374,21 +375,53 @@ internal fun LoadSection(load: DailyLoad?, onOpenLoad: () -> Unit = {}) {
 /** The "Cycle" line (PLAN §5 P11.3): phase + day of cycle, "(predicted)" when the day is beyond
  * the last logged cycle. Shown only while tracking is enabled. */
 @Composable
-internal fun CycleSection(status: CycleStatus?, onOpenCycle: () -> Unit = {}) {
+internal fun CycleSection(
+    status: CycleStatus?,
+    dailyLog: CycleDailyLog? = null,
+    onOpenCycle: () -> Unit = {},
+    onLogSymptoms: (() -> Unit)? = null,
+) {
     SectionCard(
         title = stringResource(Res.string.daydetail_section_cycle),
         modifier = Modifier.clickable(onClick = onOpenCycle),
     ) {
         if (status == null) {
             EmptyLine(stringResource(Res.string.cycle_history_empty))
-            return@SectionCard
+        } else {
+            Text(
+                text = stringResource(phaseLabelRes(status.phase)) +
+                    " · " + dayOfCycleLabel(status.dayOfCycle, status.cycleLengthDays) +
+                    if (status.isPredicted) stringResource(Res.string.daydetail_cycle_predicted_suffix) else "",
+                style = MaterialTheme.typography.bodyLarge,
+            )
         }
-        Text(
-            text = stringResource(phaseLabelRes(status.phase)) +
-                " · " + dayOfCycleLabel(status.dayOfCycle, status.cycleLengthDays) +
-                if (status.isPredicted) stringResource(Res.string.daydetail_cycle_predicted_suffix) else "",
-            style = MaterialTheme.typography.bodyLarge,
-        )
+        dailyLog?.let { log ->
+            val parts = buildList {
+                log.flow?.let { add(it.name.lowercase().replaceFirstChar { c -> c.uppercase() }) }
+                log.cramps?.let { add("Cramps $it/3") }
+                log.symptoms.forEach { sym ->
+                    add(sym.name.lowercase().replace('_', ' ').replaceFirstChar { c -> c.uppercase() })
+                }
+            }
+            if (parts.isNotEmpty()) {
+                Text(
+                    text = parts.joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        if (onLogSymptoms != null) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = onLogSymptoms) {
+                    Text(
+                        stringResource(
+                            if (dailyLog == null) Res.string.cycle_symptoms_log_btn else Res.string.cycle_symptoms_update_btn,
+                        ),
+                    )
+                }
+            }
+        }
     }
 }
 

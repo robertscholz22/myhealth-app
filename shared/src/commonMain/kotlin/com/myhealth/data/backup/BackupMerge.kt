@@ -70,6 +70,12 @@ internal class BackupMerge(private val dao: BackupDao) {
         written += mergeKeyed(file.aiConfig, existing.aiConfig, { it.id }, dao::insertAiConfig)
         written += mergeKeyed(file.aiChange.map { it.copy(id = 0L) }, existing.aiChange, { it.opId }, dao::insertAiChange)
         written += mergeKeyed(file.dailyWellness, existing.dailyWellness, { it.day }, dao::insertDailyWellness)
+        written += mergeKeyed(file.cycleDailyLog, existing.cycleDailyLog, { it.day }, dao::insertCycleDailyLog)
+        written += mergeRoot(
+            file.bodyCircumference, existing.bodyCircumference, { it.id },
+            { "${it.day}|${it.waistCm}|${it.hipsCm}|${it.chestCm}" },
+            { it.copy(id = 0L) }, dao::insertBodyCircumference,
+        ).inserted
 
         val gear = mergeRoot(
             file.gearItem, existing.gearItem, { it.id },
