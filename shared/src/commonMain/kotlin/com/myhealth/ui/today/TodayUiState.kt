@@ -8,12 +8,15 @@ import com.myhealth.domain.model.BodyMeasurement
 import com.myhealth.domain.model.CycleStatus
 import com.myhealth.domain.model.DailyHealthSummary
 import com.myhealth.domain.model.DailyLoad
+import com.myhealth.domain.model.EventOccurrence
 import com.myhealth.domain.model.MacroTotals
+import com.myhealth.domain.model.MealSlot
 import com.myhealth.domain.model.NutritionTarget
 import com.myhealth.domain.model.PlannedSession
 import com.myhealth.domain.model.SleepRecord
 import com.myhealth.domain.model.SuggestedSession
 import com.myhealth.ui.body.weightDeltaToGoalKg
+import com.myhealth.ui.common.UiMessage
 import com.myhealth.ui.common.fmtDecimal
 import com.myhealth.ui.common.fmtKg
 import com.myhealth.ui.common.usText
@@ -65,6 +68,15 @@ data class TodayUiState(
     /** Today's per-muscle-group load (§3.12.4, P14.8) — only its `lowerBody`/`upperBody` bands
      * back the load card's chip; `null` before the first activity or without a strength repo. */
     val muscleLoad: MuscleLoadState? = null,
+    /** Plan 02: today's fixed calendar events (matches, races, trainings). */
+    val todayEvents: List<EventOccurrence> = emptyList(),
+    /** Plan 02: nearest key event in the next 48 hours (tomorrow or the day after). */
+    val upcomingKeyEvent: EventOccurrence? = null,
+    /** Plan 02: today's logged water total in ml. */
+    val waterMl: Int = 0,
+    /** Plan 02: inline "+ Weight" dialog state & one-shot snackbar message. */
+    val showQuickWeightDialog: Boolean = false,
+    val message: UiMessage? = null,
 ) {
     val weightChipText: String? get() = weightChipLabel(latestWeight?.weightKg, goalWeightKg)
 
@@ -72,7 +84,14 @@ data class TodayUiState(
     val topRecoveryFlag: String? get() = latestLoad?.flags?.firstOrNull()
 
     /** True when the plan card has something concrete to show rather than an invitation. */
-    val hasPlanToday: Boolean get() = plannedToday.isNotEmpty() || suggestedToday != null
+    val hasPlanToday: Boolean get() = plannedToday.isNotEmpty() || suggestedToday != null || todayEvents.isNotEmpty()
+
+    /** True when the Daily Vitals & Activity card has at least one value worth displaying. */
+    val hasVitals: Boolean
+        get() = waterMl > 0 ||
+            healthSummary?.steps != null ||
+            healthSummary?.activeEnergyKcal != null ||
+            healthSummary?.restingHr != null
 }
 
 /** A stable per-proposal key (there is no `LinkProposal.id`) for VM-only dismissal tracking. */
@@ -111,4 +130,13 @@ fun weightChipLabel(latestWeightKg: Double?, goalWeightKg: Double?): String? {
     val sign = if (delta > 0) "+" else "-"
     val magnitude = fmtDecimal(abs(delta), 1)
     return "$base ($sign$magnitude kg to goal)"
+}
+
+/** Plan 02: picks the most natural meal slot for a 1-tap "+ Food" action from Today. */
+fun defaultSlotForMinuteOfDay(minuteOfDay: Int): MealSlot = when {
+    minuteOfDay < 10 * 60 + 30 -> MealSlot.BREAKFAST
+    minuteOfDay < 14 * 60 + 30 -> MealSlot.LUNCH
+    minuteOfDay < 17 * 60 + 30 -> MealSlot.AFTERNOON_SNACK
+    minuteOfDay < 21 * 60 -> MealSlot.DINNER
+    else -> MealSlot.EVENING_SNACK
 }

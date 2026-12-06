@@ -1596,4 +1596,29 @@
     <string name="daydetail_action_add_event">Add</string>
     <string name="daydetail_action_add_session">Add</string>
     <string name="daydetail_action_open_diary">Diary</string>
+    <!-- Plan 02: Today command center & grouped More navigation -->
+    <string name="today_quick_water">+250 ml</string>
+    <string name="today_quick_food">+ Food</string>
+    <string name="today_quick_weight">+ Weight</string>
+    <string name="today_quick_workout">Workout</string>
+    <string name="today_water_logged_msg">Added 250 ml water.</string>
+    <string name="today_weight_logged_msg">Weight logged.</string>
+    <string name="today_vitals_title">Daily activity &amp; vitals</string>
+    <string name="today_vitals_steps">Steps</string>
+    <string name="today_vitals_active_kcal">Active</string>
+    <string name="today_vitals_water">Water</string>
+    <string name="today_vitals_resting_hr">Resting HR</string>
+    <string name="today_events_heading">Calendar</string>
+    <string name="today_key_event_tomorrow">Tomorrow · %1$s</string>
+    <string name="today_key_event_in_two_days">In 2 days · %1$s</string>
+    <string name="more_section_training">Training &amp; performance</string>
+    <string name="more_section_health">Health &amp; body</string>
+    <string name="more_section_nutrition">Nutrition library</string>
+    <string name="more_section_connected">Connected &amp; sharing</string>
+    <string name="more_section_data">Data &amp; app</string>
+    <string name="more_status_connected">Connected</string>
+    <string name="more_status_not_connected">Not connected</string>
+    <string name="more_status_needs_permission">Needs permission</string>
+    <string name="more_status_calendars_active">%1$d calendars active</string>
+    <string name="more_status_calendar_one_active">1 calendar active</string>
 </resources>

@@ -22,6 +22,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.myhealth.domain.engine.load.HrZoneModel
+import com.myhealth.domain.model.EventOccurrence
 import com.myhealth.domain.model.Intensity
 import com.myhealth.domain.model.PlannedSession
 import com.myhealth.domain.model.PlannedStatus
@@ -29,6 +30,7 @@ import com.myhealth.domain.model.SessionType
 import com.myhealth.domain.model.SportType
 import com.myhealth.domain.model.SuggestedSession
 import com.myhealth.ui.calendar.displayName
+import com.myhealth.ui.calendar.formatMinuteOfDay
 import com.myhealth.ui.common.SectionCard
 import com.myhealth.ui.common.SportIcon
 import com.myhealth.ui.theme.MyHealthTheme
@@ -66,6 +68,11 @@ fun TodayPlanCard(
     modifier: Modifier = Modifier,
     /** P30: a tap on a planned row opens its session screen. */
     onOpenSession: (Long) -> Unit = {},
+    /** Plan 02: today's calendar events and nearest key event in the next 48 hours. */
+    todayEvents: List<EventOccurrence> = emptyList(),
+    upcomingKeyEvent: EventOccurrence? = null,
+    todayEpochDay: Long = 0L,
+    onEditEvent: (eventId: Long, occurrenceDay: Long) -> Unit = { _, _ -> },
 ) {
     SectionCard(
         title = stringResource(Res.string.today_plan_title),
@@ -73,10 +80,33 @@ fun TodayPlanCard(
         action = { TextButton(onClick = onOpenTraining) { Text(stringResource(Res.string.today_plan_action)) } },
     ) {
         if (isStale) StaleSuggestionsHint(onRegenerate = onOpenTraining)
+        if (upcomingKeyEvent != null && todayEpochDay > 0L) {
+            val daysAhead = upcomingKeyEvent.occurrenceDay - todayEpochDay
+            val label = when (daysAhead) {
+                1L -> stringResource(Res.string.today_key_event_tomorrow, upcomingKeyEvent.effectiveTitle)
+                2L -> stringResource(Res.string.today_key_event_in_two_days, upcomingKeyEvent.effectiveTitle)
+                else -> null
+            }
+            if (label != null) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.clickable {
+                        onEditEvent(upcomingKeyEvent.eventId, upcomingKeyEvent.occurrenceDay)
+                    },
+                )
+            }
+        }
+        if (todayEvents.isNotEmpty()) {
+            todayEvents.forEach { occurrence ->
+                TodayEventRow(occurrence) { onEditEvent(occurrence.eventId, occurrence.occurrenceDay) }
+            }
+        }
         when {
             planned.isNotEmpty() -> planned.forEach { PlannedRow(it, hrZoneModel, onMarkDone, it.workoutId?.let(videoWorkouts::get), onOpenSession) }
             suggested != null -> SuggestedRow(suggested, hrZoneModel, onReviewSuggestions, suggested.workoutId?.let(videoWorkouts::get))
-            else -> {
+            todayEvents.isEmpty() -> {
                 Text(
                     text = stringResource(Res.string.today_plan_empty),
                     style = MaterialTheme.typography.bodyMedium,
@@ -85,6 +115,36 @@ fun TodayPlanCard(
                     Text(stringResource(Res.string.training_generate_suggestions))
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun TodayEventRow(occurrence: EventOccurrence, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                AssistChip(onClick = onClick, label = { Text(occurrence.type.displayName()) })
+                Text(
+                    text = formatMinuteOfDay(occurrence.effectiveStartMinuteOfDay)
+                        ?: stringResource(Res.string.daydetail_all_day),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(
+                text = occurrence.effectiveTitle,
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

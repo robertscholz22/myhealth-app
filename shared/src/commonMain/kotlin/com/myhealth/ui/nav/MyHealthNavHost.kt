@@ -159,6 +159,9 @@ fun MyHealthNavHost(
                             onOpenSleep = { navController.navigate(SleepRoute) },
                             onOpenIntegrations = { navController.navigate(IntegrationsRoute) },
                             onOpenSession = { id, finish -> navController.navigate(PlannedSessionRoute(id = id, finish = finish)) },
+                            onQuickAddFood = { day, slot -> navController.navigate(AddFoodRoute(epochDay = day, slot = slot.name)) },
+                            onOpenWorkouts = { navController.navigate(WorkoutsRoute) },
+                            onEditEvent = { id, day -> navController.navigate(EventEditRoute(id = id, epochDay = day)) },
                         )
                     }
                     composable<CalendarRoute> {

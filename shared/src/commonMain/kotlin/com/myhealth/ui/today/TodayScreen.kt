@@ -9,14 +9,27 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.MonitorWeight
+import androidx.compose.material.icons.filled.Restaurant
+import androidx.compose.material.icons.filled.WaterDrop
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,7 +48,9 @@ import com.myhealth.domain.model.ActivitySource
 import com.myhealth.domain.model.ActivitySummary
 import com.myhealth.domain.model.LoadMethod
 import com.myhealth.domain.model.MacroTotals
+import com.myhealth.domain.model.MealSlot
 import com.myhealth.domain.model.NutritionTarget
+import com.myhealth.domain.model.PlannedStatus
 import com.myhealth.domain.model.SleepRecord
 import com.myhealth.domain.model.SportGroup
 import com.myhealth.domain.model.SportType
@@ -46,8 +61,10 @@ import com.myhealth.ui.nutrition.NO_TARGET_MESSAGE
 import com.myhealth.ui.nutrition.energyFraction
 import com.myhealth.ui.nutrition.remainingLabel
 import com.myhealth.ui.nutrition.roundHalfUp
+import com.myhealth.ui.nutrition.waterLabel
 import com.myhealth.ui.common.EmptyState
 import com.myhealth.ui.common.ErrorBanner
+import com.myhealth.ui.common.NumberField
 import com.myhealth.ui.common.SectionCard
 import com.myhealth.ui.common.SportIcon
 import com.myhealth.ui.common.SCREEN_PADDING
@@ -72,6 +89,10 @@ fun TodayScreen(
     onOpenIntegrations: () -> Unit = {},
     /** P30: a planned session's screen; `finish` opens its Finish sheet at once (Done on a workout). */
     onOpenSession: (id: Long, finish: Boolean) -> Unit = { _, _ -> },
+    /** Plan 02: quick-action & calendar event routes from Today. */
+    onQuickAddFood: (epochDay: Long, slot: MealSlot) -> Unit = { _, _ -> },
+    onOpenWorkouts: () -> Unit = {},
+    onEditEvent: (eventId: Long, occurrenceDay: Long) -> Unit = { _, _ -> },
 ) {
     val vm = rememberDayVm { graph ->
         TodayViewModel(
@@ -94,29 +115,59 @@ fun TodayScreen(
         )
     }
     val state by vm.state.collectAsStateWithLifecycle()
-    TodayContent(
-        state = state,
-        onSyncNow = vm::syncNow,
-        onOpenActivity = onOpenActivity,
-        onOpenDay = onOpenDay,
-        onOpenNutrition = onOpenNutrition,
-        onOpenLoad = onOpenLoad,
-        onAcceptSuggestion = vm::acceptSuggestion,
-        onDismissSuggestion = vm::dismissSuggestion,
-        onMarkPlannedDone = { id ->
-            // P30: a workout's sets (or a video's minutes) are logged on its session screen.
-            val session = state.plannedToday.firstOrNull { it.id == id }
-            if (session?.workoutId != null) onOpenSession(id, true) else vm.markPlannedDone(id)
-        },
-        onOpenSession = { id -> onOpenSession(id, false) },
-        onOpenTraining = onOpenTraining,
-        onReviewSuggestions = onReviewSuggestions,
-        onOpenCycle = onOpenCycle,
-        onOpenBody = onOpenBody,
-        onOpenSleep = onOpenSleep,
-        onOpenIntegrations = onOpenIntegrations,
+    val snackbar = remember { SnackbarHostState() }
+
+    LaunchedEffect(state.message) {
+        state.message?.let {
+            snackbar.showSnackbar(it.resolveText())
+            vm.consumeMessage()
+        }
+    }
+
+    Scaffold(
         modifier = modifier,
-    )
+        snackbarHost = { SnackbarHost(snackbar) },
+    ) { innerPadding ->
+        TodayContent(
+            state = state,
+            onSyncNow = vm::syncNow,
+            onOpenActivity = onOpenActivity,
+            onOpenDay = onOpenDay,
+            onOpenNutrition = onOpenNutrition,
+            onOpenLoad = onOpenLoad,
+            onAcceptSuggestion = vm::acceptSuggestion,
+            onDismissSuggestion = vm::dismissSuggestion,
+            onMarkPlannedDone = { id ->
+                // P30: a workout's sets (or a video's minutes) are logged on its session screen.
+                val session = state.plannedToday.firstOrNull { it.id == id }
+                if (session?.workoutId != null) onOpenSession(id, true) else vm.markPlannedDone(id)
+            },
+            onOpenSession = { id -> onOpenSession(id, false) },
+            onOpenTraining = onOpenTraining,
+            onReviewSuggestions = onReviewSuggestions,
+            onOpenCycle = onOpenCycle,
+            onOpenBody = onOpenBody,
+            onOpenSleep = onOpenSleep,
+            onOpenIntegrations = onOpenIntegrations,
+            onQuickWater = { vm.quickAddWater() },
+            onQuickFood = { onQuickAddFood(state.day, defaultSlotForMinuteOfDay(vm.currentMinuteOfDay())) },
+            onQuickWeight = vm::openQuickWeight,
+            onQuickWorkout = {
+                val active = state.plannedToday.firstOrNull { it.status == PlannedStatus.PLANNED }
+                if (active != null) onOpenSession(active.id, false) else onOpenWorkouts()
+            },
+            onEditEvent = onEditEvent,
+            modifier = Modifier.fillMaxSize().padding(innerPadding),
+        )
+    }
+
+    if (state.showQuickWeightDialog) {
+        QuickWeightDialog(
+            initialWeightKg = state.latestWeight?.weightKg,
+            onDismiss = vm::dismissQuickWeight,
+            onSave = vm::quickLogWeight,
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -139,6 +190,11 @@ internal fun TodayContent(
     onOpenSleep: () -> Unit = {},
     onOpenIntegrations: () -> Unit = {},
     onOpenSession: (Long) -> Unit = {},
+    onQuickWater: () -> Unit = {},
+    onQuickFood: () -> Unit = {},
+    onQuickWeight: () -> Unit = {},
+    onQuickWorkout: () -> Unit = {},
+    onEditEvent: (Long, Long) -> Unit = { _, _ -> },
 ) {
     // P8.6 — pull down anywhere on Today to run the same sync as the banner's "Sync now".
     PullToRefreshBox(
@@ -163,6 +219,11 @@ internal fun TodayContent(
             onOpenSleep = onOpenSleep,
             onOpenIntegrations = onOpenIntegrations,
             onOpenSession = onOpenSession,
+            onQuickWater = onQuickWater,
+            onQuickFood = onQuickFood,
+            onQuickWeight = onQuickWeight,
+            onQuickWorkout = onQuickWorkout,
+            onEditEvent = onEditEvent,
         )
     }
 }
@@ -186,6 +247,11 @@ private fun TodayList(
     onOpenSleep: () -> Unit = {},
     onOpenIntegrations: () -> Unit = {},
     onOpenSession: (Long) -> Unit = {},
+    onQuickWater: () -> Unit = {},
+    onQuickFood: () -> Unit = {},
+    onQuickWeight: () -> Unit = {},
+    onQuickWorkout: () -> Unit = {},
+    onEditEvent: (Long, Long) -> Unit = { _, _ -> },
 ) {
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -193,10 +259,10 @@ private fun TodayList(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item { SyncStatusBanner(state, onSyncNow, onOpenIntegrations) }
+        item { QuickActionsRow(onQuickWater, onQuickFood, onQuickWeight, onQuickWorkout) }
         if (state.linkSuggestions.isNotEmpty()) {
             item { SuggestedLinksCard(state.linkSuggestions, onAcceptSuggestion, onDismissSuggestion) }
         }
-        item { NutritionCard(state.target, state.intake, onOpenNutrition) }
         item {
             TodayPlanCard(
                 planned = state.plannedToday,
@@ -208,7 +274,15 @@ private fun TodayList(
                 onOpenSession = onOpenSession,
                 onReviewSuggestions = onReviewSuggestions,
                 onOpenTraining = onOpenTraining,
+                todayEvents = state.todayEvents,
+                upcomingKeyEvent = state.upcomingKeyEvent,
+                todayEpochDay = state.day,
+                onEditEvent = onEditEvent,
             )
+        }
+        item { NutritionCard(state.target, state.intake, onOpenNutrition) }
+        if (state.hasVitals) {
+            item { DailyVitalsCard(state, onOpenNutrition, onOpenBody) }
         }
         item { RecoveryCard(state.latestLoad, state.topRecoveryFlag, onOpenLoad) }
         item { LoadCard(state.latestLoad, state.weeklyTrimp, state.muscleLoad, onOpenLoad) }
@@ -220,6 +294,125 @@ private fun TodayList(
         item { BodyChip(state.weightChipText, onOpenBody) }
         item { SleepTile(state.sleep, state.day, onOpenSleep) }
     }
+}
+
+@Composable
+private fun QuickActionsRow(
+    onWater: () -> Unit,
+    onFood: () -> Unit,
+    onWeight: () -> Unit,
+    onWorkout: () -> Unit,
+) {
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        item {
+            AssistChip(
+                onClick = onWater,
+                label = { Text(stringResource(Res.string.today_quick_water)) },
+                leadingIcon = { Icon(Icons.Filled.WaterDrop, contentDescription = null) },
+            )
+        }
+        item {
+            AssistChip(
+                onClick = onFood,
+                label = { Text(stringResource(Res.string.today_quick_food)) },
+                leadingIcon = { Icon(Icons.Filled.Restaurant, contentDescription = null) },
+            )
+        }
+        item {
+            AssistChip(
+                onClick = onWeight,
+                label = { Text(stringResource(Res.string.today_quick_weight)) },
+                leadingIcon = { Icon(Icons.Filled.MonitorWeight, contentDescription = null) },
+            )
+        }
+        item {
+            AssistChip(
+                onClick = onWorkout,
+                label = { Text(stringResource(Res.string.today_quick_workout)) },
+                leadingIcon = { Icon(Icons.Filled.FitnessCenter, contentDescription = null) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun DailyVitalsCard(
+    state: TodayUiState,
+    onOpenNutrition: () -> Unit,
+    onOpenBody: () -> Unit,
+) {
+    SectionCard(
+        title = stringResource(Res.string.today_vitals_title),
+        modifier = Modifier.clickable(onClick = onOpenBody),
+    ) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            state.healthSummary?.steps?.let { steps ->
+                StatTile(label = stringResource(Res.string.today_vitals_steps), value = steps.toString())
+            }
+            state.healthSummary?.activeEnergyKcal?.let { active ->
+                StatTile(
+                    label = stringResource(Res.string.today_vitals_active_kcal),
+                    value = fmtDecimal(active, 0),
+                    unit = "kcal",
+                )
+            }
+            if (state.waterMl > 0 || state.target != null) {
+                Column(modifier = Modifier.clickable(onClick = onOpenNutrition)) {
+                    StatTile(
+                        label = stringResource(Res.string.today_vitals_water),
+                        value = waterLabel(state.target, state.waterMl),
+                    )
+                }
+            }
+            state.healthSummary?.restingHr?.let { rhr ->
+                StatTile(label = stringResource(Res.string.today_vitals_resting_hr), value = rhr.toString(), unit = "bpm")
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickWeightDialog(
+    initialWeightKg: Double?,
+    onDismiss: () -> Unit,
+    onSave: (Double, Double?) -> Unit,
+) {
+    var weightKg by remember(initialWeightKg) { mutableStateOf(initialWeightKg) }
+    var bodyFatPercent by remember { mutableStateOf<Double?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(Res.string.body_log_weight_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                NumberField(
+                    label = stringResource(Res.string.body_weight_field),
+                    value = weightKg,
+                    onValueChange = { weightKg = it },
+                    suffix = "kg",
+                    decimals = 1,
+                    min = 30.0,
+                    max = 250.0,
+                )
+                NumberField(
+                    label = stringResource(Res.string.body_body_fat_field),
+                    value = bodyFatPercent,
+                    onValueChange = { bodyFatPercent = it },
+                    suffix = "%",
+                    decimals = 1,
+                    min = 3.0,
+                    max = 60.0,
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { weightKg?.let { onSave(it, bodyFatPercent) } },
+                enabled = weightKg != null && weightKg!! in 30.0..250.0,
+            ) { Text(stringResource(Res.string.action_save)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.action_cancel)) } },
+    )
 }
 
 /** "Suggested links" card (§4.2 Today, P3.7): shown when ≥ 1 undismissed proposal has

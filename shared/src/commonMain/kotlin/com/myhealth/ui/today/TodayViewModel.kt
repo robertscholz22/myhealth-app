@@ -9,11 +9,14 @@ import com.myhealth.domain.engine.calendar.EventActivityLinker
 import com.myhealth.domain.engine.calendar.LinkProposal
 import com.myhealth.domain.engine.strength.MuscleLoadEngine
 import com.myhealth.domain.engine.strength.MuscleLoadState
+import com.myhealth.domain.model.ActivitySource
 import com.myhealth.domain.model.ActivitySummary
 import com.myhealth.domain.model.BodyMeasurement
 import com.myhealth.domain.model.CycleStatus
 import com.myhealth.domain.model.DailyHealthSummary
 import com.myhealth.domain.model.DailyLoad
+import com.myhealth.domain.model.EventOccurrence
+import com.myhealth.domain.model.EventType
 import com.myhealth.domain.model.LinkMethod
 import com.myhealth.domain.model.MacroTotals
 import com.myhealth.domain.model.NutritionTarget
@@ -24,6 +27,11 @@ import com.myhealth.domain.model.SleepRecord
 import com.myhealth.domain.model.SuggestedSession
 import com.myhealth.domain.model.SuggestionStatus
 import com.myhealth.domain.model.SyncState
+import com.myhealth.resources.*
+import com.myhealth.ui.common.UiMessage
+import kotlin.time.Instant
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
 import com.myhealth.domain.repository.ActivityRepository
 import com.myhealth.domain.repository.BodyRepository
 import com.myhealth.domain.repository.CalendarRepository
@@ -75,7 +83,15 @@ private data class TodaySyncData(
 )
 
 /** Today's nutrition card (P4.12): the day's snapshot target against what has been logged. */
-private data class TodayNutrition(val target: NutritionTarget?, val intake: MacroTotals)
+private data class TodayNutrition(val target: NutritionTarget?, val intake: MacroTotals, val waterMl: Int = 0)
+
+/** Plan 02: today's events, nearest key event in the next 48h, and quick-action UI flags. */
+private data class TodayExtras(
+    val todayEvents: List<EventOccurrence> = emptyList(),
+    val upcomingKeyEvent: EventOccurrence? = null,
+    val showQuickWeightDialog: Boolean = false,
+    val message: UiMessage? = null,
+)
 
 /** Today's recovery + load cards (P5.8): the latest cached `daily_load` row and the last 7 days'
  * summed TRIMP (`daily_load` has no rolling-weekly column of its own). */
@@ -118,7 +134,7 @@ private const val WEEKLY_TRIMP_WINDOW_DAYS = 7L
  */
 class TodayViewModel(
     activityRepo: ActivityRepository,
-    bodyRepo: BodyRepository,
+    private val bodyRepo: BodyRepository,
     profileRepo: ProfileRepository,
     healthRepo: HealthRepository,
     mealRepo: MealRepository,
@@ -131,7 +147,7 @@ class TodayViewModel(
     private val suggestionRepo: SuggestionRepository,
     private val cycleRepo: CycleRepository,
     private val strengthRepo: StrengthRepository,
-    clock: PlatformClock,
+    private val clock: PlatformClock,
     private val settingsRepo: SettingsRepository? = null,
 ) : ViewModel() {
 
@@ -206,7 +222,23 @@ class TodayViewModel(
     private val nutrition = combine(
         nutritionRepo.observeTarget(today),
         mealRepo.observeDay(today),
-    ) { target, logs -> TodayNutrition(target, intakeOf(logs)) }
+        nutritionRepo.observeWaterTotalMl(today),
+    ) { target, logs, waterMl -> TodayNutrition(target, intakeOf(logs), waterMl) }
+
+    private val showQuickWeightDialog = MutableStateFlow(false)
+    private val quickMessage = MutableStateFlow<UiMessage?>(null)
+
+    private val calendarWindow = calendarRepo.observeRange(today, today + 2)
+
+    private val extras = combine(calendarWindow, showQuickWeightDialog, quickMessage) { days, showWeight, msg ->
+        val todayEvents = days[today]?.events.orEmpty()
+        val upcomingKey = days.values
+            .filter { it.day > today }
+            .sortedBy { it.day }
+            .flatMap { it.events }
+            .firstOrNull { it.isKeyEvent || it.type == EventType.SOCCER_MATCH || it.type == EventType.RACE }
+        TodayExtras(todayEvents, upcomingKey, showWeight, msg)
+    }
 
     private val syncData = combine(
         healthRepo.observeLatestSleep(),
@@ -276,8 +308,8 @@ class TodayViewModel(
     }
 
     val state: StateFlow<TodayUiState> = combine(
-        coreAndSync, load, plan, combine(muscleLoad, zoneModel) { m, z -> m to z },
-    ) { cs, l, p, mz ->
+        coreAndSync, load, plan, combine(muscleLoad, zoneModel) { m, z -> m to z }, extras,
+    ) { cs, l, p, mz, ex ->
         val m = mz.first
         TodayUiState(
             isLoading = false,
@@ -305,11 +337,63 @@ class TodayViewModel(
             cycleStatus = cs.cycle.status,
             hrZoneModel = mz.second,
             muscleLoad = m,
+            todayEvents = ex.todayEvents,
+            upcomingKeyEvent = ex.upcomingKeyEvent,
+            waterMl = cs.food.waterMl,
+            showQuickWeightDialog = ex.showQuickWeightDialog,
+            message = ex.message,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayUiState())
 
     fun syncNow() {
         syncScheduler.syncNow()
+    }
+
+    /** Plan 02: current local minute of day for choosing a sensible "+ Food" meal slot. */
+    fun currentMinuteOfDay(): Int {
+        val local = Instant.fromEpochMilliseconds(clock.millis()).toLocalDateTime(TimeZone.currentSystemDefault())
+        return local.hour * 60 + local.minute
+    }
+
+    /** Plan 02: 1-tap "+250 ml" water logging directly from Today. */
+    fun quickAddWater(ml: Int = 250) {
+        viewModelScope.launch {
+            nutritionRepo.addWater(today, ml, currentMinuteOfDay())
+            quickMessage.value = UiMessage.of(Res.string.today_water_logged_msg)
+        }
+    }
+
+    fun openQuickWeight() {
+        showQuickWeightDialog.value = true
+    }
+
+    fun dismissQuickWeight() {
+        showQuickWeightDialog.value = false
+    }
+
+    /** Plan 02: quick weight entry directly from Today without leaving the dashboard. */
+    fun quickLogWeight(weightKg: Double, bodyFatPercent: Double?) {
+        viewModelScope.launch {
+            bodyRepo.insert(
+                BodyMeasurement(
+                    measuredAtMillis = clock.millis(),
+                    day = today,
+                    weightKg = weightKg,
+                    bodyFatPercent = bodyFatPercent,
+                    muscleMassKg = null,
+                    boneMassKg = null,
+                    bodyWaterPercent = null,
+                    source = ActivitySource.MANUAL,
+                ),
+            )
+            showQuickWeightDialog.value = false
+            syncScheduler.requestTargetRecompute()
+            quickMessage.value = UiMessage.of(Res.string.today_weight_logged_msg)
+        }
+    }
+
+    fun consumeMessage() {
+        quickMessage.value = null
     }
 
     /** "Done" on the plan card (§4.2 Today, section 2). */

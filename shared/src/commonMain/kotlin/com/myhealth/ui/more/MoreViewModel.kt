@@ -2,15 +2,79 @@ package com.myhealth.ui.more
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.myhealth.data.time.PlatformClock
+import com.myhealth.data.time.today
+import com.myhealth.domain.model.CalendarImportConfig
+import com.myhealth.domain.repository.AiPlanningRepository
 import com.myhealth.domain.repository.CycleRepository
+import com.myhealth.domain.repository.SettingsRepository
+import com.myhealth.domain.repository.ShareRepository
+import com.myhealth.domain.repository.SyncStateRepository
+import com.myhealth.ui.today.lastSyncedLabel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.datetime.TimeZone
+import kotlinx.serialization.json.Json
 
-/** Backs [MoreScreen] (§4.1): the only dynamic bit of the navigation hub is whether the
- * cycle-tracker entry is shown, gated by [CycleRepository.isTrackingEnabled] (PLAN §5 P11.3). */
-class MoreViewModel(cycleRepo: CycleRepository) : ViewModel() {
+/** Live status badges for the Connected & Sharing section of [MoreScreen] (Plan 02). */
+data class MoreUiState(
+    val cycleTrackingEnabled: Boolean = false,
+    val healthSyncSubtitle: String? = null,
+    val healthSyncNeedsPermission: Boolean = false,
+    val aiConnected: Boolean = false,
+    val shareConnected: Boolean = false,
+    val activeCalendarsCount: Int = 0,
+)
 
-    val cycleTrackingEnabled: StateFlow<Boolean> =
-        cycleRepo.isTrackingEnabled().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+/** Backs [MoreScreen] (§4.1 / Plan 02): cycle visibility + live status subtitles. */
+class MoreViewModel(
+    cycleRepo: CycleRepository,
+    syncStateRepo: SyncStateRepository? = null,
+    aiPlanning: AiPlanningRepository? = null,
+    shareRepo: ShareRepository? = null,
+    settingsRepo: SettingsRepository? = null,
+    clock: PlatformClock? = null,
+) : ViewModel() {
+
+    val state: StateFlow<MoreUiState> = combine(
+        cycleRepo.isTrackingEnabled(),
+        syncStateRepo?.observeAll() ?: flowOf(emptyList()),
+        aiPlanning?.setup ?: flowOf(null),
+        shareRepo?.setup ?: flowOf(null),
+        settingsRepo?.settings ?: flowOf(null),
+    ) { cycleEnabled, syncStates, aiSetup, shareSetup, settings ->
+        val lastSuccess = syncStates.mapNotNull { it.lastSuccessAtMillis }.maxOrNull()
+        val lastError = syncStates.firstOrNull { st ->
+            st.lastError != null && (st.lastErrorAtMillis ?: 0L) > (st.lastSuccessAtMillis ?: 0L)
+        }?.lastError
+        val needsPerm = lastError?.contains("permission", ignoreCase = true) == true
+        val today = clock?.today()?.toEpochDays()
+        val healthSubtitle = if (lastSuccess != null) {
+            lastSyncedLabel(lastSuccess, TimeZone.currentSystemDefault(), today)
+        } else {
+            null
+        }
+        val calendarCount = settings?.calendarImportJson
+            ?.takeIf { it.isNotBlank() }
+            ?.let { raw -> runCatching { JSON.decodeFromString<CalendarImportConfig>(raw) }.getOrNull() }
+            ?.calendars
+            ?.size
+            ?: 0
+
+        MoreUiState(
+            cycleTrackingEnabled = cycleEnabled,
+            healthSyncSubtitle = healthSubtitle,
+            healthSyncNeedsPermission = needsPerm,
+            aiConnected = aiSetup != null,
+            shareConnected = shareSetup != null,
+            activeCalendarsCount = calendarCount,
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MoreUiState())
+
+    private companion object {
+        val JSON = Json { ignoreUnknownKeys = true }
+    }
 }
