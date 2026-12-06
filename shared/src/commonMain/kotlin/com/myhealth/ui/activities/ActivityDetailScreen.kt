@@ -69,7 +69,12 @@ import kotlinx.datetime.toLocalDateTime
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ActivityDetailScreen(id: Long, onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun ActivityDetailScreen(
+    id: Long,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    onOpenGear: (() -> Unit)? = null,
+) {
     val vm = rememberVm { graph ->
         ActivityDetailViewModel(
             id,
@@ -134,6 +139,7 @@ fun ActivityDetailScreen(id: Long, onBack: () -> Unit, modifier: Modifier = Modi
             onExportGpx = shareText,
             onSaveSoccerStats = vm::saveSoccerStats,
             onSelectGear = vm::setGear,
+            onOpenGear = onOpenGear,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
@@ -178,6 +184,7 @@ internal fun ActivityDetailBody(
     onExportGpx: (String) -> Unit = {},
     onSaveSoccerStats: (SoccerMatchStats) -> Unit = {},
     onSelectGear: (Long?) -> Unit = {},
+    onOpenGear: (() -> Unit)? = null,
 ) {
     val activity = state.activity
     if (activity == null) {
@@ -237,12 +244,13 @@ internal fun ActivityDetailBody(
         if (activity.sportType == SportType.SOCCER_MATCH || activity.sportType == SportType.SOCCER_TRAINING) {
             item { SoccerStatsCard(initial = state.soccerStats, onSave = onSaveSoccerStats) }
         }
-        if (state.gearItems.isNotEmpty()) {
+        if (state.gearItems.isNotEmpty() || onOpenGear != null) {
             item {
                 ActivityGearCard(
                     gearItems = state.gearItems,
                     selectedGearId = activity.gearId,
                     onSelectGear = onSelectGear,
+                    onOpenGear = onOpenGear,
                 )
             }
         }
@@ -536,21 +544,29 @@ private fun ActivityGearCard(
     gearItems: List<GearItem>,
     selectedGearId: Long?,
     onSelectGear: (Long?) -> Unit,
+    onOpenGear: (() -> Unit)? = null,
 ) {
     val noneLabel = stringResource(Res.string.activity_gear_none)
     val options: List<Long?> = listOf(null) + gearItems.map { it.id }
     SectionCard(title = stringResource(Res.string.activity_gear_title)) {
-        DropdownField(
-            label = stringResource(Res.string.activity_gear_title),
-            options = options,
-            selected = selectedGearId,
-            optionLabel = { id ->
-                gearItems.firstOrNull { it.id == id }?.let { g ->
-                    if (g.brand.isNullOrBlank()) g.name else "${g.brand} ${g.name}"
-                } ?: noneLabel
-            },
-            onSelect = onSelectGear,
-        )
+        if (gearItems.isNotEmpty()) {
+            DropdownField(
+                label = stringResource(Res.string.activity_gear_title),
+                options = options,
+                selected = selectedGearId,
+                optionLabel = { id ->
+                    gearItems.firstOrNull { it.id == id }?.let { g ->
+                        if (g.brand.isNullOrBlank()) g.name else "${g.brand} ${g.name}"
+                    } ?: noneLabel
+                },
+                onSelect = onSelectGear,
+            )
+        }
+        if (onOpenGear != null) {
+            TextButton(onClick = onOpenGear) {
+                Text(stringResource(Res.string.activity_gear_add_new))
+            }
+        }
     }
 }
 

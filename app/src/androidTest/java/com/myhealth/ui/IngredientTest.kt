@@ -40,9 +40,11 @@ class IngredientTest {
         val activity = composeTestRule.activity
         val name = "Test Oatmeal"
 
-        composeTestRule.onNodeWithText(str(Res.string.nav_more)).performClick()
-        composeTestRule.waitUntilTextExists(str(Res.string.more_entry_ingredients))
-        composeTestRule.onNodeWithText(str(Res.string.more_entry_ingredients)).performClick()
+        composeTestRule.onNodeWithText(str(Res.string.nav_nutrition)).performClick()
+        composeTestRule.waitUntilTextExists(str(Res.string.nutrition_library_action))
+        composeTestRule.onNodeWithText(str(Res.string.nutrition_library_action)).performClick()
+        composeTestRule.waitUntilTextExists(str(Res.string.nutrition_library_tab_ingredients))
+        composeTestRule.onNodeWithText(str(Res.string.nutrition_library_tab_ingredients)).performClick()
         composeTestRule.waitUntilTextExists(
             str(Res.string.ingredients_new_content_description),
             byContentDescription = true,

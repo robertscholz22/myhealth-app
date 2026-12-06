@@ -62,12 +62,21 @@ fun PlannedSessionEditScreen(
     epochDay: Long,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onCreateWorkout: (() -> Unit)? = null,
+    createdWorkoutId: Long? = null,
+    onCreatedWorkoutConsumed: () -> Unit = {},
 ) {
     val vm = rememberVm { graph ->
         PlannedSessionEditViewModel(id, epochDay, graph.planRepo, graph.profileRepo, graph.strengthRepo, graph.clock, graph.healthRepo, graph.activityRepo, graph.videoSessions)
     }
     val state by vm.state.collectAsStateWithLifecycle()
 
+    LaunchedEffect(createdWorkoutId) {
+        if (createdWorkoutId != null && createdWorkoutId > 0L) {
+            vm.setWorkout(createdWorkoutId)
+            onCreatedWorkoutConsumed()
+        }
+    }
     LaunchedEffect(state.saved, state.deleted) {
         if (state.saved || state.deleted) onBack()
     }
@@ -117,6 +126,7 @@ fun PlannedSessionEditScreen(
             onAddCooldown = { vm.addCooldownStep() },
             onClearStructure = vm::clearStructure,
             onSave = vm::save,
+            onCreateWorkout = onCreateWorkout,
             modifier = Modifier.fillMaxSize().padding(innerPadding),
         )
     }
@@ -148,6 +158,7 @@ internal fun PlannedSessionEditContent(
     onAddRepeat: (reps: Int, workMin: Int, restMin: Int, zone: Int) -> Unit = { _, _, _, _ -> },
     onAddCooldown: () -> Unit = {},
     onClearStructure: () -> Unit = {},
+    onCreateWorkout: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val draft = state.draft
@@ -189,6 +200,11 @@ internal fun PlannedSessionEditContent(
                         isMobility = forMobility,
                         onSelect = onWorkout,
                     )
+                    if (onCreateWorkout != null) {
+                        TextButton(onClick = onCreateWorkout) {
+                            Text(stringResource(Res.string.session_edit_new_workout))
+                        }
+                    }
                 }
             }
         }

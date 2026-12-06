@@ -83,6 +83,7 @@ fun WorkoutsScreen(
     onNewVideoWorkout: () -> Unit = {},
     /** Plan 04 Task 4.1: navigate directly into a started or freestyle live session. */
     onStartSession: (Long) -> Unit = {},
+    showTopBar: Boolean = true,
 ) {
     var addMenu by remember { mutableStateOf(false) }
     val vm = rememberVm { graph ->
@@ -108,14 +109,16 @@ fun WorkoutsScreen(
     Scaffold(
         modifier = modifier,
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(Res.string.workouts_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.action_back))
-                    }
-                },
-            )
+            if (showTopBar) {
+                TopAppBar(
+                    title = { Text(stringResource(Res.string.workouts_title)) },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.action_back))
+                        }
+                    },
+                )
+            }
         },
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {

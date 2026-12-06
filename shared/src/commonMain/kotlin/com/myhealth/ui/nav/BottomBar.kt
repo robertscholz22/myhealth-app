@@ -3,8 +3,8 @@ package com.myhealth.ui.nav
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FitnessCenter
-import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Today
 import androidx.compose.material3.Icon
@@ -23,7 +23,10 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import kotlin.reflect.KClass
 import org.jetbrains.compose.resources.StringResource
 
-/** The five bottom-navigation destinations (§4.1). */
+/**
+ * The five core bottom-navigation destinations (Menu Redesign):
+ * Today · Nutrition · Training · Health · Calendar — no "More" dumping ground.
+ */
 enum class BottomDestination(
     val route: Any,
     val routeClass: KClass<*>,
@@ -31,10 +34,10 @@ enum class BottomDestination(
     val icon: ImageVector,
 ) {
     TODAY(TodayRoute, TodayRoute::class, Res.string.nav_today, Icons.Filled.Today),
-    CALENDAR(CalendarRoute, CalendarRoute::class, Res.string.nav_calendar, Icons.Filled.CalendarMonth),
     NUTRITION(NutritionRoute, NutritionRoute::class, Res.string.nav_nutrition, Icons.Filled.Restaurant),
     TRAINING(TrainingRoute, TrainingRoute::class, Res.string.nav_training, Icons.Filled.FitnessCenter),
-    MORE(MoreRoute, MoreRoute::class, Res.string.nav_more, Icons.Filled.MoreHoriz),
+    HEALTH(HealthHubRoute(), HealthHubRoute::class, Res.string.nav_health, Icons.Filled.Favorite),
+    CALENDAR(CalendarRoute, CalendarRoute::class, Res.string.nav_calendar, Icons.Filled.CalendarMonth),
 }
 
 @Composable

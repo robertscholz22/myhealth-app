@@ -77,6 +77,8 @@ fun WorkoutEditScreen(
     onRecheckVideo: (Long) -> Unit = {},
     /** P27.5: "Make my copy" made one; open it. */
     onOpenCopy: (com.myhealth.domain.share.ShareRef) -> Unit = {},
+    /** Menu Redesign: optional callback when opened inline from PlannedSessionEditScreen. */
+    onSavedId: ((Long) -> Unit)? = null,
 ) {
     val share = com.myhealth.ui.share.rememberShareCard(
         if (id > 0) com.myhealth.domain.share.ShareRef(com.myhealth.domain.share.ShareKind.WORKOUT, id.toString()) else null,
@@ -88,7 +90,12 @@ fun WorkoutEditScreen(
     val state by vm.state.collectAsStateWithLifecycle()
     var showPicker by remember { mutableStateOf(false) }
 
-    LaunchedEffect(state.saved) { if (state.saved) onBack() }
+    LaunchedEffect(state.saved) {
+        if (state.saved) {
+            val sid = state.savedId
+            if (onSavedId != null && sid != null) onSavedId(sid) else onBack()
+        }
+    }
     LaunchedEffect(createdExerciseId, state.isLoading) {
         if (createdExerciseId != null && !state.isLoading) {
             vm.addExercise(createdExerciseId)

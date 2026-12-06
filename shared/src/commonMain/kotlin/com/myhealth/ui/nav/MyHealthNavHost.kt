@@ -40,6 +40,7 @@ import com.myhealth.ui.common.PlaceholderScreen
 import com.myhealth.ui.cycle.CycleScreen
 import com.myhealth.ui.goals.GoalEditScreen
 import com.myhealth.ui.goals.GoalsScreen
+import com.myhealth.ui.health.HealthHubScreen
 import com.myhealth.ui.ingredients.IngredientEditScreen
 import com.myhealth.ui.ingredients.IngredientsScreen
 import com.myhealth.ui.imports.ImportScreen
@@ -49,12 +50,15 @@ import com.myhealth.ui.meals.MealTemplateEditScreen
 import com.myhealth.ui.meals.MealTemplatesScreen
 import com.myhealth.ui.more.MoreScreen
 import com.myhealth.ui.nutrition.AddFoodScreen
+import com.myhealth.ui.nutrition.NutritionLibraryScreen
 import com.myhealth.ui.nutrition.NutritionScreen
 import com.myhealth.ui.nutrition.NutritionTrendsScreen
 import com.myhealth.ui.onboarding.OnboardingScreen
 import com.myhealth.ui.running.RunningPrsScreen
 import com.myhealth.ui.settings.BackupScreen
 import com.myhealth.ui.settings.CalendarImportScreen
+import com.myhealth.ui.settings.SettingsHubScreen
+import com.myhealth.ui.settings.SettingsSectionFilter
 import com.myhealth.ui.share.ShareLibraryScreen
 import com.myhealth.ui.settings.IntegrationsScreen
 import com.myhealth.ui.settings.SettingsScreen
@@ -165,6 +169,7 @@ fun MyHealthNavHost(
                             onOpenWorkouts = { navController.navigate(WorkoutsRoute) },
                             onEditEvent = { id, day -> navController.navigate(EventEditRoute(id = id, epochDay = day)) },
                             onOpenAiPlanning = { navController.navigate(AiPlanningRoute) },
+                            onOpenSettings = { navController.navigate(SettingsHubRoute) },
                         )
                     }
                     composable<CalendarRoute> {
@@ -175,6 +180,7 @@ fun MyHealthNavHost(
                             onOpenSession = { id -> navController.navigate(PlannedSessionRoute(id = id)) },
                             onEditEvent = { id, day -> navController.navigate(EventEditRoute(id = id, epochDay = day)) },
                             onOpenNutrition = { day -> navController.navigate(NutritionDayRoute(day)) },
+                            onOpenCalendarImport = { navController.navigate(CalendarImportRoute) },
                         )
                     }
                     composable<NutritionRoute> {
@@ -185,6 +191,7 @@ fun MyHealthNavHost(
                             },
                             onBack = null,
                             onOpenTrends = { navController.navigate(NutritionTrendsRoute) },
+                            onOpenLibrary = { navController.navigate(NutritionLibraryRoute()) },
                         )
                     }
                     composable<TrainingRoute> {
@@ -198,7 +205,24 @@ fun MyHealthNavHost(
                                 onOpenActivity = { id -> navController.navigate(ActivityDetailRoute(id)) },
                                 onEditEvent = { id, day -> navController.navigate(EventEditRoute(id = id, epochDay = day)) },
                                 onOpenSession = { id, finish -> navController.navigate(PlannedSessionRoute(id = id, finish = finish)) },
+                                onNewWorkout = { navController.navigate(WorkoutEditRoute()) },
+                                onEditWorkout = { id -> navController.navigate(WorkoutEditRoute(id = id)) },
+                                onNewVideoWorkout = { navController.navigate(VideoImportRoute()) },
+                                onOpenGoals = { navController.navigate(GoalsRoute) },
+                                onOpenZones = { navController.navigate(ZonesRoute) },
+                                onOpenRunningPrs = { navController.navigate(RunningPrsRoute) },
+                                onOpenBike = { navController.navigate(BikeRoute) },
+                                onOpenGear = { navController.navigate(GearRoute) },
+                                onOpenExercises = { navController.navigate(ExercisesRoute) },
+                                onOpenImport = { navController.navigate(ImportRoute) },
                             ),
+                        )
+                    }
+                    composable<HealthHubRoute> { entry ->
+                        val route = entry.toRoute<HealthHubRoute>()
+                        HealthHubScreen(
+                            initialTab = route.initialTab,
+                            onOpenActivity = { id -> navController.navigate(ActivityDetailRoute(id)) },
                         )
                     }
                     composable<MoreRoute> { MoreScreen(onNavigate = { navController.navigate(it) }) }
@@ -249,6 +273,8 @@ fun MyHealthNavHost(
                     }
                     composable<PlannedSessionRoute> { entry ->
                         val route = entry.toRoute<PlannedSessionRoute>()
+                        val createdEx by entry.savedStateHandle.getStateFlow<String?>(CREATED_EXERCISE_KEY, null)
+                            .collectAsStateWithLifecycle()
                         SessionScreen(
                             sessionId = route.id,
                             openFinish = route.finish,
@@ -258,15 +284,25 @@ fun MyHealthNavHost(
                                 onEditWorkout = { id -> navController.navigate(WorkoutEditRoute(id = id)) },
                                 onOpenExercise = { id -> navController.navigate(ExerciseDetailRoute(exerciseId = id)) },
                                 onOpenActivity = { id -> navController.navigate(ActivityDetailRoute(id)) },
+                                onCreateExercise = { name ->
+                                    navController.navigate(ExerciseEditRoute(prefillName = name, returnResult = true))
+                                },
                             ),
+                            createdExerciseId = createdEx,
+                            onCreatedExerciseConsumed = { entry.savedStateHandle[CREATED_EXERCISE_KEY] = null },
                         )
                     }
                     composable<PlannedSessionEditRoute> { entry ->
                         val route = entry.toRoute<PlannedSessionEditRoute>()
+                        val createdWorkout by entry.savedStateHandle.getStateFlow<Long?>(CREATED_WORKOUT_KEY, null)
+                            .collectAsStateWithLifecycle()
                         PlannedSessionEditScreen(
                             id = route.id,
                             epochDay = route.epochDay,
                             onBack = { navController.popBackStack() },
+                            onCreateWorkout = { navController.navigate(WorkoutEditRoute(returnResult = true)) },
+                            createdWorkoutId = createdWorkout,
+                            onCreatedWorkoutConsumed = { entry.savedStateHandle[CREATED_WORKOUT_KEY] = null },
                         )
                     }
 
@@ -278,12 +314,28 @@ fun MyHealthNavHost(
                     }
                     composable<ActivityDetailRoute> { entry ->
                         val route = entry.toRoute<ActivityDetailRoute>()
-                        ActivityDetailScreen(id = route.id, onBack = { navController.popBackStack() })
+                        ActivityDetailScreen(
+                            id = route.id,
+                            onBack = { navController.popBackStack() },
+                            onOpenGear = { navController.navigate(GearRoute) },
+                        )
                     }
 
                     // ---- nutrition ----------------------------------------------------------
                     composable<NutritionTrendsRoute> {
                         NutritionTrendsScreen(onBack = { navController.popBackStack() })
+                    }
+                    composable<NutritionLibraryRoute> { entry ->
+                        val route = entry.toRoute<NutritionLibraryRoute>()
+                        NutritionLibraryScreen(
+                            initialTab = route.initialTab,
+                            onBack = { navController.popBackStack() },
+                            onEditTemplate = { id -> navController.navigate(MealTemplateEditRoute(id = id)) },
+                            onNewTemplate = { navController.navigate(MealTemplateEditRoute()) },
+                            onOpenIngredient = { id -> navController.navigate(IngredientEditRoute(id = id)) },
+                            onNewIngredient = { navController.navigate(IngredientEditRoute()) },
+                            onScan = { navController.navigate(ScanRoute()) },
+                        )
                     }
                     composable<NutritionDayRoute> { entry ->
                         val route = entry.toRoute<NutritionDayRoute>()
@@ -294,23 +346,31 @@ fun MyHealthNavHost(
                             },
                             onBack = { navController.popBackStack() },
                             onOpenTrends = { navController.navigate(NutritionTrendsRoute) },
+                            onOpenLibrary = { navController.navigate(NutritionLibraryRoute()) },
                         )
                     }
                     composable<AddFoodRoute> { entry ->
                         val route = entry.toRoute<AddFoodRoute>()
                         val picked by entry.savedStateHandle.getStateFlow<Long?>(CREATED_INGREDIENT_KEY, null)
                             .collectAsStateWithLifecycle()
+                        val pickedTpl by entry.savedStateHandle.getStateFlow<Long?>(CREATED_TEMPLATE_KEY, null)
+                            .collectAsStateWithLifecycle()
                         AddFoodScreen(
                             epochDay = route.epochDay,
                             slot = mealSlotOf(route.slot),
                             onBack = { navController.popBackStack() },
                             onScan = { navController.navigate(ScanRoute(returnResult = true)) },
-                            onNewIngredient = { navController.navigate(IngredientEditRoute(returnResult = true)) },
+                            onNewIngredient = { prefill ->
+                                navController.navigate(IngredientEditRoute(prefillName = prefill, returnResult = true))
+                            },
                             onOpenOffDraft = { code ->
                                 navController.navigate(IngredientEditRoute(barcode = code, returnResult = true))
                             },
                             pickedIngredientId = picked,
                             onPickedIngredientConsumed = { entry.savedStateHandle[CREATED_INGREDIENT_KEY] = null },
+                            onNewTemplate = { navController.navigate(MealTemplateEditRoute(returnResult = true)) },
+                            pickedTemplateId = pickedTpl,
+                            onPickedTemplateConsumed = { entry.savedStateHandle[CREATED_TEMPLATE_KEY] = null },
                         )
                     }
                     composable<IngredientsRoute> {
@@ -326,6 +386,7 @@ fun MyHealthNavHost(
                         IngredientEditScreen(
                             id = route.id,
                             barcode = route.barcode,
+                            prefillName = route.prefillName,
                             onBack = { navController.popBackStack() },
                             onScan = { navController.navigate(ScanRoute(returnResult = route.returnResult)) },
                             onOpenCopy = navController::openShareCopy,
@@ -390,9 +451,20 @@ fun MyHealthNavHost(
                             id = route.id,
                             onBack = { navController.popBackStack() },
                             onOpenCopy = navController::openShareCopy,
-                            onNewIngredient = { navController.navigate(IngredientEditRoute(returnResult = true)) },
+                            onNewIngredient = { prefill ->
+                                navController.navigate(IngredientEditRoute(prefillName = prefill, returnResult = true))
+                            },
+                            onScanIngredient = { navController.navigate(ScanRoute(returnResult = true)) },
                             pickedIngredientId = picked,
                             onPickedIngredientConsumed = { entry.savedStateHandle[CREATED_INGREDIENT_KEY] = null },
+                            onSavedId = if (route.returnResult) {
+                                { savedId ->
+                                    navController.previousBackStackEntry?.savedStateHandle?.set(CREATED_TEMPLATE_KEY, savedId)
+                                    navController.popBackStack()
+                                }
+                            } else {
+                                null
+                            },
                         )
                     }
 
@@ -454,6 +526,14 @@ fun MyHealthNavHost(
                                 }
                             },
                             onOpenCopy = navController::openShareCopy,
+                            onSavedId = if (route.returnResult) {
+                                { savedId ->
+                                    navController.previousBackStackEntry?.savedStateHandle?.set(CREATED_WORKOUT_KEY, savedId)
+                                    navController.popBackStack()
+                                }
+                            } else {
+                                null
+                            },
                         )
                     }
                     composable<VideoImportRoute> { entry ->
@@ -529,13 +609,43 @@ fun MyHealthNavHost(
                     }
                     composable<GoalEditRoute> { entry ->
                         val route = entry.toRoute<GoalEditRoute>()
-                        GoalEditScreen(id = route.id, onBack = { navController.popBackStack() })
+                        val createdEx by entry.savedStateHandle.getStateFlow<String?>(CREATED_EXERCISE_KEY, null)
+                            .collectAsStateWithLifecycle()
+                        GoalEditScreen(
+                            id = route.id,
+                            onBack = { navController.popBackStack() },
+                            onCreateExercise = { navController.navigate(ExerciseEditRoute(returnResult = true)) },
+                            createdExerciseId = createdEx,
+                            onCreatedExerciseConsumed = { entry.savedStateHandle[CREATED_EXERCISE_KEY] = null },
+                        )
                     }
                     composable<GearRoute> {
                         com.myhealth.ui.activities.GearScreen(onBack = { navController.popBackStack() })
                     }
 
                     // ---- system ---------------------------------------------------------------
+                    composable<SettingsHubRoute> {
+                        BackBar(Res.string.settings_hub_title, onBack = { navController.popBackStack() }) {
+                            SettingsHubScreen(onNavigate = { navController.navigate(it) })
+                        }
+                    }
+                    composable<SettingsSectionRoute> { entry ->
+                        val route = entry.toRoute<SettingsSectionRoute>()
+                        val filter = SettingsSectionFilter.fromNameOrAll(route.section)
+                        val titleRes = when (filter) {
+                            SettingsSectionFilter.PROFILE -> Res.string.settings_hub_profile_title
+                            SettingsSectionFilter.EQUIPMENT -> Res.string.settings_hub_equipment_title
+                            SettingsSectionFilter.PREFERENCES -> Res.string.settings_hub_prefs_title
+                            SettingsSectionFilter.ADVANCED -> Res.string.settings_hub_advanced_title
+                            SettingsSectionFilter.ALL -> Res.string.settings_title
+                        }
+                        BackBar(titleRes, onBack = { navController.popBackStack() }) {
+                            SettingsScreen(
+                                onOpenMyWeights = { navController.navigate(MyWeightsRoute) },
+                                section = filter,
+                            )
+                        }
+                    }
                     composable<SettingsRoute> {
                         BackBar(Res.string.settings_title, onBack = { navController.popBackStack() }) {
                             SettingsScreen(onOpenMyWeights = { navController.navigate(MyWeightsRoute) })

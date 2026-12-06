@@ -94,9 +94,9 @@ class MealTemplateAndDiaryTest {
     fun logTemplate_showsInDiaryWithPositiveTotal() {
         val activity = composeTestRule.activity
 
-        composeTestRule.onNodeWithText(str(Res.string.nav_more)).performClick()
-        composeTestRule.waitUntilTextExists(str(Res.string.more_entry_meal_templates))
-        composeTestRule.onNodeWithText(str(Res.string.more_entry_meal_templates)).performClick()
+        composeTestRule.onNodeWithText(str(Res.string.nav_nutrition)).performClick()
+        composeTestRule.waitUntilTextExists(str(Res.string.nutrition_library_action))
+        composeTestRule.onNodeWithText(str(Res.string.nutrition_library_action)).performClick()
         composeTestRule.waitUntilTextExists(str(Res.string.mealtpl_new_cd), byContentDescription = true)
 
         composeTestRule.onNodeWithContentDescription(str(Res.string.mealtpl_new_cd)).performClick()
@@ -155,9 +155,9 @@ class MealTemplateAndDiaryTest {
         }
         val editedName = "$templateName for four"
 
-        composeTestRule.onNodeWithText(str(Res.string.nav_more)).performClick()
-        composeTestRule.waitUntilTextExists(str(Res.string.more_entry_meal_templates))
-        composeTestRule.onNodeWithText(str(Res.string.more_entry_meal_templates)).performClick()
+        composeTestRule.onNodeWithText(str(Res.string.nav_nutrition)).performClick()
+        composeTestRule.waitUntilTextExists(str(Res.string.nutrition_library_action))
+        composeTestRule.onNodeWithText(str(Res.string.nutrition_library_action)).performClick()
         composeTestRule.waitUntilTextExists(templateName)
         composeTestRule.onNodeWithText(templateName).performClick()
         composeTestRule.waitUntilTextExists(str(Res.string.mealtpl_title_edit))

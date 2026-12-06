@@ -198,7 +198,11 @@ class InsightsViewModel(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun InsightsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun InsightsScreen(
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    showTopBar: Boolean = true,
+) {
     val vm = rememberDayVm { graph ->
         InsightsViewModel(
             healthRepo = graph.healthRepo,
@@ -213,17 +217,19 @@ fun InsightsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(Res.string.insights_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(Res.string.action_back),
-                        )
-                    }
-                },
-            )
+            if (showTopBar) {
+                TopAppBar(
+                    title = { Text(stringResource(Res.string.insights_title)) },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(Res.string.action_back),
+                            )
+                        }
+                    },
+                )
+            }
         },
     ) { innerPadding ->
         LazyColumn(

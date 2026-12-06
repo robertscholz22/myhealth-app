@@ -47,58 +47,44 @@ class SettingsPersistenceTest {
     fun toggleWallpaperColours_andSleepTarget_persistAcrossRecreate() {
         val activity = composeTestRule.activity
 
-        openSettings(activity)
-
+        // 1) Today -> Settings Hub -> Preferences -> toggle wallpaper colours
+        openSettingsSubpage(str(Res.string.settings_hub_prefs_title))
+        composeTestRule.verticalScroller().performScrollToNode(hasTestTag(dynamicColorSwitchTag))
         composeTestRule.onNodeWithTag(dynamicColorSwitchTag).assertIsOff()
         composeTestRule.onNodeWithTag(dynamicColorSwitchTag).performClick()
         composeTestRule.onNodeWithTag(dynamicColorSwitchTag).assertIsOn()
 
-        // PLAN P14.6 inserted a "Heart-rate zones" section between the profile fields and the app
-        // preferences the block above already scrolled past, so the profile item (and "Sleep
-        // target" within it) is no longer guaranteed to still be composed here — scroll the list
-        // to it explicitly instead of assuming `performScrollTo()` finds an already-live node.
+        // Navigate back to Settings Hub -> Profile & Zones -> update Sleep target
+        composeTestRule.onNodeWithText(str(Res.string.nav_today)).performClick()
+        composeTestRule.waitForIdle()
+        openSettingsSubpage(str(Res.string.settings_hub_profile_title))
         val sleepTargetLabel = str(Res.string.settings_profile_sleep_target_label)
         composeTestRule.verticalScroller().performScrollToNode(hasText(sleepTargetLabel))
         composeTestRule.onNodeWithText(sleepTargetLabel).performTextReplacement("9.5")
         composeTestRule.waitForIdle()
 
-        // `recreate()` re-creates the Activity in place (a configuration change / fresh process
-        // read), which restores the NavController's saved back stack — it lands right back on
-        // this same Settings screen rather than on Today. Dumping the semantics tree here (PLAN
-        // P10.2 debugging note) confirmed that: re-tapping the bottom-nav "More" tab from a
-        // screen outside its hierarchy (Settings is reached by a plain `navigate()` push from the
-        // More list, not through the bottom-bar's own save/restore machinery) is a dead click that
-        // leaves the app on Settings, so the test must not try to navigate back in — it only needs
-        // to scroll the already-showing screen to what it wants to assert on.
+        // Recreate Activity in place: lands back on Profile & Zones -> Sleep target persisted
         composeTestRule.activityRule.scenario.recreate()
         composeTestRule.waitForIdle()
 
-        composeTestRule.verticalScroller().performScrollToNode(hasTestTag(dynamicColorSwitchTag))
-        composeTestRule.onNodeWithTag(dynamicColorSwitchTag).assertIsOn()
-
-        // The sleep target field (in the profile item, now two items above the app-preferences
-        // item scrolled to above — P14.6's inserted "Heart-rate zones" section) is no longer
-        // guaranteed to still be composed here either; scroll back to it before reading its value.
         composeTestRule.verticalScroller().performScrollToNode(hasText(sleepTargetLabel))
         composeTestRule.waitUntil(timeoutMillis = 10_000) {
             composeTestRule.onAllNodesWithText("9.5", substring = true).fetchSemanticsNodes().isNotEmpty()
         }
+
+        // Open Preferences again -> wallpaper colours persisted
+        composeTestRule.onNodeWithText(str(Res.string.nav_today)).performClick()
+        composeTestRule.waitForIdle()
+        openSettingsSubpage(str(Res.string.settings_hub_prefs_title))
+        composeTestRule.verticalScroller().performScrollToNode(hasTestTag(dynamicColorSwitchTag))
+        composeTestRule.onNodeWithTag(dynamicColorSwitchTag).assertIsOn()
     }
 
-    /**
-     * Opens Settings from the bottom-nav "More" tab. [SettingsScreen]'s first `item {}`
-     * (`ProfileSection`) is by itself taller than the viewport, so the second item
-     * (`AppPreferencesSection`, holding the "Use wallpaper colours" switch) is never composed by a
-     * plain `waitUntilTextExists` on its label; the Settings `LazyColumn` itself has to be told to
-     * scroll to it (`performScrollToNode`), the same way a real user would swipe down to it.
-     */
-    private fun openSettings(activity: MainActivity) {
-        composeTestRule.onNodeWithText(str(Res.string.nav_more)).performClick()
-        // 0.10.3: with "Sleep" in More, Settings is the last entry and can start below the fold.
-        composeTestRule.waitUntilTextExists(str(Res.string.more_entry_activities))
-        composeTestRule.verticalScroller().performScrollToNode(hasText(str(Res.string.settings_title)))
-        composeTestRule.onNodeWithText(str(Res.string.settings_title)).performClick()
-        composeTestRule.waitUntilTextExists(str(Res.string.settings_section_profile))
-        composeTestRule.verticalScroller().performScrollToNode(hasTestTag(dynamicColorSwitchTag))
+    private fun openSettingsSubpage(title: String) {
+        composeTestRule.onNodeWithTag("today_settings_button").performClick()
+        composeTestRule.waitUntilTextExists(str(Res.string.settings_hub_profile_title))
+        composeTestRule.verticalScroller().performScrollToNode(hasText(title))
+        composeTestRule.onNodeWithText(title).performClick()
+        composeTestRule.waitForIdle()
     }
 }

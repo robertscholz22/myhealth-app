@@ -2,12 +2,14 @@ package com.myhealth.ui.today
 
 import com.myhealth.ui.sleep.nightTitle
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.material.icons.Icons
@@ -15,12 +17,18 @@ import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material.icons.filled.MonitorWeight
 import androidx.compose.material.icons.filled.Restaurant
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -28,7 +36,11 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.ui.platform.testTag
+import com.myhealth.ui.calendar.fullDateTitle
+import kotlinx.datetime.LocalDate
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -80,6 +92,7 @@ import com.myhealth.ui.wellness.WellnessCheckInDialog
 import com.myhealth.ui.wellness.wellnessStatusLabel
 import kotlinx.datetime.TimeZone
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TodayScreen(
     onOpenActivity: (Long) -> Unit,
@@ -101,6 +114,8 @@ fun TodayScreen(
     onEditEvent: (eventId: Long, occurrenceDay: Long) -> Unit = { _, _ -> },
     /** Plan 07: open AI planning screen from arrival banner. */
     onOpenAiPlanning: () -> Unit = {},
+    /** Menu Redesign: top-right Settings & Setup hub button. */
+    onOpenSettings: () -> Unit = {},
 ) {
     val vm = rememberDayVm { graph ->
         TodayViewModel(
@@ -136,8 +151,64 @@ fun TodayScreen(
         }
     }
 
+    val hasSettingsAttention = state.lastSyncError != null
+
     Scaffold(
         modifier = modifier,
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text(stringResource(Res.string.today_title))
+                        val datePart = if (state.day > 0L) fullDateTitle(LocalDate.fromEpochDays(state.day)) else ""
+                        val syncPart = lastSyncedLabel(
+                            state.lastSyncSuccessAtMillis,
+                            TimeZone.currentSystemDefault(),
+                            todayEpochDay = state.day.takeIf { it > 0L },
+                        )
+                        val subtitle = listOf(datePart, syncPart).filter { it.isNotBlank() }.joinToString(" · ")
+                        if (subtitle.isNotBlank()) {
+                            Text(
+                                text = subtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                },
+                actions = {
+                    IconButton(onClick = vm::syncNow, enabled = !state.isSyncing) {
+                        if (state.isSyncing) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        } else {
+                            Icon(
+                                Icons.Filled.Sync,
+                                contentDescription = stringResource(Res.string.today_sync_cd),
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = onOpenSettings,
+                        modifier = Modifier.testTag("today_settings_button"),
+                    ) {
+                        if (hasSettingsAttention) {
+                            BadgedBox(badge = { Badge() }) {
+                                Icon(
+                                    Icons.Filled.Settings,
+                                    contentDescription = stringResource(Res.string.today_settings_cd),
+                                )
+                            }
+                        } else {
+                            Icon(
+                                Icons.Filled.Settings,
+                                contentDescription = stringResource(Res.string.today_settings_cd),
+                            )
+                        }
+                    }
+                },
+            )
+        },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { innerPadding ->
         Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
@@ -303,7 +374,9 @@ private fun TodayList(
         contentPadding = PaddingValues(SCREEN_PADDING),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        item { SyncStatusBanner(state, onSyncNow, onOpenIntegrations) }
+        if (state.lastSyncError != null) {
+            item { SyncStatusBanner(state, onSyncNow, onOpenIntegrations) }
+        }
         item {
             QuickActionsRow(
                 onWater = onQuickWater,

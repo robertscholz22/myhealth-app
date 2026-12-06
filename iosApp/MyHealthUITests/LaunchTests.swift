@@ -82,7 +82,7 @@ final class LaunchTests: XCTestCase {
         completeOnboarding(app)
 
         expect(label(containing: "kcal left", in: app), app, "09_today", timeout: 60)
-        for tab in ["Calendar", "Training", "More"] {
+        for tab in ["Nutrition", "Training", "Health", "Calendar"] {
             let button = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", tab)).firstMatch
             XCTAssertTrue(button.waitForExistence(timeout: 10), "tab \(tab) not found")
             button.tap()
@@ -142,8 +142,8 @@ final class LaunchTests: XCTestCase {
         }
         expect(label(containing: "kcal left", in: app), app, "21_today_before_sync", timeout: 60)
 
-        tab("More", in: app).tap()
-        openEntry("Integrations", in: app)
+        tagged("today_settings_button", in: app).tap()
+        openEntry("Apple Health", in: app)
         let connect = app.buttons["Connect Apple Health"]
         expect(connect, app, "22_integrations")
         XCTAssertTrue(label(containing: "not connected to Apple Health yet", in: app).exists)
@@ -163,8 +163,12 @@ final class LaunchTests: XCTestCase {
         capture(app, "26_synced_backfill")
 
         app.buttons["Back"].tap()
+        app.buttons["Back"].tap()
+        tab("Training", in: app).tap()
+        let activitiesSegment = app.buttons["Activities"].firstMatch
+        expect(activitiesSegment, app, "26b_training", timeout: 10)
+        activitiesSegment.tap()
         let runRow = label(containing: "Run Outdoor", in: app)
-        openEntry("Activities", in: app, until: runRow)
         expect(runRow, app, "27_activities", timeout: 30)
         // The sport filter chips only list sports that have sessions.
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Soccer'")).firstMatch.exists,
@@ -177,12 +181,10 @@ final class LaunchTests: XCTestCase {
         sleep(1)
         capture(app, "29_activity_detail_hr")
         app.buttons["Back"].tap()
-        app.buttons["Back"].tap()
 
-        openEntry("Load & Recovery", in: app)
+        tab("Health", in: app).tap()
         sleep(5)
         capture(app, "30_load_recovery")
-        app.buttons["Back"].tap()
 
         tab("Today", in: app).tap()
         sleep(3)
@@ -314,7 +316,7 @@ final class LaunchTests: XCTestCase {
         }
         expect(label(containing: "kcal left", in: app), app, "60_today", timeout: 60)
 
-        tab("More", in: app).tap()
+        tagged("today_settings_button", in: app).tap()
         openEntry("Import", in: app)
         let choose = app.buttons["Choose file"].firstMatch
         expect(choose, app, "61_import")
@@ -393,7 +395,7 @@ final class LaunchTests: XCTestCase {
             completeOnboarding(app)
         }
         expect(label(containing: "kcal left", in: app), app, "80_today", timeout: 60)
-        tab("More", in: app).tap()
+        tagged("today_settings_button", in: app).tap()
         let join = tagged("share_join", in: app)
         openEntry("Family sharing", in: app, until: join)
         expect(join, app, "81_family_sharing")

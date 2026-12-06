@@ -34,6 +34,7 @@ data class WorkoutEditUiState(
     val saveError: UiMessage? = null,
     val loadError: UiMessage? = null,
     val saved: Boolean = false,
+    val savedId: Long? = null,
     /** `profile.availableEquipmentJson`, decoded (P16.2) — what [ExercisePickerSheet] filters its
      * results by. */
     val myEquipment: Set<Equipment>? = null,
@@ -175,8 +176,8 @@ class WorkoutEditViewModel(
         }
         viewModelScope.launch {
             _state.update { it.copy(isSaving = true, saveError = null) }
-            when (strengthRepo.upsertWorkout(draft.toStrengthWorkout(clock))) {
-                is Outcome.Ok -> _state.update { it.copy(isSaving = false, saved = true) }
+            when (val res = strengthRepo.upsertWorkout(draft.toStrengthWorkout(clock))) {
+                is Outcome.Ok -> _state.update { it.copy(isSaving = false, saved = true, savedId = res.value) }
                 is Outcome.Err -> _state.update {
                     it.copy(isSaving = false, saveError = UiMessage.of(Res.string.workout_edit_save_error))
                 }

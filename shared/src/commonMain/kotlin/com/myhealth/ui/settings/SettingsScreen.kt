@@ -54,8 +54,26 @@ import com.myhealth.ui.common.usText
 import com.myhealth.ui.theme.MyHealthTheme
 import kotlinx.datetime.LocalDate
 
+/** Focused sub-pages for [SettingsScreen] (Menu Redesign). */
+enum class SettingsSectionFilter {
+    ALL,
+    PROFILE,
+    EQUIPMENT,
+    PREFERENCES,
+    ADVANCED;
+
+    companion object {
+        fun fromNameOrAll(name: String?): SettingsSectionFilter =
+            entries.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: ALL
+    }
+}
+
 @Composable
-fun SettingsScreen(modifier: Modifier = Modifier, onOpenMyWeights: () -> Unit = {}) {
+fun SettingsScreen(
+    modifier: Modifier = Modifier,
+    onOpenMyWeights: () -> Unit = {},
+    section: SettingsSectionFilter = SettingsSectionFilter.ALL,
+) {
     val vm = rememberVm { graph ->
         SettingsViewModel(
             graph.profileRepo,
@@ -106,6 +124,7 @@ fun SettingsScreen(modifier: Modifier = Modifier, onOpenMyWeights: () -> Unit = 
             resolveZoneModel = { profile ->
                 resolveHrZoneModel(profile, graph.clock.todayEpochDay(), graph.healthRepo, graph.activityRepo)
             },
+            section = section,
             modifier = Modifier.fillMaxSize().padding(innerPadding),
         )
     }
@@ -125,7 +144,13 @@ private fun SettingsContent(
     onOpenMyWeights: () -> Unit = {},
     appVersion: String = "",
     onShareDiagnostics: () -> Unit = {},
+    section: SettingsSectionFilter = SettingsSectionFilter.ALL,
 ) {
+    val showProfile = section == SettingsSectionFilter.ALL || section == SettingsSectionFilter.PROFILE
+    val showEquipment = section == SettingsSectionFilter.ALL || section == SettingsSectionFilter.EQUIPMENT
+    val showPrefs = section == SettingsSectionFilter.ALL || section == SettingsSectionFilter.PREFERENCES
+    val showAdvanced = section == SettingsSectionFilter.ALL || section == SettingsSectionFilter.ADVANCED
+
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(SCREEN_PADDING),
@@ -133,32 +158,40 @@ private fun SettingsContent(
     ) {
         val profile = state.profile
         if (profile != null) {
-            item { ProfileSection(profile = profile, onProfileChange = onProfileChange) }
-            item {
-                CyclingSection(profile = profile, ftpEstimate = state.ftpEstimate, onProfileChange = onProfileChange)
+            if (showProfile) {
+                item { ProfileSection(profile = profile, onProfileChange = onProfileChange) }
+                item {
+                    CyclingSection(profile = profile, ftpEstimate = state.ftpEstimate, onProfileChange = onProfileChange)
+                }
+                item { HeartRateZonesSection(profile = profile, onProfileChange = onProfileChange, resolveModel = resolveZoneModel) }
             }
-            item { HeartRateZonesSection(profile = profile, onProfileChange = onProfileChange, resolveModel = resolveZoneModel) }
-            item { StrengthEquipmentSection(profile = profile, onProfileChange = onProfileChange, onOpenMyWeights = onOpenMyWeights) }
-        } else if (!state.isLoading) {
+            if (showEquipment) {
+                item { StrengthEquipmentSection(profile = profile, onProfileChange = onProfileChange, onOpenMyWeights = onOpenMyWeights) }
+            }
+        } else if (!state.isLoading && (showProfile || showEquipment)) {
             item { Text(stringResource(Res.string.settings_no_profile)) }
         }
-        item { AppPreferencesSection(settings = state.settings, onSettingsChange = onSettingsChange) }
-        item { NotificationsSection(settings = state.settings, onSettingsChange = onSettingsChange) }
-        item { WorkoutSessionSection(settings = state.settings, onSettingsChange = onSettingsChange) }
-        item {
-            AdvancedSection(
-                settings = state.settings,
-                onSettingsChange = onSettingsChange,
-                onRemoveOrphanedImportData = onRemoveOrphanedImportData,
-                onRecomputeTrainingLoad = onRecomputeTrainingLoad,
-            )
+        if (showPrefs) {
+            item { AppPreferencesSection(settings = state.settings, onSettingsChange = onSettingsChange) }
+            item { NotificationsSection(settings = state.settings, onSettingsChange = onSettingsChange) }
+            item { WorkoutSessionSection(settings = state.settings, onSettingsChange = onSettingsChange) }
         }
-        item {
-            AboutSection(
-                appVersion = appVersion.ifBlank { "1.0" },
-                schemaVersion = CURRENT_SCHEMA_VERSION,
-                onShareDiagnostics = onShareDiagnostics,
-            )
+        if (showAdvanced) {
+            item {
+                AdvancedSection(
+                    settings = state.settings,
+                    onSettingsChange = onSettingsChange,
+                    onRemoveOrphanedImportData = onRemoveOrphanedImportData,
+                    onRecomputeTrainingLoad = onRecomputeTrainingLoad,
+                )
+            }
+            item {
+                AboutSection(
+                    appVersion = appVersion.ifBlank { "1.0" },
+                    schemaVersion = CURRENT_SCHEMA_VERSION,
+                    onShareDiagnostics = onShareDiagnostics,
+                )
+            }
         }
     }
 }

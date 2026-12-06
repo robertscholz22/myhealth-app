@@ -53,10 +53,23 @@ import kotlinx.datetime.LocalDate
 /** Type-dependent goal form (PLAN §4.2 "Goal edit", P6.1). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GoalEditScreen(id: Long, onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun GoalEditScreen(
+    id: Long,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    onCreateExercise: (() -> Unit)? = null,
+    createdExerciseId: String? = null,
+    onCreatedExerciseConsumed: () -> Unit = {},
+) {
     val vm = rememberVm { graph -> GoalEditViewModel(id, graph.goalRepo, graph.calendarRepo, graph.clock) }
     val state by vm.state.collectAsStateWithLifecycle()
 
+    LaunchedEffect(createdExerciseId) {
+        if (createdExerciseId != null) {
+            vm.update { it.copy(linkedExerciseId = createdExerciseId) }
+            onCreatedExerciseConsumed()
+        }
+    }
     LaunchedEffect(state.saved, state.deleted) {
         if (state.saved || state.deleted) onBack()
     }
@@ -87,6 +100,7 @@ fun GoalEditScreen(id: Long, onBack: () -> Unit, modifier: Modifier = Modifier) 
             onLinkRace = vm::linkRace,
             onSave = vm::save,
             onStatus = vm::setStatus,
+            onCreateExercise = onCreateExercise,
             modifier = Modifier.fillMaxSize().padding(innerPadding),
         )
     }
@@ -109,6 +123,7 @@ internal fun GoalEditContent(
     onLinkRace: (RaceOption?) -> Unit,
     onSave: () -> Unit,
     onStatus: (GoalStatus) -> Unit,
+    onCreateExercise: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val draft = state.draft
@@ -141,7 +156,7 @@ internal fun GoalEditContent(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                TypeFields(state = state, onChange = onChange, onLinkRace = onLinkRace)
+                TypeFields(state = state, onChange = onChange, onLinkRace = onLinkRace, onCreateExercise = onCreateExercise)
                 DatePickerField(
                     label = stringResource(Res.string.goal_edit_target_date_label),
                     value = draft.targetDay,
@@ -219,6 +234,7 @@ private fun TypeFields(
     state: GoalEditUiState,
     onChange: ((GoalDraft) -> GoalDraft) -> Unit,
     onLinkRace: (RaceOption?) -> Unit,
+    onCreateExercise: (() -> Unit)? = null,
 ) {
     val draft = state.draft
     when (draft.type) {
@@ -310,6 +326,11 @@ private fun TypeFields(
                 },
                 onSelect = { exId -> onChange { it.copy(linkedExerciseId = exId) } },
             )
+            if (onCreateExercise != null) {
+                TextButton(onClick = onCreateExercise) {
+                    Text(stringResource(Res.string.goal_edit_new_exercise))
+                }
+            }
             NumberField(
                 label = stringResource(Res.string.goal_edit_strength_target_label),
                 value = draft.targetValue,

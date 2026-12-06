@@ -20,15 +20,22 @@ import kotlinx.serialization.Serializable
 @Serializable data object GearRoute
 @Serializable data object NutritionRoute
 @Serializable data object NutritionTrendsRoute
+@Serializable data class NutritionLibraryRoute(val initialTab: Int = 0)
 @Serializable data class NutritionDayRoute(val epochDay: Long)
 @Serializable data class AddFoodRoute(val epochDay: Long, val slot: String)
 @Serializable data object IngredientsRoute
-@Serializable data class IngredientEditRoute(val id: Long = -1, val barcode: String? = null, val returnResult: Boolean = false)
+@Serializable data class IngredientEditRoute(
+    val id: Long = -1,
+    val barcode: String? = null,
+    val prefillName: String = "",
+    val returnResult: Boolean = false,
+)
 @Serializable data class ScanRoute(val returnResult: Boolean = false)
 @Serializable data class OcrReviewRoute(val returnResult: Boolean = false)
 const val CREATED_INGREDIENT_KEY: String = "created_ingredient_id"
 @Serializable data object MealTemplatesRoute
-@Serializable data class MealTemplateEditRoute(val id: Long = -1)
+@Serializable data class MealTemplateEditRoute(val id: Long = -1, val returnResult: Boolean = false)
+const val CREATED_TEMPLATE_KEY: String = "created_template_id"
 @Serializable data class EventEditRoute(val id: Long = -1, val epochDay: Long = -1)
 @Serializable data object BodyRoute
 @Serializable data object SleepRoute
@@ -39,6 +46,9 @@ const val CREATED_INGREDIENT_KEY: String = "created_ingredient_id"
 @Serializable data class GoalDetailRoute(val id: Long)
 @Serializable data class GoalEditRoute(val id: Long = -1)
 @Serializable data object SettingsRoute
+@Serializable data object SettingsHubRoute
+@Serializable data class SettingsSectionRoute(val section: String)
+@Serializable data class HealthHubRoute(val initialTab: Int = 0)
 @Serializable data object IntegrationsRoute
 @Serializable data object CalendarImportRoute
 @Serializable data object ShareLibraryRoute
@@ -55,7 +65,8 @@ const val CREATED_INGREDIENT_KEY: String = "created_ingredient_id"
 @Serializable data object BikeRoute
 @Serializable data object ZonesRoute
 @Serializable data object WorkoutsRoute
-@Serializable data class WorkoutEditRoute(val id: Long = -1)
+@Serializable data class WorkoutEditRoute(val id: Long = -1, val returnResult: Boolean = false)
+const val CREATED_WORKOUT_KEY: String = "created_workout_id"
 @Serializable data object ExercisesRoute
 @Serializable data class ExerciseDetailRoute(val exerciseId: String)
 

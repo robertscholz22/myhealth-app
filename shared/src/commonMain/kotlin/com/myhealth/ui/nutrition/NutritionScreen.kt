@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChevronLeft
@@ -21,6 +22,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -72,6 +74,7 @@ fun NutritionScreen(
     onBack: (() -> Unit)?,
     modifier: Modifier = Modifier,
     onOpenTrends: (() -> Unit)? = null,
+    onOpenLibrary: (() -> Unit)? = null,
 ) {
     val create = { graph: UiGraph, handle: SavedStateHandle ->
         NutritionViewModel(
@@ -113,6 +116,19 @@ fun NutritionScreen(
                                 Icons.AutoMirrored.Filled.ShowChart,
                                 contentDescription = stringResource(Res.string.nutrition_trends_cd),
                             )
+                        }
+                    }
+                    if (onOpenLibrary != null) {
+                        FilledTonalButton(
+                            onClick = onOpenLibrary,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.MenuBook,
+                                contentDescription = null,
+                                modifier = Modifier.padding(end = 6.dp),
+                            )
+                            Text(stringResource(Res.string.nutrition_library_action))
                         }
                     }
                     IconButton(onClick = vm::requestCopyYesterday) {

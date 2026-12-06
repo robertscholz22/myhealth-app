@@ -21,5 +21,6 @@ data class MealTemplateEditUiState(
     val loadError: UiMessage? = null,
     /** One-shot: the screen pops back once either flips to `true`. */
     val saved: Boolean = false,
+    val savedId: Long? = null,
     val deleted: Boolean = false,
 )

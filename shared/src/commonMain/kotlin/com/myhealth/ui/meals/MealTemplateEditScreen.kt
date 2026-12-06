@@ -67,9 +67,11 @@ fun MealTemplateEditScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenCopy: (com.myhealth.domain.share.ShareRef) -> Unit = {},
-    onNewIngredient: (() -> Unit)? = null,
+    onNewIngredient: ((String) -> Unit)? = null,
+    onScanIngredient: (() -> Unit)? = null,
     pickedIngredientId: Long? = null,
     onPickedIngredientConsumed: () -> Unit = {},
+    onSavedId: ((Long) -> Unit)? = null,
 ) {
     val share = com.myhealth.ui.share.rememberShareCard(
         if (id > 0) com.myhealth.domain.share.ShareRef(com.myhealth.domain.share.ShareKind.MEAL, id.toString()) else null,
@@ -87,7 +89,12 @@ fun MealTemplateEditScreen(
         }
     }
     LaunchedEffect(state.saved, state.deleted) {
-        if (state.saved || state.deleted) onBack()
+        if (state.saved) {
+            val sid = state.savedId
+            if (onSavedId != null && sid != null) onSavedId(sid) else onBack()
+        } else if (state.deleted) {
+            onBack()
+        }
     }
 
     Scaffold(
@@ -155,8 +162,15 @@ fun MealTemplateEditScreen(
             onSelect = vm::addIngredient,
             onNewIngredient = onNewIngredient?.let { openNew ->
                 {
+                    val q = state.pickerQuery.trim()
                     vm.closePicker()
-                    openNew()
+                    openNew(q)
+                }
+            },
+            onScanIngredient = onScanIngredient?.let { openScan ->
+                {
+                    vm.closePicker()
+                    openScan()
                 }
             },
             onDismiss = vm::closePicker,
@@ -385,6 +399,7 @@ private fun IngredientPickerSheet(
     onQueryChange: (String) -> Unit,
     onSelect: (Ingredient) -> Unit,
     onNewIngredient: (() -> Unit)?,
+    onScanIngredient: (() -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState()) {
@@ -396,9 +411,28 @@ private fun IngredientPickerSheet(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
-            if (onNewIngredient != null) {
-                TextButton(onClick = onNewIngredient) {
-                    Text(stringResource(Res.string.mealtpl_picker_new_ingredient))
+            if (onNewIngredient != null || onScanIngredient != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (onNewIngredient != null) {
+                        TextButton(onClick = onNewIngredient) {
+                            val trimmed = query.trim()
+                            Text(
+                                if (trimmed.isNotEmpty()) {
+                                    stringResource(Res.string.addfood_inline_create_manual, trimmed)
+                                } else {
+                                    stringResource(Res.string.mealtpl_picker_new_ingredient)
+                                },
+                            )
+                        }
+                    }
+                    if (onScanIngredient != null) {
+                        TextButton(onClick = onScanIngredient) {
+                            Text(stringResource(Res.string.mealtpl_picker_scan))
+                        }
+                    }
                 }
             }
             if (results.isEmpty()) {

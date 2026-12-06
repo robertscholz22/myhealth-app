@@ -89,10 +89,8 @@ class MuscleLoadCardTest {
     fun loadScreen_showsMuscleLoadCard_afterAHardRun() {
         val activity = composeTestRule.activity
 
-        // ---- More -> Load & Recovery -------------------------------------------------------
-        composeTestRule.onNodeWithText(str(Res.string.nav_more)).performClick()
-        composeTestRule.waitUntilTextExists(str(Res.string.more_entry_load_recovery))
-        composeTestRule.onNodeWithText(str(Res.string.more_entry_load_recovery)).performClick()
+        // ---- Health (defaults to Recovery & Load) ------------------------------------------
+        composeTestRule.onNodeWithText(str(Res.string.nav_health)).performClick()
         composeTestRule.waitUntilTextExists(str(Res.string.load_range_28d))
 
         // ---- Scroll to the "Muscle load" card (the LazyColumn's last item — not composed

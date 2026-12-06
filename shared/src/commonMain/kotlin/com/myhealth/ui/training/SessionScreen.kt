@@ -106,6 +106,8 @@ data class SessionNavActions(
     val onEditWorkout: (Long) -> Unit,
     val onOpenExercise: (String) -> Unit,
     val onOpenActivity: (Long) -> Unit,
+    /** Menu Redesign: create a custom exercise mid-workout from the Add Exercise picker. */
+    val onCreateExercise: ((String) -> Unit)? = null,
 )
 
 /**
@@ -116,7 +118,14 @@ data class SessionNavActions(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SessionScreen(sessionId: Long, openFinish: Boolean, nav: SessionNavActions, modifier: Modifier = Modifier) {
+fun SessionScreen(
+    sessionId: Long,
+    openFinish: Boolean,
+    nav: SessionNavActions,
+    modifier: Modifier = Modifier,
+    createdExerciseId: String? = null,
+    onCreatedExerciseConsumed: () -> Unit = {},
+) {
     val vm = rememberVmWithSavedState { graph, handle ->
         SessionViewModel(
             sessionId = sessionId,
@@ -138,6 +147,13 @@ fun SessionScreen(sessionId: Long, openFinish: Boolean, nav: SessionNavActions, 
     val snackbar = remember { SnackbarHostState() }
     val vibrate = rememberVibrate()
     val playChime = rememberPlayChime()
+
+    LaunchedEffect(createdExerciseId) {
+        if (createdExerciseId != null) {
+            vm.addExerciseToSession(createdExerciseId)
+            onCreatedExerciseConsumed()
+        }
+    }
     var editing by remember { mutableStateOf<Pair<SessionCard, SessionSet>?>(null) }
     var swappingCard by remember { mutableStateOf<SessionCard?>(null) }
     var addExerciseOpen by remember { mutableStateOf(false) }
@@ -294,6 +310,12 @@ fun SessionScreen(sessionId: Long, openFinish: Boolean, nav: SessionNavActions, 
             onPick = { exercise ->
                 vm.addExerciseToSession(exercise.id)
                 addExerciseOpen = false
+            },
+            onCreate = nav.onCreateExercise?.let { create ->
+                { name: String ->
+                    addExerciseOpen = false
+                    create(name)
+                }
             },
             onDismiss = { addExerciseOpen = false },
         )

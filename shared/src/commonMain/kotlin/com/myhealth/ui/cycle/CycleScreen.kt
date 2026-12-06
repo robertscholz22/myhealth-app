@@ -83,7 +83,11 @@ import kotlinx.datetime.TimeZone
 /** Cycle screen (PLAN §5 P11.3), reached from More → "Cycle" — only shown there while
  * [com.myhealth.domain.repository.CycleRepository.isTrackingEnabled] is true. */
 @Composable
-fun CycleScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun CycleScreen(
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    showTopBar: Boolean = true,
+) {
     val vm = rememberDayVm { graph ->
         CycleViewModel(graph.cycleRepo, graph.clock, graph.settings, graph.cycleDailyLogRepo)
     }
@@ -107,6 +111,7 @@ fun CycleScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         onDeleteClick = vm::requestDelete,
         onPeriodKindChange = vm::setPeriodSessionKind,
         snackbarHostState = snackbar,
+        showTopBar = showTopBar,
         modifier = modifier,
     )
 
@@ -165,19 +170,22 @@ private fun CycleContent(
     onLogSymptomsClick: () -> Unit = {},
     onEditEntryClick: (CycleEntry) -> Unit = {},
     onPeriodKindChange: (PeriodSessionKind, Boolean) -> Unit = { _, _ -> },
+    showTopBar: Boolean = true,
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(Res.string.cycle_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.action_back))
-                    }
-                },
-            )
+            if (showTopBar) {
+                TopAppBar(
+                    title = { Text(stringResource(Res.string.cycle_title)) },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.action_back))
+                        }
+                    },
+                )
+            }
         },
     ) { innerPadding ->
         if (!state.isLoading && !state.hasEntries) {

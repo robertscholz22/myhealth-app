@@ -68,12 +68,18 @@ fun MealTemplatesScreen(
     onEditTemplate: (Long) -> Unit,
     onNewTemplate: () -> Unit,
     modifier: Modifier = Modifier,
+    showTopBar: Boolean = true,
+    shoppingTrigger: Int = 0,
 ) {
     val vm = rememberVm { graph ->
         MealTemplatesViewModel(graph.mealRepo, graph.ingredientRepo, graph.clock)
     }
     val state by vm.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+
+    LaunchedEffect(shoppingTrigger) {
+        if (shoppingTrigger > 0) vm.openShoppingList()
+    }
 
     LaunchedEffect(state.message) {
         state.message?.let {
@@ -85,24 +91,26 @@ fun MealTemplatesScreen(
     Scaffold(
         modifier = modifier,
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(Res.string.mealtpl_list_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.action_back))
-                    }
-                },
-                actions = {
-                    if (state.rows.isNotEmpty()) {
-                        IconButton(onClick = vm::openShoppingList) {
-                            Icon(
-                                Icons.Filled.ShoppingCart,
-                                contentDescription = stringResource(Res.string.mealtpl_shopping_list_cd),
-                            )
+            if (showTopBar) {
+                TopAppBar(
+                    title = { Text(stringResource(Res.string.mealtpl_list_title)) },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.action_back))
                         }
-                    }
-                },
-            )
+                    },
+                    actions = {
+                        if (state.rows.isNotEmpty()) {
+                            IconButton(onClick = vm::openShoppingList) {
+                                Icon(
+                                    Icons.Filled.ShoppingCart,
+                                    contentDescription = stringResource(Res.string.mealtpl_shopping_list_cd),
+                                )
+                            }
+                        }
+                    },
+                )
+            }
         },
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {

@@ -148,8 +148,8 @@ class MealTemplateEditViewModel(
         }
         viewModelScope.launch {
             _state.update { it.copy(isSaving = true, saveError = null) }
-            when (mealRepo.upsertTemplate(current.toMealTemplate(clock))) {
-                is Outcome.Ok -> _state.update { it.copy(isSaving = false, saved = true) }
+            when (val res = mealRepo.upsertTemplate(current.toMealTemplate(clock))) {
+                is Outcome.Ok -> _state.update { it.copy(isSaving = false, saved = true, savedId = res.value) }
                 is Outcome.Err -> _state.update {
                     it.copy(isSaving = false, saveError = UiMessage.of(Res.string.mealtpl_error_save_failed))
                 }

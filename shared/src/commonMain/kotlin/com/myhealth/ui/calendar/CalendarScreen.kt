@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.EventNote
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Today
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -55,6 +56,8 @@ fun CalendarScreen(
     /** Plan 01: agenda event & meal rows navigate directly. */
     onEditEvent: (eventId: Long, occurrenceDay: Long) -> Unit = { _, _ -> },
     onOpenNutrition: (Long) -> Unit = {},
+    /** Menu Redesign: contextual Calendar Import shortcut in top bar. */
+    onOpenCalendarImport: (() -> Unit)? = null,
 ) {
     val vm = rememberDayVmWithSavedState { graph, handle ->
         CalendarViewModel(graph.calendarRepo, graph.cycleRepo, handle, graph.clock)
@@ -74,6 +77,7 @@ fun CalendarScreen(
         onOpenSession = onOpenSession,
         onEditEvent = onEditEvent,
         onOpenNutrition = onOpenNutrition,
+        onOpenCalendarImport = onOpenCalendarImport,
     )
 }
 
@@ -92,6 +96,7 @@ private fun CalendarContent(
     onOpenSession: (Long) -> Unit = {},
     onEditEvent: (eventId: Long, occurrenceDay: Long) -> Unit = { _, _ -> },
     onOpenNutrition: (Long) -> Unit = {},
+    onOpenCalendarImport: (() -> Unit)? = null,
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -99,6 +104,14 @@ private fun CalendarContent(
             TopAppBar(
                 title = { Text(state.title) },
                 actions = {
+                    if (onOpenCalendarImport != null) {
+                        IconButton(onClick = onOpenCalendarImport) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.EventNote,
+                                contentDescription = stringResource(Res.string.calendar_import_cd),
+                            )
+                        }
+                    }
                     IconButton(onClick = onToday) {
                         Icon(Icons.Filled.Today, contentDescription = stringResource(Res.string.calendar_action_today_desc))
                     }

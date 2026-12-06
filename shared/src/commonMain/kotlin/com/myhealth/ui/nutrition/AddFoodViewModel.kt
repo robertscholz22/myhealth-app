@@ -219,6 +219,16 @@ class AddFoodViewModel(
         }
     }
 
+    /** Menu Redesign: opens log-servings dialog for a meal template created inline. */
+    fun openTemplateById(templateId: Long) {
+        viewModelScope.launch {
+            mealRepo.getTemplate(templateId)?.let { tpl ->
+                tab.value = AddFoodTab.TEMPLATES
+                openTemplate(tpl)
+            }
+        }
+    }
+
     fun setQuantity(value: Double?) {
         editor.update { it.copy(quantity = value) }
     }

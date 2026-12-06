@@ -31,6 +31,7 @@ data class MoreUiState(
     val shareUpdatableCount: Int = 0,
     val activeCalendarsCount: Int = 0,
     val activeGearCount: Int = 0,
+    val lastBackupAtMillis: Long? = null,
 )
 
 /** Backs [MoreScreen] (§4.1 / Plan 02): cycle visibility + live status subtitles. */
@@ -76,6 +77,7 @@ class MoreViewModel(
             aiConnected = aiSetup != null,
             shareConnected = shareSetup != null,
             activeCalendarsCount = calendarCount,
+            lastBackupAtMillis = settings?.lastBackupAtMillis,
         )
     }
 

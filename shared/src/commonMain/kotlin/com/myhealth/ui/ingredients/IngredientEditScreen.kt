@@ -57,6 +57,7 @@ fun IngredientEditScreen(
     modifier: Modifier = Modifier,
     onOpenCopy: (com.myhealth.domain.share.ShareRef) -> Unit = {},
     onSavedId: ((Long) -> Unit)? = null,
+    prefillName: String = "",
 ) {
     val share = com.myhealth.ui.share.rememberShareCard(
         if (id > 0) com.myhealth.domain.share.ShareRef(com.myhealth.domain.share.ShareKind.INGREDIENT, id.toString()) else null,
@@ -70,6 +71,7 @@ fun IngredientEditScreen(
             clock = graph.clock,
             draftStore = graph.draftStore,
             offLookup = graph.offLookup,
+            prefillName = prefillName,
         )
     }
     val state by vm.state.collectAsStateWithLifecycle()

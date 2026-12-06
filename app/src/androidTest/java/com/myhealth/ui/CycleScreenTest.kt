@@ -41,10 +41,10 @@ class CycleScreenTest {
     fun logPeriodStart_showsMenstrualDayOne_andCalendarMarker() {
         val activity = composeTestRule.activity
 
-        // ---- More -> Cycle -------------------------------------------------------------------
-        composeTestRule.onNodeWithText(str(Res.string.nav_more)).performClick()
-        composeTestRule.waitUntilTextExists(str(Res.string.more_entry_cycle))
-        composeTestRule.onNodeWithText(str(Res.string.more_entry_cycle)).performClick()
+        // ---- Health -> Cycle -----------------------------------------------------------------
+        composeTestRule.onNodeWithText(str(Res.string.nav_health)).performClick()
+        composeTestRule.waitUntilTextExists(str(Res.string.health_tab_cycle))
+        composeTestRule.onNodeWithText(str(Res.string.health_tab_cycle)).performClick()
         composeTestRule.waitUntilTextExists(str(Res.string.cycle_empty_title))
 
         // ---- Log period start (defaults to today) --------------------------------------------

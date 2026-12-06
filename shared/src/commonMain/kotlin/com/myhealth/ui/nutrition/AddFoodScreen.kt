@@ -18,11 +18,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -40,6 +42,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import com.myhealth.ui.common.SectionCard
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -77,11 +80,14 @@ fun AddFoodScreen(
     slot: MealSlot,
     onBack: () -> Unit,
     onScan: () -> Unit,
-    onNewIngredient: () -> Unit,
+    onNewIngredient: (prefillName: String) -> Unit,
     modifier: Modifier = Modifier,
-    onOpenOffDraft: (String?) -> Unit = { onNewIngredient() },
+    onOpenOffDraft: (String?) -> Unit = { onNewIngredient("") },
     pickedIngredientId: Long? = null,
     onPickedIngredientConsumed: () -> Unit = {},
+    onNewTemplate: (() -> Unit)? = null,
+    pickedTemplateId: Long? = null,
+    onPickedTemplateConsumed: () -> Unit = {},
 ) {
     val vm = rememberVm { graph ->
         AddFoodViewModel(epochDay, slot, graph.mealRepo, graph.ingredientRepo, graph.offLookup, graph.draftStore)
@@ -93,6 +99,12 @@ fun AddFoodScreen(
         if (pickedIngredientId != null && pickedIngredientId > 0L) {
             vm.selectById(pickedIngredientId)
             onPickedIngredientConsumed()
+        }
+    }
+    LaunchedEffect(pickedTemplateId) {
+        if (pickedTemplateId != null && pickedTemplateId > 0L) {
+            vm.openTemplateById(pickedTemplateId)
+            onPickedTemplateConsumed()
         }
     }
     LaunchedEffect(state.added) { if (state.added) onBack() }
@@ -114,7 +126,7 @@ fun AddFoodScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = onNewIngredient) {
+                    IconButton(onClick = { onNewIngredient(state.query.trim()) }) {
                         Icon(Icons.Filled.Add, contentDescription = stringResource(Res.string.addfood_new_ingredient_cd))
                     }
                 },
@@ -147,6 +159,9 @@ fun AddFoodScreen(
             },
             onUpdateQuickAdd = vm::updateQuickAdd,
             onLogQuickAdd = vm::logQuickAdd,
+            onScan = onScan,
+            onCreateIngredient = onNewIngredient,
+            onCreateTemplate = onNewTemplate,
             modifier = Modifier.fillMaxSize().padding(innerPadding),
         )
     }
@@ -206,6 +221,9 @@ private fun AddFoodContent(
     onPickOffDraft: (ScanDraft) -> Unit,
     onUpdateQuickAdd: ((QuickAddDraft) -> QuickAddDraft) -> Unit,
     onLogQuickAdd: () -> Unit,
+    onScan: () -> Unit = {},
+    onCreateIngredient: (String) -> Unit = {},
+    onCreateTemplate: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier) {
@@ -225,6 +243,14 @@ private fun AddFoodContent(
                     onValueChange = onQueryChange,
                     label = { Text(stringResource(Res.string.addfood_search_label)) },
                     singleLine = true,
+                    trailingIcon = {
+                        IconButton(onClick = onScan) {
+                            Icon(
+                                Icons.Filled.PhotoCamera,
+                                contentDescription = stringResource(Res.string.addfood_scan_inline_cd),
+                            )
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth().padding(16.dp),
                 )
                 SearchIngredientList(
@@ -232,6 +258,8 @@ private fun AddFoodContent(
                     onSelect = onSelectIngredient,
                     onSearchOff = onSearchOff,
                     onPickOffDraft = onPickOffDraft,
+                    onCreateIngredient = onCreateIngredient,
+                    onScan = onScan,
                 )
             }
             AddFoodTab.TEMPLATES -> {
@@ -242,7 +270,11 @@ private fun AddFoodContent(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                 )
-                TemplateList(state = state, onLogTemplate = onLogTemplate)
+                TemplateList(
+                    state = state,
+                    onLogTemplate = onLogTemplate,
+                    onCreateTemplate = onCreateTemplate,
+                )
             }
             AddFoodTab.QUICK_ADD -> {
                 QuickAddForm(
@@ -405,8 +437,11 @@ private fun SearchIngredientList(
     onSelect: (Ingredient) -> Unit,
     onSearchOff: () -> Unit,
     onPickOffDraft: (ScanDraft) -> Unit,
+    onCreateIngredient: (String) -> Unit,
+    onScan: () -> Unit,
 ) {
-    val canSearchOff = state.query.trim().length >= 2
+    val trimmed = state.query.trim()
+    val canSearchOff = trimmed.length >= 2
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 16.dp),
@@ -424,37 +459,63 @@ private fun SearchIngredientList(
             IngredientRow(ingredient = ingredient, onSelect = { onSelect(ingredient) })
             HorizontalDivider()
         }
-        if (canSearchOff) {
-            item {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+        if (trimmed.isNotEmpty() || state.ingredients.isEmpty()) {
+            item(key = "inline-create-card") {
+                SectionCard(
+                    title = stringResource(Res.string.addfood_inline_create_heading),
+                    modifier = Modifier.padding(16.dp),
                 ) {
-                    OutlinedButton(
-                        onClick = onSearchOff,
-                        enabled = !state.offSearching,
+                    Button(
+                        onClick = { onCreateIngredient(trimmed) },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        if (state.offSearching) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Icon(Icons.Filled.Add, contentDescription = null)
+                        Text(
+                            text = if (trimmed.isNotEmpty()) {
+                                stringResource(Res.string.addfood_inline_create_manual, trimmed)
+                            } else {
+                                stringResource(Res.string.addfood_inline_create_generic)
+                            },
+                            modifier = Modifier.padding(start = 8.dp),
+                        )
+                    }
+                    FilledTonalButton(
+                        onClick = onScan,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.Filled.PhotoCamera, contentDescription = null)
+                        Text(
+                            text = stringResource(Res.string.addfood_inline_scan),
+                            modifier = Modifier.padding(start = 8.dp),
+                        )
+                    }
+                    if (canSearchOff) {
+                        OutlinedButton(
+                            onClick = onSearchOff,
+                            enabled = !state.offSearching,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            if (state.offSearching) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                Text(
+                                    text = stringResource(Res.string.addfood_off_searching),
+                                    modifier = Modifier.padding(start = 8.dp),
+                                )
+                            } else {
+                                Icon(Icons.Filled.Search, contentDescription = null)
+                                Text(
+                                    text = stringResource(Res.string.addfood_off_search_button),
+                                    modifier = Modifier.padding(start = 8.dp),
+                                )
+                            }
+                        }
+                        state.offError?.let { err ->
                             Text(
-                                text = stringResource(Res.string.addfood_off_searching),
-                                modifier = Modifier.padding(start = 8.dp),
-                            )
-                        } else {
-                            Icon(Icons.Filled.Search, contentDescription = null)
-                            Text(
-                                text = stringResource(Res.string.addfood_off_search_button),
-                                modifier = Modifier.padding(start = 8.dp),
+                                text = err,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
                             )
                         }
-                    }
-                    state.offError?.let { err ->
-                        Text(
-                            text = err,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                        )
                     }
                 }
             }
@@ -540,11 +601,17 @@ private fun IngredientRow(ingredient: Ingredient, onSelect: () -> Unit) {
 }
 
 @Composable
-private fun TemplateList(state: AddFoodUiState, onLogTemplate: (MealTemplate) -> Unit) {
+private fun TemplateList(
+    state: AddFoodUiState,
+    onLogTemplate: (MealTemplate) -> Unit,
+    onCreateTemplate: (() -> Unit)? = null,
+) {
     if (state.templates.isEmpty()) {
         EmptyState(
             title = stringResource(Res.string.addfood_empty_templates_title),
             message = stringResource(Res.string.addfood_empty_templates_message),
+            actionLabel = onCreateTemplate?.let { stringResource(Res.string.addfood_inline_new_template) },
+            onAction = onCreateTemplate,
             modifier = Modifier.padding(16.dp),
         )
         return
@@ -581,6 +648,20 @@ private fun TemplateList(state: AddFoodUiState, onLogTemplate: (MealTemplate) ->
                 modifier = Modifier.fillMaxWidth().clickable { onLogTemplate(template) },
             )
             HorizontalDivider()
+        }
+        if (onCreateTemplate != null) {
+            item(key = "create-template-inline") {
+                OutlinedButton(
+                    onClick = onCreateTemplate,
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = null)
+                    Text(
+                        text = stringResource(Res.string.addfood_inline_new_template),
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
+                }
+            }
         }
     }
 }

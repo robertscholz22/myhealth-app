@@ -51,13 +51,18 @@ fun IngredientsScreen(
     onOpenIngredient: (Long) -> Unit,
     onNewIngredient: () -> Unit,
     modifier: Modifier = Modifier,
+    showTopBar: Boolean = true,
 ) {
     val vm = rememberVm { graph -> IngredientsViewModel(graph.ingredientRepo) }
     val state by vm.state.collectAsStateWithLifecycle()
 
     Scaffold(
         modifier = modifier,
-        topBar = { TopAppBar(title = { Text(stringResource(Res.string.ingredients_title)) }) },
+        topBar = {
+            if (showTopBar) {
+                TopAppBar(title = { Text(stringResource(Res.string.ingredients_title)) })
+            }
+        },
         floatingActionButton = {
             FloatingActionButton(onClick = onNewIngredient) {
                 Icon(Icons.Filled.Add, contentDescription = stringResource(Res.string.ingredients_new_content_description))

@@ -34,6 +34,7 @@ class IngredientEditViewModel(
     private val clock: PlatformClock,
     private val draftStore: DraftStore,
     private val offLookup: OffLookup,
+    private val prefillName: String = "",
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(IngredientEditUiState(isLoading = id != -1L, isNew = id == -1L))
@@ -44,7 +45,12 @@ class IngredientEditViewModel(
         val scan = draftStore.take()
         if (id == -1L) {
             val fresh = newIngredientDraft(barcode)
-            val draft = if (scan == null) fresh else fresh.withScan(scan)
+            val withScan = if (scan == null) fresh else fresh.withScan(scan)
+            val draft = if (withScan.name.isBlank() && prefillName.isNotBlank()) {
+                withScan.copy(name = prefillName.trim())
+            } else {
+                withScan
+            }
             _state.update {
                 it.copy(
                     isLoading = false,

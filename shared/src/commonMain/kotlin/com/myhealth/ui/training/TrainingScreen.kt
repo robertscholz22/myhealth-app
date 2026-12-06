@@ -1,6 +1,7 @@
 package com.myhealth.ui.training
 
 import com.myhealth.ui.common.rememberDeleteConfirmation
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,15 +16,28 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.EventRepeat
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.PedalBike
+import androidx.compose.material.icons.filled.SelfImprovement
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
@@ -38,11 +52,16 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.myhealth.ui.activities.ActivitiesScreen
+import com.myhealth.ui.strength.WorkoutsScreen
 import com.myhealth.resources.*
 import com.myhealth.ui.common.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -57,7 +76,7 @@ import com.myhealth.ui.common.SCREEN_PADDING
 import com.myhealth.ui.common.SectionCard
 import com.myhealth.ui.theme.MyHealthTheme
 
-/** Where the Training screen can navigate (§4.1: review, session editor, activity detail). */
+/** Where the Training screen can navigate (§4.1 + Menu Redesign hub). */
 data class TrainingNavActions(
     val onReviewSuggestions: () -> Unit = {},
     val onEditSession: (Long) -> Unit = {},
@@ -67,6 +86,17 @@ data class TrainingNavActions(
     val onEditEvent: (Long, Long) -> Unit = { _, _ -> },
     /** P30: a session's screen; `finish` opens its Finish sheet at once (Mark done of a workout). */
     val onOpenSession: (id: Long, finish: Boolean) -> Unit = { _, _ -> },
+    /** Menu Redesign: Workouts segment & Tools bottom sheet routes. */
+    val onNewWorkout: () -> Unit = {},
+    val onEditWorkout: (Long) -> Unit = {},
+    val onNewVideoWorkout: () -> Unit = {},
+    val onOpenGoals: () -> Unit = {},
+    val onOpenZones: () -> Unit = {},
+    val onOpenRunningPrs: () -> Unit = {},
+    val onOpenBike: () -> Unit = {},
+    val onOpenGear: () -> Unit = {},
+    val onOpenExercises: () -> Unit = {},
+    val onOpenImport: () -> Unit = {},
 )
 
 /**
@@ -108,48 +138,122 @@ fun TrainingScreen(nav: TrainingNavActions, modifier: Modifier = Modifier) {
     }
 
     val confirmDelete = rememberDeleteConfirmation(stringResource(Res.string.training_session_delete_confirm), vm::delete)
+    var selectedSegment by rememberSaveable { mutableIntStateOf(0) }
+    var showToolsSheet by remember { mutableStateOf(false) }
 
     Scaffold(
         modifier = modifier,
         topBar = {
             TopAppBar(
-                title = { Text(state.planName ?: stringResource(Res.string.nav_training)) },
+                title = {
+                    Text(
+                        if (selectedSegment == 0) {
+                            state.planName ?: stringResource(Res.string.nav_training)
+                        } else {
+                            stringResource(Res.string.nav_training)
+                        },
+                    )
+                },
                 actions = {
-                    TextButton(onClick = vm::openOverridesDialog) {
-                        Text(stringResource(Res.string.training_adjust_status))
+                    if (selectedSegment == 0) {
+                        TextButton(onClick = vm::openOverridesDialog) {
+                            Text(stringResource(Res.string.training_adjust_status))
+                        }
+                        if (!state.isCurrentWeek) {
+                            TextButton(onClick = vm::showCurrentWeek) {
+                                Text(stringResource(Res.string.training_this_week))
+                            }
+                        }
                     }
-                    TextButton(onClick = vm::showCurrentWeek, enabled = !state.isCurrentWeek) {
-                        Text(stringResource(Res.string.training_this_week))
+                    FilledTonalButton(
+                        onClick = { showToolsSheet = true },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        modifier = Modifier.padding(end = 8.dp),
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ShowChart,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = stringResource(Res.string.training_tools_button),
+                            modifier = Modifier.padding(start = 6.dp),
+                        )
                     }
                 },
             )
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { innerPadding ->
-        TrainingContent(
-            state = state,
-            actions = PlannedSessionActions(
-                onToggleLock = { session -> vm.setLocked(session.id, !session.locked) },
-                onEdit = nav.onEditSession,
-                onMarkDone = { id ->
-                    // P30: a workout's sets (or a video's minutes) are logged on its session screen.
-                    val session = state.week.days.flatMap { it.planned }.firstOrNull { it.id == id }
-                    if (session?.workoutId != null) nav.onOpenSession(id, true) else vm.markDone(id)
-                },
-                onSkip = vm::skip,
-                onReopen = vm::reopen,
-                onDelete = confirmDelete,
-                onOpen = { id -> nav.onOpenSession(id, false) },
-                onMoveToDay = vm::requestMoveSession,
-                onSwapWith = vm::requestSwapSession,
-            ),
+        Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+            SingleChoiceSegmentedButtonRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = SCREEN_PADDING, vertical = 8.dp),
+            ) {
+                SegmentedButton(
+                    selected = selectedSegment == 0,
+                    onClick = { selectedSegment = 0 },
+                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
+                ) { Text(stringResource(Res.string.training_tab_plan)) }
+                SegmentedButton(
+                    selected = selectedSegment == 1,
+                    onClick = { selectedSegment = 1 },
+                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
+                ) { Text(stringResource(Res.string.training_tab_activities)) }
+                SegmentedButton(
+                    selected = selectedSegment == 2,
+                    onClick = { selectedSegment = 2 },
+                    shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
+                ) { Text(stringResource(Res.string.training_tab_workouts)) }
+            }
+            when (selectedSegment) {
+                0 -> TrainingContent(
+                    state = state,
+                    actions = PlannedSessionActions(
+                        onToggleLock = { session -> vm.setLocked(session.id, !session.locked) },
+                        onEdit = nav.onEditSession,
+                        onMarkDone = { id ->
+                            // P30: a workout's sets (or a video's minutes) are logged on its session screen.
+                            val session = state.week.days.flatMap { it.planned }.firstOrNull { it.id == id }
+                            if (session?.workoutId != null) nav.onOpenSession(id, true) else vm.markDone(id)
+                        },
+                        onSkip = vm::skip,
+                        onReopen = vm::reopen,
+                        onDelete = confirmDelete,
+                        onOpen = { id -> nav.onOpenSession(id, false) },
+                        onMoveToDay = vm::requestMoveSession,
+                        onSwapWith = vm::requestSwapSession,
+                    ),
+                    nav = nav,
+                    onPreviousWeek = vm::showPreviousWeek,
+                    onNextWeek = vm::showNextWeek,
+                    onSelectDay = vm::selectDay,
+                    onGenerate = vm::generateSuggestions,
+                    onToggleRoadmap = vm::setShowRoadmap,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                )
+                1 -> ActivitiesScreen(
+                    onOpenDetail = nav.onOpenActivity,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                )
+                else -> WorkoutsScreen(
+                    onBack = {},
+                    onNewWorkout = nav.onNewWorkout,
+                    onEditWorkout = nav.onEditWorkout,
+                    onNewVideoWorkout = nav.onNewVideoWorkout,
+                    onStartSession = { id -> nav.onOpenSession(id, false) },
+                    showTopBar = false,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                )
+            }
+        }
+    }
+
+    if (showToolsSheet) {
+        TrainingToolsSheet(
             nav = nav,
-            onPreviousWeek = vm::showPreviousWeek,
-            onNextWeek = vm::showNextWeek,
-            onSelectDay = vm::selectDay,
-            onGenerate = vm::generateSuggestions,
-            onToggleRoadmap = vm::setShowRoadmap,
-            modifier = Modifier.fillMaxSize().padding(innerPadding),
+            onDismiss = { showToolsSheet = false },
         )
     }
 
@@ -370,6 +474,50 @@ internal fun StaleSuggestionsHint(onRegenerate: () -> Unit, modifier: Modifier =
                 modifier = Modifier.weight(1f),
             )
             TextButton(onClick = onRegenerate) { Text(stringResource(Res.string.training_action_regenerate)) }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TrainingToolsSheet(
+    nav: TrainingNavActions,
+    onDismiss: () -> Unit,
+) {
+    val entries = listOf(
+        Triple(Res.string.more_entry_goals, Res.string.training_tools_goals_sub, Icons.Filled.Flag to nav.onOpenGoals),
+        Triple(Res.string.more_entry_zones, Res.string.training_tools_zones_sub, Icons.Filled.Favorite to nav.onOpenZones),
+        Triple(Res.string.more_entry_running_prs, Res.string.training_tools_prs_sub, Icons.Filled.Speed to nav.onOpenRunningPrs),
+        Triple(Res.string.more_entry_bike, Res.string.training_tools_bike_sub, Icons.Filled.PedalBike to nav.onOpenBike),
+        Triple(Res.string.more_gear_title, Res.string.more_gear_subtitle_empty, Icons.Filled.Inventory2 to nav.onOpenGear),
+        Triple(Res.string.more_entry_exercises, Res.string.training_tools_exercises_sub, Icons.Filled.SelfImprovement to nav.onOpenExercises),
+        Triple(Res.string.more_entry_import, Res.string.training_tools_import_sub, Icons.Filled.UploadFile to nav.onOpenImport),
+    )
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+            Text(
+                text = stringResource(Res.string.training_tools_sheet_title),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(horizontal = SCREEN_PADDING, vertical = 8.dp),
+            )
+            entries.forEachIndexed { index, (titleRes, subRes, iconAndAction) ->
+                val (icon: ImageVector, action: () -> Unit) = iconAndAction
+                ListItem(
+                    leadingContent = {
+                        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    },
+                    headlineContent = { Text(stringResource(titleRes)) },
+                    supportingContent = { Text(stringResource(subRes)) },
+                    trailingContent = {
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                    },
+                    modifier = Modifier.clickable {
+                        onDismiss()
+                        action()
+                    },
+                )
+                if (index < entries.lastIndex) HorizontalDivider(modifier = Modifier.padding(horizontal = SCREEN_PADDING))
+            }
         }
     }
 }

@@ -125,8 +125,10 @@ class BikeScreenTest {
 
         val activity = composeTestRule.activity
 
-        // ---- More -> Bike & power --------------------------------------------------------
-        composeTestRule.onNodeWithText(str(Res.string.nav_more)).performClick()
+        // ---- Training -> Tools -> Bike & power -------------------------------------------
+        composeTestRule.onNodeWithText(str(Res.string.nav_training)).performClick()
+        composeTestRule.waitUntilTextExists(str(Res.string.training_tools_button))
+        composeTestRule.onNodeWithText(str(Res.string.training_tools_button)).performClick()
         composeTestRule.waitUntilTextExists(str(Res.string.more_entry_bike))
         composeTestRule.onNodeWithText(str(Res.string.more_entry_bike)).performClick()
         composeTestRule.waitUntilTextExists(str(Res.string.bike_ftp_title))
@@ -176,8 +178,10 @@ class BikeScreenTest {
     fun goalEditor_createsBikeFtpGoal_showingProgressLine() {
         val activity = composeTestRule.activity
 
-        // ---- More -> Goals -> New goal ----------------------------------------------------
-        composeTestRule.onNodeWithText(str(Res.string.nav_more)).performClick()
+        // ---- Training -> Tools -> Goals -> New goal --------------------------------------
+        composeTestRule.onNodeWithText(str(Res.string.nav_training)).performClick()
+        composeTestRule.waitUntilTextExists(str(Res.string.training_tools_button))
+        composeTestRule.onNodeWithText(str(Res.string.training_tools_button)).performClick()
         composeTestRule.waitUntilTextExists(str(Res.string.more_entry_goals))
         composeTestRule.onNodeWithText(str(Res.string.more_entry_goals)).performClick()
         composeTestRule.waitUntilTextExists(str(Res.string.goals_title))
@@ -206,11 +210,9 @@ class BikeScreenTest {
     }
 
     private fun openSettings(activity: MainActivity) {
-        composeTestRule.onNodeWithText(str(Res.string.nav_more)).performClick()
-        // 0.10.3: with "Sleep" in More, Settings is the last entry and can start below the fold.
-        composeTestRule.waitUntilTextExists(str(Res.string.more_entry_activities))
-        composeTestRule.verticalScroller().performScrollToNode(hasText(str(Res.string.settings_title)))
-        composeTestRule.onNodeWithText(str(Res.string.settings_title)).performClick()
+        composeTestRule.onNodeWithTag("today_settings_button").performClick()
+        composeTestRule.waitUntilTextExists(str(Res.string.settings_hub_profile_title))
+        composeTestRule.onNodeWithText(str(Res.string.settings_hub_profile_title)).performClick()
         composeTestRule.waitUntilTextExists(str(Res.string.settings_section_profile))
         composeTestRule.verticalScroller().performScrollToNode(hasTestTag("settings_indoor_trainer_switch"))
     }

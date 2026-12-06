@@ -104,8 +104,10 @@ class ZonesScreenTest {
     fun zonesScreen_showsFiveZoneRows_andAPaceBand() {
         val activity = composeTestRule.activity
 
-        // ---- More -> Zones & paces ---------------------------------------------------------
-        composeTestRule.onNodeWithText(str(Res.string.nav_more)).performClick()
+        // ---- Training -> Tools -> Zones & paces --------------------------------------------
+        composeTestRule.onNodeWithText(str(Res.string.nav_training)).performClick()
+        composeTestRule.waitUntilTextExists(str(Res.string.training_tools_button))
+        composeTestRule.onNodeWithText(str(Res.string.training_tools_button)).performClick()
         composeTestRule.waitUntilTextExists(str(Res.string.more_entry_zones))
         composeTestRule.onNodeWithText(str(Res.string.more_entry_zones)).performClick()
         composeTestRule.waitUntilTextExists(str(Res.string.zones_section_zones_title))

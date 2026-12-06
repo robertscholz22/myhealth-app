@@ -56,10 +56,10 @@ class WorkoutScreenTest {
         val activity = composeTestRule.activity
         val newName = "Upper A (edited)"
 
-        // ---- More -> Strength workouts (seeds the six built-in templates) ----------------
-        composeTestRule.onNodeWithText(str(Res.string.nav_more)).performClick()
-        composeTestRule.waitUntilTextExists(str(Res.string.more_entry_workouts))
-        composeTestRule.onNodeWithText(str(Res.string.more_entry_workouts)).performClick()
+        // ---- Training -> Workouts (seeds the six built-in templates) -----------------------
+        composeTestRule.onNodeWithText(str(Res.string.nav_training)).performClick()
+        composeTestRule.waitUntilTextExists(str(Res.string.training_tab_workouts))
+        composeTestRule.onNodeWithText(str(Res.string.training_tab_workouts)).performClick()
         composeTestRule.waitUntilTextExists("Core A")
         // Sorted by name, "Upper A" is the last card — below the fold since P19's checkbox row.
         composeTestRule.verticalScroller().performScrollToNode(hasText("Upper A"))
@@ -118,8 +118,8 @@ class WorkoutScreenTest {
         // A sanity check that the rename actually persisted, before trusting the UI to find it.
         runBlocking { require(graph.strengthRepo.observeAll().first().any { it.name == newName }) }
 
-        // ---- Training tab: edit the session, attach the workout, save ---------------------
-        composeTestRule.onNodeWithText(str(Res.string.nav_training)).performClick()
+        // ---- Training -> Plan: edit the session, attach the workout, save -----------------
+        composeTestRule.onNodeWithText(str(Res.string.training_tab_plan)).performClick()
         composeTestRule.waitUntilTextExists(str(Res.string.training_this_block_title))
         // The session's day row is a LazyColumn item — not necessarily composed until scrolled
         // into view (same idiom as MuscleLoadCardTest / SettingsPersistenceTest.openSettings).
@@ -145,9 +145,9 @@ class WorkoutScreenTest {
     @Test
     fun workouts_useInSuggestions_checkbox_persists() {
         val activity = composeTestRule.activity
-        composeTestRule.onNodeWithText(str(Res.string.nav_more)).performClick()
-        composeTestRule.waitUntilTextExists(str(Res.string.more_entry_workouts))
-        composeTestRule.onNodeWithText(str(Res.string.more_entry_workouts)).performClick()
+        composeTestRule.onNodeWithText(str(Res.string.nav_training)).performClick()
+        composeTestRule.waitUntilTextExists(str(Res.string.training_tab_workouts))
+        composeTestRule.onNodeWithText(str(Res.string.training_tab_workouts)).performClick()
         // Sorted by name, "Core A" is the first card.
         composeTestRule.waitUntilTextExists("Core A")
 

@@ -59,9 +59,9 @@ class BottomNavTest {
         composeTestRule.onNodeWithText(str(Res.string.nav_training)).performClick()
         composeTestRule.waitUntilTextExists(str(Res.string.training_add_session))
 
-        // More — a static hub list; "Load & Recovery" is not a bottom-bar label.
-        composeTestRule.onNodeWithText(str(Res.string.nav_more)).performClick()
-        composeTestRule.waitUntilTextExists(str(Res.string.more_entry_load_recovery))
+        // Health — dedicated 4th tab hosting Recovery, Sleep, Body, Insights (and Cycle).
+        composeTestRule.onNodeWithText(str(Res.string.nav_health)).performClick()
+        composeTestRule.waitUntilTextExists(str(Res.string.health_tab_recovery))
 
         // Back to Today.
         composeTestRule.onNodeWithText(str(Res.string.nav_today)).performClick()
