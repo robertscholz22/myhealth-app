@@ -146,7 +146,7 @@ final class LaunchTests: XCTestCase {
         expect(label(containing: "kcal left", in: app), app, "21_today_before_sync", timeout: 60)
 
         tagged("today_settings_button", in: app).tap()
-        openEntry("Apple Health", in: app)
+        openEntry("Apple Health", in: app, until: app.buttons["Connect Apple Health"].firstMatch)
         let connect = app.buttons["Connect Apple Health"]
         expect(connect, app, "22_integrations")
         XCTAssertTrue(label(containing: "not connected to Apple Health yet", in: app).exists)
@@ -322,7 +322,7 @@ final class LaunchTests: XCTestCase {
         expect(label(containing: "kcal left", in: app), app, "60_today", timeout: 60)
 
         tagged("today_settings_button", in: app).tap()
-        openEntry("Import", in: app)
+        openEntry("Import", in: app, until: app.buttons["Choose file"].firstMatch)
         let choose = app.buttons["Choose file"].firstMatch
         expect(choose, app, "61_import")
         choose.tap()
@@ -332,7 +332,7 @@ final class LaunchTests: XCTestCase {
         expect(imported, app, "63_fit_imported", timeout: 60)
         app.buttons["Back"].firstMatch.tap()
 
-        openEntry("Backup", in: app)
+        openEntry("Backup", in: app, until: app.buttons["Export backup"].firstMatch)
         let export = app.buttons["Export backup"].firstMatch
         expect(export, app, "64_backup")
         export.tap()
