@@ -99,9 +99,14 @@ class HealthKitReader(
     override suspend fun getChangesToken(kinds: Set<HcRecordKind>): Outcome<String> = healthKitCall {
         val kind = kinds.single()
         val since = clock.millis() - TOKEN_WINDOW_MILLIS
-        val anchors = typesOf(kind).associate { type ->
-            val page = store.anchored(type, window(since, null, strictStart = false), null, platform.HealthKit.HKObjectQueryNoLimit)
-            type.identifier to (page.anchor?.let { AnchorCodec.encode(it) } ?: "")
+        val anchors = buildMap {
+            for (type in typesOf(kind)) {
+                // A type the sheet never asked about (0.17 added HRV) gets no anchor yet; once
+                // allowed, getChanges reads it from the start.
+                val page = anchoredIfAllowed(type, window(since, null, strictStart = false), null, platform.HealthKit.HKObjectQueryNoLimit)
+                    ?: continue
+                put(type.identifier, page.anchor?.let { AnchorCodec.encode(it) } ?: "")
+            }
         }
         AppleAnchorToken(kind, anchors).encode()
     }
@@ -120,7 +125,7 @@ class HealthKitReader(
         for (type in typesOf(token.kind)) {
             val stored = token.anchors[type.identifier]
             val anchor = stored?.takeIf { it.isNotEmpty() }?.let { AnchorCodec.decode(it) ?: return HcChanges(expired = true) }
-            val page = store.anchored(type, null, anchor, limit.toULong())
+            val page = anchoredIfAllowed(type, null, anchor, limit.toULong()) ?: continue
             added += page.added
             deleted += page.deleted.map { it.UUID.UUIDString }
             page.anchor?.let { AnchorCodec.encode(it) }?.let { anchors[type.identifier] = it }
@@ -149,6 +154,21 @@ class HealthKitReader(
             }
         }
         return HcChanges(upserts = upserts, deletedIds = deletedIds, nextToken = next, hasMore = hasMore)
+    }
+
+    /**
+     * [anchored], or null while HealthKit has no answer for [type]: it fails such a query with
+     * "Authorization not determined", which must not fail the other types of the channel.
+     */
+    private suspend fun anchoredIfAllowed(
+        type: HKSampleType,
+        predicate: platform.Foundation.NSPredicate?,
+        anchor: platform.HealthKit.HKQueryAnchor?,
+        limit: ULong,
+    ): AnchoredPage? = try {
+        store.anchored(type, predicate, anchor, limit)
+    } catch (e: HealthKitException) {
+        if (e.error.isNotDetermined()) null else throw e
     }
 
     private fun typesOf(kind: HcRecordKind): List<HKSampleType> = when (kind) {
