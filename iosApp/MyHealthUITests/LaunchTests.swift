@@ -336,10 +336,26 @@ final class LaunchTests: XCTestCase {
         expect(save, app, "65_export_sheet", timeout: 30)
         save.tap()
         expect(app.staticTexts["Export finished"], app, "66_exported", timeout: 30)
+        // The Files sheet is still sliding away when "Export finished" shows: a tap then hits the
+        // sheet, not the app. Since the 0.17 redesign the Backup page is also longer, so the import
+        // button sits below the fold and a tap right after a swipe lands while the list still moves.
+        _ = save.waitForNonExistence(timeout: 15)
 
         let restore = app.buttons["Import backup"].firstMatch
-        if !restore.isHittable { app.swipeUp() }
-        restore.tap()
+        let tab = app.buttons["Calendar"].firstMatch
+        let tabBarTop = tab.exists ? tab.frame.minY : app.frame.maxY
+        var swipes = 0
+        while !(restore.isHittable && restore.frame.maxY < tabBarTop) && swipes < 4 {
+            app.swipeUp()
+            swipes += 1
+        }
+        let picked = pickerItem("myhealth-backup", in: app)
+        let recents = app.buttons["Browse"].firstMatch
+        for _ in 0..<2 {
+            sleep(1) // let the scroll settle before tapping
+            restore.tap()
+            if picked.waitForExistence(timeout: 10) || recents.exists { break }
+        }
         pickFile("myhealth-backup", app, "67_backup_picker")
         expect(app.staticTexts["Import finished"], app, "68_backup_imported", timeout: 60)
         app.swipeUp()
