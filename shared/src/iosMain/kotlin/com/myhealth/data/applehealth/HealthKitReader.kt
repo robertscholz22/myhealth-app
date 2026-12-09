@@ -251,7 +251,10 @@ class HealthKitReader(
         val from = LocalDate.fromEpochDays(fromDay.toInt()).atStartOfDayIn(zone).toEpochMilliseconds()
         val to = LocalDate.fromEpochDays((toDay + 1).toInt()).atStartOfDayIn(zone).toEpochMilliseconds()
         val values = HealthKitTypes.daily.associate { (metric, type, cumulative) ->
-            metric to dailyStatistics(type, cumulative, from, to, unitOf(metric))
+            // A type an update added (0.17: HRV) stays unread until the sheet was shown for it:
+            // HealthKit rejects the query, and that must not fail steps, energy and the rest.
+            val answered = wasAnswered(type)
+            metric to if (!answered) emptyMap() else dailyStatistics(type, cumulative, from, to, unitOf(metric))
                 .filterKeys { it in fromDay..toDay }
         }
         return AppleDailyAssembler.assemble(values)
@@ -265,6 +268,13 @@ class HealthKitReader(
         AppleDailyMetric.SPO2_FRACTION -> HealthKitUnits.percent
         AppleDailyMetric.VO2_MAX -> HealthKitUnits.vo2
         AppleDailyMetric.HRV_SDNN_MS -> HealthKitUnits.millisecond
+    }
+
+    /** Whether the read sheet has been answered for [type] (HealthKit hides the answer itself). */
+    private suspend fun wasAnswered(type: HKQuantityType): Boolean = suspendCancellableCoroutine { cont ->
+        store.getRequestStatusForAuthorizationToShareTypes(emptySet<Any>(), setOf(type)) { status, _ ->
+            cont.resume(status == platform.HealthKit.HKAuthorizationRequestStatusUnnecessary)
+        }
     }
 
     /** Local day → sum or average of [type] over that day. */
@@ -353,6 +363,7 @@ class HealthKitReader(
     }
 }
 
-/** HealthKit's answer for a type the permission sheet never asked about. */
+/** HealthKit's answer for a type the permission sheet never asked about (seen as either code). */
 private fun platform.Foundation.NSError.isNotDetermined(): Boolean =
-    domain == platform.HealthKit.HKErrorDomain && code == platform.HealthKit.HKErrorAuthorizationNotDetermined
+    domain == platform.HealthKit.HKErrorDomain &&
+        (code == platform.HealthKit.HKErrorAuthorizationNotDetermined || code == platform.HealthKit.HKErrorAuthorizationDenied)

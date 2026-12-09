@@ -106,7 +106,7 @@ final class LaunchTests: XCTestCase {
         _ = entry.waitForExistence(timeout: 5)
         // More may still be scrolled from the last visit: look downwards first, then upwards.
         var swipes = 0
-        while !(entry.exists && entry.isHittable) && swipes < 12 {
+        while !onScreen(entry, in: app) && swipes < 12 {
             if swipes < 6 { app.swipeUp() } else { app.swipeDown() }
             swipes += 1
         }
@@ -114,9 +114,19 @@ final class LaunchTests: XCTestCase {
         // screen did not open.
         sleep(1)
         entry.tap()
-        if let opened = opened, !opened.waitForExistence(timeout: 10), entry.exists, entry.isHittable {
+        if let opened = opened, !opened.waitForExistence(timeout: 10), onScreen(entry, in: app) {
             entry.tap()
         }
+    }
+
+    /// On screen between the top bar and the tab bar. `isHittable` itself fails the test when
+    /// XCUITest cannot work it out while a list still scrolls, so the frame decides instead.
+    private func onScreen(_ element: XCUIElement, in app: XCUIApplication) -> Bool {
+        guard element.exists else { return false }
+        let frame = element.frame
+        let tab = app.buttons["Calendar"].firstMatch
+        let bottom = tab.exists ? tab.frame.minY : app.frame.maxY
+        return !frame.isEmpty && frame.minY >= 130 && frame.maxY <= bottom
     }
 
     /// Answers HealthKit's permission sheet: "Turn On All", then "Allow".
@@ -347,10 +357,8 @@ final class LaunchTests: XCTestCase {
         _ = save.waitForNonExistence(timeout: 15)
 
         let restore = app.buttons["Import backup"].firstMatch
-        let tab = app.buttons["Calendar"].firstMatch
-        let tabBarTop = tab.exists ? tab.frame.minY : app.frame.maxY
         var swipes = 0
-        while !(restore.isHittable && restore.frame.maxY < tabBarTop) && swipes < 4 {
+        while !onScreen(restore, in: app) && swipes < 4 {
             app.swipeUp()
             swipes += 1
         }
