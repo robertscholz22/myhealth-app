@@ -86,7 +86,7 @@ object IosBackground {
         val graph = IosAppGraph.instance
         if (!graph.healthKit.isAvailable) return
         scope.launch {
-            if (!graph.healthKit.wasAnswered()) return@launch
+            if (!graph.healthKit.isConnected()) return@launch
             observersStarted = true
             val store = graph.healthKit.store
             for (type in listOf(HealthKitTypes.workout, HealthKitTypes.sleep)) {

@@ -724,6 +724,7 @@
     <string name="integrations_apple_access_review">Apple Health does not tell apps which data you allowed. To review or change it, open Settings › Health › Data Access &amp; Devices › MyHealth.</string>
     <string name="integrations_apple_access_answered">Access to Apple Health has been requested.</string>
     <string name="integrations_apple_access_not_yet">MyHealth is not connected to Apple Health yet.</string>
+    <string name="integrations_apple_access_more">Since an update MyHealth can read more from Apple Health. Tap Connect Apple Health to choose what to allow.</string>
     <string name="integrations_apple_action_connect">Connect Apple Health</string>
     <string name="integrations_apple_backfill_hint">Reads your Apple Health history back to the chosen day.</string>
     <!-- Backup screen (ui/settings/BackupScreen.kt, BackupViewModel.kt) -->

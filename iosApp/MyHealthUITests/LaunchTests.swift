@@ -134,7 +134,10 @@ final class LaunchTests: XCTestCase {
     /// pulls workouts, daily totals, sleep and weight into the app.
     func testSyncAppleHealth() {
         let app = XCUIApplication()
-        app.launchArguments = ["-seedHealthKit"]
+        // Connect the way a phone did before 0.17 added HRV to the sheet: that update stopped every
+        // existing iPhone from syncing, because only a fully answered sheet counted as connected.
+        // The pair goes first, or the argument domain would read -seedHealthKit as a key's value.
+        app.launchArguments = ["-healthKitReadWithout", "HKQuantityTypeIdentifierHeartRateVariabilitySDNN", "-seedHealthKit"]
         app.launch()
         allowHealthAccess(app, "20_seeder_sheet")
         if app.staticTexts["Step 1 of 3: About you"].waitForExistence(timeout: 30) {
@@ -158,6 +161,8 @@ final class LaunchTests: XCTestCase {
             XCTAssertTrue(done.waitForExistence(timeout: 180), "\(channel) did not sync")
         }
         XCTAssertFalse(label(containing: "Last error", in: app).exists, "a sync channel reported an error")
+        XCTAssertTrue(label(containing: "can read more from Apple Health", in: app).exists,
+                      "the type left off the sheet is not offered again")
         capture(app, "25_synced")
         app.swipeUp()
         capture(app, "26_synced_backfill")

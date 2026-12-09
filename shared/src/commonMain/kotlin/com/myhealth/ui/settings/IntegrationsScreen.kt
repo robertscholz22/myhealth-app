@@ -100,6 +100,7 @@ private fun IntegrationsContent(
                 if (isApple) {
                     AppleAccessSection(
                         connected = state.permissions.any { it.granted },
+                        moreToAllow = state.permissions.any { it.granted } && state.permissions.any { !it.granted },
                         onConnect = onGrantPermissions,
                     )
                 } else {
@@ -217,7 +218,7 @@ private fun AppleStatusSection(status: HcStatus) {
  * button (the system sheet) and where to review the choices (P22.1).
  */
 @Composable
-private fun AppleAccessSection(connected: Boolean, onConnect: () -> Unit) {
+private fun AppleAccessSection(connected: Boolean, moreToAllow: Boolean, onConnect: () -> Unit) {
     SectionCard(title = stringResource(Res.string.integrations_apple_access_title)) {
         Text(stringResource(Res.string.integrations_apple_access_explainer), style = MaterialTheme.typography.bodyMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -235,6 +236,10 @@ private fun AppleAccessSection(connected: Boolean, onConnect: () -> Unit) {
                 ),
                 style = MaterialTheme.typography.bodyMedium,
             )
+        }
+        if (moreToAllow) {
+            // An update added data types (0.17: HRV): everything else keeps syncing meanwhile.
+            Text(stringResource(Res.string.integrations_apple_access_more), style = MaterialTheme.typography.bodyMedium)
         }
         Button(onClick = onConnect) { Text(stringResource(Res.string.integrations_apple_action_connect)) }
         Text(stringResource(Res.string.integrations_apple_access_review), style = MaterialTheme.typography.bodySmall)

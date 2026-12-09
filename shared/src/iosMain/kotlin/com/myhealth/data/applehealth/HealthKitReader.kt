@@ -284,7 +284,10 @@ class HealthKitReader(
             intervalComponents = interval,
         )
         query.initialResultsHandler = { _, collection, error ->
-            if (error != null) {
+            if (error != null && error.isNotDetermined()) {
+                // A type added in an update and not yet allowed on the sheet: no data, not a failure.
+                cont.resume(emptyMap())
+            } else if (error != null) {
                 cont.resumeWithException(HealthKitException(error))
             } else {
                 val result = mutableMapOf<Long, Double>()
@@ -349,3 +352,7 @@ class HealthKitReader(
         const val SAMPLE_PAGE: Int = 1000
     }
 }
+
+/** HealthKit's answer for a type the permission sheet never asked about. */
+private fun platform.Foundation.NSError.isNotDetermined(): Boolean =
+    domain == platform.HealthKit.HKErrorDomain && code == platform.HealthKit.HKErrorAuthorizationNotDetermined

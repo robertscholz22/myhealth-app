@@ -128,7 +128,7 @@ class IosAppGraph : CoreGraph() {
 
     private suspend fun whenConnected(block: suspend (HcSyncService) -> Outcome<*>): Outcome<*> {
         val sync = healthSync ?: return Outcome.Ok(SyncSummary())
-        if (!healthKit.wasAnswered()) return Outcome.Ok(SyncSummary())
+        if (!healthKit.isConnected()) return Outcome.Ok(SyncSummary())
         return block(sync)
     }
 
@@ -165,7 +165,7 @@ private fun documentsPath(fileName: String): String {
 private class AppleHealthIntegration(private val access: HealthKitAccess) : HcIntegration {
     override val platform: HealthPlatform = HealthPlatform.APPLE_HEALTH
     override fun status(): HcStatus = if (access.isAvailable) HcStatus.AVAILABLE else HcStatus.UNAVAILABLE
-    override suspend fun granted(): Set<String> = if (access.wasAnswered()) allPermissions else emptySet()
+    override suspend fun granted(): Set<String> = access.answeredIdentifiers()
     override val allPermissions: Set<String> get() = access.readIdentifiers
     override val optionalDetailPermissions: Set<String> = emptySet()
 }
