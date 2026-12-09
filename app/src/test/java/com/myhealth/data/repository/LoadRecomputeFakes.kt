@@ -1,5 +1,6 @@
 package com.myhealth.data.repository
 
+import com.myhealth.domain.model.AppColorScheme
 import com.myhealth.domain.model.AppSettings
 import com.myhealth.domain.model.DailyLoad
 import com.myhealth.domain.model.RideBest
@@ -155,6 +156,7 @@ internal class FakeLoadSettingsRepository(initial: AppSettings = AppSettings()) 
     override suspend fun setMobilityOnRestDays(value: Boolean) = update { it.copy(mobilityOnRestDays = value) }
     override suspend fun setSyncIntervalHours(hours: Int) = update { it.copy(syncIntervalHours = hours) }
     override suspend fun setThemeMode(mode: ThemeMode) = update { it.copy(themeMode = mode) }
+    override suspend fun setColorScheme(scheme: AppColorScheme) = update { it.copy(colorScheme = scheme) }
     override suspend fun setUseDynamicColor(value: Boolean) = update { it.copy(useDynamicColor = value) }
     override suspend fun setAllowDestructiveMigration(value: Boolean) =
         update { it.copy(allowDestructiveMigration = value) }

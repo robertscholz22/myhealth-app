@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -26,6 +27,8 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import com.myhealth.resources.*
+import com.myhealth.ui.common.StatusPill
+import com.myhealth.ui.common.cardSurfaceColor
 import com.myhealth.ui.common.stringResource
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -85,6 +88,7 @@ fun LineChartCard(
         val labelStyle = chartLabelStyle()
         val gridColor = chartGridColor()
         val goalColor = MaterialTheme.colorScheme.onSurfaceVariant
+        val dotCenterColor = cardSurfaceColor()
         val colors = drawable.indices.map { chartSeriesColor(it) }
         var scrubFraction by remember(drawable) { mutableStateOf<Float?>(null) }
 
@@ -101,10 +105,10 @@ fun LineChartCard(
                     nearest?.y?.let { y -> "${s.name}: ${yFormatter(y)}" }
                 }.joinToString(" · ")
                 if (summary.isNotEmpty()) {
-                    Text(
+                    StatusPill(
                         text = summary,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
                 }
             }
@@ -142,6 +146,7 @@ fun LineChartCard(
                 gridColor = gridColor,
                 xRange = xRange,
                 scrubFraction = scrubFraction,
+                dotCenterColor = dotCenterColor,
             )
         }
     }
@@ -163,6 +168,7 @@ private fun DrawScope.drawLineChart(
     gridColor: Color,
     xRange: ClosedFloatingPointRange<Double>? = null,
     scrubFraction: Float? = null,
+    dotCenterColor: Color = Color.White,
 ) {
     val values = series.flatMap { s -> s.points.mapNotNull { it.y } }.filter { it.isFinite() }
     if (values.isEmpty()) return
@@ -199,7 +205,17 @@ private fun DrawScope.drawLineChart(
         )
     }
     series.forEachIndexed { index, item ->
-        drawSeries(item, colors[index], plot, range, xMin, xMax)
+        drawSeries(
+            series = item,
+            color = colors[index],
+            plot = plot,
+            range = range,
+            xMin = xMin,
+            xMax = xMax,
+            fillArea = index == 0 && !item.dashed && bands.isEmpty(),
+            isPrimary = index == 0,
+            dotCenterColor = dotCenterColor,
+        )
     }
     if (scrubFraction != null) {
         val sx = plot.left + plot.width * scrubFraction.coerceIn(0f, 1f)
@@ -238,39 +254,90 @@ private fun DrawScope.drawSeries(
     range: NiceRange,
     xMin: Double,
     xMax: Double,
+    fillArea: Boolean,
+    isPrimary: Boolean,
+    dotCenterColor: Color,
 ) {
-    val path = Path()
-    val dots = mutableListOf<Offset>()
-    var open = false
+    val segments = mutableListOf<MutableList<Offset>>()
+    var current: MutableList<Offset>? = null
     series.points.forEach { point ->
         val y = point.y
         if (y == null || !y.isFinite() || !point.x.isFinite()) {
-            open = false
+            current = null
             return@forEach
         }
         val px = plot.left + ChartScale.toX(point.x, xMin, xMax, plot.width)
         val py = plot.top + ChartScale.toY(y, range, plot.height)
-        if (open) path.lineTo(px, py) else path.moveTo(px, py)
-        open = true
-        dots += Offset(px, py)
+        val seg = current ?: mutableListOf<Offset>().also {
+            segments += it
+            current = it
+        }
+        seg += Offset(px, py)
     }
-    if (dots.isEmpty()) return
+    val allDots = segments.flatten()
+    if (allDots.isEmpty()) return
+
+    val strokePath = Path()
+    segments.forEach { seg ->
+        seg.forEachIndexed { idx, pt ->
+            if (idx == 0) {
+                strokePath.moveTo(pt.x, pt.y)
+            } else {
+                val prev = seg[idx - 1]
+                val cx = (prev.x + pt.x) / 2f
+                strokePath.cubicTo(cx, prev.y, cx, pt.y, pt.x, pt.y)
+            }
+        }
+        if (fillArea && seg.size >= 2) {
+            val fillPath = Path().apply {
+                moveTo(seg.first().x, plot.bottom)
+                lineTo(seg.first().x, seg.first().y)
+                for (i in 1 until seg.size) {
+                    val prev = seg[i - 1]
+                    val pt = seg[i]
+                    val cx = (prev.x + pt.x) / 2f
+                    cubicTo(cx, prev.y, cx, pt.y, pt.x, pt.y)
+                }
+                lineTo(seg.last().x, plot.bottom)
+                close()
+            }
+            clipRect(plot.left, plot.top, plot.right, plot.bottom) {
+                drawPath(
+                    path = fillPath,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(color.copy(alpha = 0.22f), Color.Transparent),
+                        startY = plot.top,
+                        endY = plot.bottom,
+                    ),
+                )
+            }
+        }
+    }
+
     drawPath(
-        path = path,
+        path = strokePath,
         color = color,
         style = Stroke(
-            width = 2.dp.toPx(),
+            width = (if (isPrimary) 2.5.dp else 2.dp).toPx(),
             cap = StrokeCap.Round,
             join = StrokeJoin.Round,
             pathEffect = if (series.dashed) {
-                PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))
+                PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx()))
             } else {
                 null
             },
         ),
     )
-    if (dots.size < DOT_THRESHOLD) {
-        dots.forEach { drawCircle(color = color, radius = 2.5.dp.toPx(), center = it) }
+    if (allDots.size < DOT_THRESHOLD && !isPrimary) {
+        allDots.forEach { drawCircle(color = color, radius = 2.dp.toPx(), center = it) }
+    } else if (allDots.size < 16 && isPrimary) {
+        allDots.dropLast(1).forEach { drawCircle(color = color, radius = 2.2.dp.toPx(), center = it) }
+    }
+    if (isPrimary) {
+        val last = allDots.last()
+        drawCircle(color = color.copy(alpha = 0.22f), radius = 6.dp.toPx(), center = last)
+        drawCircle(color = dotCenterColor, radius = 4.dp.toPx(), center = last)
+        drawCircle(color = color, radius = 2.8.dp.toPx(), center = last)
     }
 }
 

@@ -44,6 +44,7 @@ import com.myhealth.data.db.entity.SuggestionBatchEntity
 import com.myhealth.data.db.entity.SyncStateEntity
 import com.myhealth.data.db.entity.TrainingPlanEntity
 import com.myhealth.data.db.entity.WaterLogEntity
+import com.myhealth.domain.model.AppColorScheme
 import com.myhealth.domain.model.AppSettings
 import com.myhealth.domain.model.PeriodSessionKind
 import com.myhealth.domain.model.ThemeMode
@@ -57,6 +58,7 @@ data class AppSettingsBackup(
     val mobilityOnRestDays: Boolean = true,
     val syncIntervalHours: Int = 6,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val colorScheme: AppColorScheme = AppColorScheme.FOREST_SAGE,
     val useDynamicColor: Boolean = false,
     val suggestionHorizonDays: Int = 7,
     val offUserAgentContact: String = "",
@@ -75,6 +77,7 @@ data class AppSettingsBackup(
         mobilityOnRestDays = mobilityOnRestDays,
         syncIntervalHours = syncIntervalHours,
         themeMode = themeMode,
+        colorScheme = colorScheme,
         useDynamicColor = useDynamicColor,
         suggestionHorizonDays = suggestionHorizonDays,
         offUserAgentContact = offUserAgentContact,
@@ -95,6 +98,7 @@ data class AppSettingsBackup(
             mobilityOnRestDays = settings.mobilityOnRestDays,
             syncIntervalHours = settings.syncIntervalHours,
             themeMode = settings.themeMode,
+            colorScheme = settings.colorScheme,
             useDynamicColor = settings.useDynamicColor,
             suggestionHorizonDays = settings.suggestionHorizonDays,
             offUserAgentContact = settings.offUserAgentContact,

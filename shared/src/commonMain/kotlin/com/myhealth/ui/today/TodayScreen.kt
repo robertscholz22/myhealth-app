@@ -4,14 +4,21 @@ import com.myhealth.ui.sleep.nightTitle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.ui.text.style.TextOverflow
+import com.myhealth.ui.common.cardSurfaceColor
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.MonitorHeart
@@ -85,6 +92,7 @@ import com.myhealth.ui.common.SectionCard
 import com.myhealth.ui.common.SportIcon
 import com.myhealth.ui.common.SCREEN_PADDING
 import com.myhealth.ui.common.StatTile
+import com.myhealth.ui.common.StyledProgressBar
 import com.myhealth.ui.common.displayName
 import com.myhealth.ui.common.fmtDecimal
 import com.myhealth.ui.theme.MyHealthTheme
@@ -371,8 +379,8 @@ private fun TodayList(
 ) {
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(SCREEN_PADDING),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        contentPadding = PaddingValues(horizontal = SCREEN_PADDING, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (state.lastSyncError != null) {
             item { SyncStatusBanner(state, onSyncNow, onOpenIntegrations) }
@@ -391,6 +399,16 @@ private fun TodayList(
             item { SuggestedLinksCard(state.linkSuggestions, onAcceptSuggestion, onDismissSuggestion) }
         }
         item {
+            TodayRecoveryAndLoadRow(
+                load = state.latestLoad,
+                topFlag = state.topRecoveryFlag,
+                weeklyTrimp = state.weeklyTrimp,
+                muscleLoad = state.muscleLoad,
+                onOpenLoad = onOpenLoad,
+            )
+        }
+        item { NutritionCard(state.target, state.intake, onOpenNutrition) }
+        item {
             TodayPlanCard(
                 planned = state.plannedToday,
                 suggested = state.suggestedToday,
@@ -407,19 +425,20 @@ private fun TodayList(
                 onEditEvent = onEditEvent,
             )
         }
-        item { NutritionCard(state.target, state.intake, onOpenNutrition) }
-        if (state.hasVitals) {
-            item { DailyVitalsCard(state, onOpenNutrition, onOpenBody) }
+        if (state.activities.isNotEmpty()) {
+            item { TodayActivitiesSection(state.activities, onOpenActivity) { onOpenDay(state.day) } }
         }
-        item { RecoveryCard(state.latestLoad, state.topRecoveryFlag, onOpenLoad) }
-        item { LoadCard(state.latestLoad, state.weeklyTrimp, state.muscleLoad, onOpenLoad) }
+        item {
+            TodaySummaryStrip(
+                state = state,
+                onOpenSleep = onOpenSleep,
+                onOpenBody = onOpenBody,
+                onOpenNutrition = onOpenNutrition,
+            )
+        }
         if (state.cycleTrackingEnabled) {
             item { TodayCycleCard(state.cycleStatus, onOpenCycle) }
         }
-        item { TodayActivitiesSection(state.activities, onOpenActivity) { onOpenDay(state.day) } }
-        // POLISH-23: both open the Body screen (weight, resting HR and sleep history).
-        item { BodyChip(state.weightChipText, onOpenBody) }
-        item { SleepTile(state.sleep, state.day, onOpenSleep) }
     }
 }
 
@@ -432,77 +451,152 @@ private fun QuickActionsRow(
     onCheckIn: () -> Unit = {},
     checkInLabel: String? = null,
 ) {
+    val chipColors = AssistChipDefaults.assistChipColors(
+        containerColor = cardSurfaceColor(),
+        leadingIconContentColor = MaterialTheme.colorScheme.primary,
+    )
+    val chipBorder = AssistChipDefaults.assistChipBorder(
+        enabled = true,
+        borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+    )
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
         item {
             AssistChip(
                 onClick = onCheckIn,
+                shape = CircleShape,
+                colors = chipColors,
+                border = chipBorder,
                 label = { Text(checkInLabel ?: stringResource(Res.string.today_quick_checkin)) },
-                leadingIcon = { Icon(Icons.Filled.MonitorHeart, contentDescription = null) },
+                leadingIcon = { Icon(Icons.Filled.MonitorHeart, contentDescription = null, modifier = Modifier.size(16.dp)) },
             )
         }
         item {
             AssistChip(
                 onClick = onWater,
+                shape = CircleShape,
+                colors = chipColors,
+                border = chipBorder,
                 label = { Text(stringResource(Res.string.today_quick_water)) },
-                leadingIcon = { Icon(Icons.Filled.WaterDrop, contentDescription = null) },
+                leadingIcon = { Icon(Icons.Filled.WaterDrop, contentDescription = null, modifier = Modifier.size(16.dp)) },
             )
         }
         item {
             AssistChip(
                 onClick = onFood,
+                shape = CircleShape,
+                colors = chipColors,
+                border = chipBorder,
                 label = { Text(stringResource(Res.string.today_quick_food)) },
-                leadingIcon = { Icon(Icons.Filled.Restaurant, contentDescription = null) },
+                leadingIcon = { Icon(Icons.Filled.Restaurant, contentDescription = null, modifier = Modifier.size(16.dp)) },
             )
         }
         item {
             AssistChip(
                 onClick = onWeight,
+                shape = CircleShape,
+                colors = chipColors,
+                border = chipBorder,
                 label = { Text(stringResource(Res.string.today_quick_weight)) },
-                leadingIcon = { Icon(Icons.Filled.MonitorWeight, contentDescription = null) },
+                leadingIcon = { Icon(Icons.Filled.MonitorWeight, contentDescription = null, modifier = Modifier.size(16.dp)) },
             )
         }
         item {
             AssistChip(
                 onClick = onWorkout,
+                shape = CircleShape,
+                colors = chipColors,
+                border = chipBorder,
                 label = { Text(stringResource(Res.string.today_quick_workout)) },
-                leadingIcon = { Icon(Icons.Filled.FitnessCenter, contentDescription = null) },
+                leadingIcon = { Icon(Icons.Filled.FitnessCenter, contentDescription = null, modifier = Modifier.size(16.dp)) },
             )
         }
     }
 }
 
 @Composable
-private fun DailyVitalsCard(
+private fun TodaySummaryStrip(
     state: TodayUiState,
-    onOpenNutrition: () -> Unit,
+    onOpenSleep: () -> Unit,
     onOpenBody: () -> Unit,
+    onOpenNutrition: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        // 1) Sleep
+        val sleepHours = state.sleep?.let { "${fmtDecimal(it.totalSleepMin / 60.0, 1)} h" }
+        val sleepSub = state.sleep?.let { nightTitle(it.night, state.day) } ?: stringResource(Res.string.today_no_sleep)
+        SummaryMiniCard(
+            title = stringResource(Res.string.today_sleep_title),
+            value = sleepHours ?: "—",
+            subtitle = sleepSub,
+            onClick = onOpenSleep,
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+        )
+
+        // 2) Body / Weight
+        val latestWeight = state.latestWeight
+        val weightVal = latestWeight?.weightKg?.let { "${fmtDecimal(it, 1)} kg" }
+        val weightSub = state.healthSummary?.restingHr?.let { "RHR $it bpm" }
+            ?: latestWeight?.bodyFatPercent?.let { "${fmtDecimal(it, 1)}% fat" }
+            ?: if (weightVal != null) {
+                nightTitle(latestWeight.day, state.day)
+            } else {
+                stringResource(Res.string.today_no_weight)
+            }
+        SummaryMiniCard(
+            title = stringResource(Res.string.today_body_title),
+            value = weightVal ?: "—",
+            subtitle = weightSub,
+            onClick = onOpenBody,
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+        )
+
+        // 3) Water or Steps (from Daily Vitals)
+        val steps = state.healthSummary?.steps
+        val showWater = state.waterMl > 0 || steps == null
+        SummaryMiniCard(
+            title = stringResource(if (showWater) Res.string.today_vitals_water else Res.string.today_vitals_steps),
+            value = if (showWater) waterLabel(state.target, state.waterMl) else steps.toString(),
+            subtitle = state.healthSummary?.activeEnergyKcal?.let { "${fmtDecimal(it, 0)} kcal" }
+                ?: steps?.let { "$it steps" }
+                ?: "",
+            onClick = if (showWater) onOpenNutrition else onOpenBody,
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+        )
+    }
+}
+
+@Composable
+private fun SummaryMiniCard(
+    title: String,
+    value: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     SectionCard(
-        title = stringResource(Res.string.today_vitals_title),
-        modifier = Modifier.clickable(onClick = onOpenBody),
+        title = title,
+        modifier = modifier.clickable(onClick = onClick),
+        compact = true,
     ) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            state.healthSummary?.steps?.let { steps ->
-                StatTile(label = stringResource(Res.string.today_vitals_steps), value = steps.toString())
-            }
-            state.healthSummary?.activeEnergyKcal?.let { active ->
-                StatTile(
-                    label = stringResource(Res.string.today_vitals_active_kcal),
-                    value = fmtDecimal(active, 0),
-                    unit = "kcal",
-                )
-            }
-            if (state.waterMl > 0 || state.target != null) {
-                Column(modifier = Modifier.clickable(onClick = onOpenNutrition)) {
-                    StatTile(
-                        label = stringResource(Res.string.today_vitals_water),
-                        value = waterLabel(state.target, state.waterMl),
-                    )
-                }
-            }
-            state.healthSummary?.restingHr?.let { rhr ->
-                StatTile(label = stringResource(Res.string.today_vitals_resting_hr), value = rhr.toString(), unit = "bpm")
-            }
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (subtitle.isNotBlank()) {
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -597,15 +691,24 @@ private fun NutritionCard(
     SectionCard(
         title = stringResource(Res.string.today_nutrition_title),
         modifier = Modifier.clickable(onClick = onOpenNutrition),
-        action = { TextButton(onClick = onOpenNutrition) { Text(stringResource(Res.string.today_diary)) } },
+        compact = true,
+        action = {
+            TextButton(
+                onClick = onOpenNutrition,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+            ) {
+                Text(stringResource(Res.string.today_diary))
+            }
+        },
     ) {
         if (target == null) {
-            Text(NO_TARGET_MESSAGE, style = MaterialTheme.typography.bodyMedium)
+            Text(NO_TARGET_MESSAGE, style = MaterialTheme.typography.bodySmall)
             return@SectionCard
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Bottom,
         ) {
             Text(
                 text = "${roundHalfUp(intake.kcal)} / ${target.kcal} kcal",
@@ -613,27 +716,48 @@ private fun NutritionCard(
             )
             Text(
                 text = remainingLabel(target, intake).orEmpty(),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary,
             )
         }
-        LinearProgressIndicator(
+        StyledProgressBar(
             progress = { energyFraction(target, intake) },
-            modifier = Modifier.fillMaxWidth(),
+            color = MaterialTheme.colorScheme.primary,
+            height = 7.dp,
         )
-        targetProgressRows(target, intake).drop(1).forEach { row ->
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(row.label, style = MaterialTheme.typography.bodyMedium)
-                    Text(row.valueLabel, style = MaterialTheme.typography.bodySmall)
+        val macros = targetProgressRows(target, intake).drop(1)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            macros.forEachIndexed { index, row ->
+                val barColor = when (index) {
+                    0 -> MaterialTheme.colorScheme.primary
+                    1 -> MaterialTheme.colorScheme.secondary
+                    else -> MaterialTheme.colorScheme.tertiary
                 }
-                LinearProgressIndicator(
-                    progress = { row.fraction },
-                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Text(
+                        text = row.label,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = row.valueLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    StyledProgressBar(
+                        progress = { row.fraction },
+                        color = barColor,
+                        height = 5.dp,
+                    )
+                }
             }
         }
     }
@@ -679,53 +803,38 @@ private fun TodayActivitiesSection(
 ) {
     SectionCard(
         title = stringResource(Res.string.today_activities_title),
-        action = { TextButton(onClick = onOpenDay) { Text(stringResource(Res.string.today_day_detail)) } },
-    ) {
-        if (activities.isEmpty()) {
-            EmptyState(stringResource(Res.string.today_empty_activities_title), stringResource(Res.string.today_empty_activities_message))
-        } else {
-            activities.forEach { activity ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onOpenActivity(activity.id) },
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    SportIcon(activity.sportGroup)
-                    Column {
-                        Text(
-                            text = activity.title?.takeIf { it.isNotBlank() } ?: activity.sportType.displayName(),
-                            style = MaterialTheme.typography.bodyLarge,
-                        )
-                        Text(formatDuration(activity.durationSec), style = MaterialTheme.typography.bodySmall)
-                    }
-                }
+        compact = true,
+        action = {
+            TextButton(
+                onClick = onOpenDay,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+            ) {
+                Text(stringResource(Res.string.today_day_detail))
             }
-        }
-    }
-}
-
-@Composable
-private fun BodyChip(weightChipText: String?, onOpen: () -> Unit) {
-    SectionCard(
-        title = stringResource(Res.string.today_body_title),
-        modifier = Modifier.clickable(onClick = onOpen),
+        },
     ) {
-        Text(weightChipText ?: stringResource(Res.string.today_no_weight), style = MaterialTheme.typography.bodyMedium)
-    }
-}
-
-@Composable
-private fun SleepTile(sleep: SleepRecord?, today: Long, onOpen: () -> Unit) {
-    SectionCard(
-        title = stringResource(Res.string.today_sleep_title),
-        modifier = Modifier.clickable(onClick = onOpen),
-    ) {
-        if (sleep == null) {
-            Text(stringResource(Res.string.today_no_sleep), style = MaterialTheme.typography.bodyMedium)
-        } else {
-            val hours = sleep.totalSleepMin / 60.0
-            StatTile(label = nightTitle(sleep.night, today), value = fmtDecimal(hours, 1), unit = "h")
+        activities.forEach { activity ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onOpenActivity(activity.id) },
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SportIcon(activity.sportGroup)
+                Text(
+                    text = activity.title?.takeIf { it.isNotBlank() } ?: activity.sportType.displayName(),
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = formatDuration(activity.durationSec),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }

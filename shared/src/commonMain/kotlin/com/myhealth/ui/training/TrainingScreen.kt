@@ -32,7 +32,11 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.text.style.TextOverflow
+import com.myhealth.ui.common.PillSegmentedControl
+import com.myhealth.ui.common.StatusPill
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -186,27 +190,19 @@ fun TrainingScreen(nav: TrainingNavActions, modifier: Modifier = Modifier) {
         snackbarHost = { SnackbarHost(snackbar) },
     ) { innerPadding ->
         Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
-            SingleChoiceSegmentedButtonRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = SCREEN_PADDING, vertical = 8.dp),
-            ) {
-                SegmentedButton(
-                    selected = selectedSegment == 0,
-                    onClick = { selectedSegment = 0 },
-                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
-                ) { Text(stringResource(Res.string.training_tab_plan)) }
-                SegmentedButton(
-                    selected = selectedSegment == 1,
-                    onClick = { selectedSegment = 1 },
-                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
-                ) { Text(stringResource(Res.string.training_tab_activities)) }
-                SegmentedButton(
-                    selected = selectedSegment == 2,
-                    onClick = { selectedSegment = 2 },
-                    shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
-                ) { Text(stringResource(Res.string.training_tab_workouts)) }
-            }
+            PillSegmentedControl(
+                options = listOf(0, 1, 2),
+                selected = selectedSegment,
+                onSelect = { selectedSegment = it },
+                label = { idx ->
+                    when (idx) {
+                        0 -> stringResource(Res.string.training_tab_plan)
+                        1 -> stringResource(Res.string.training_tab_activities)
+                        else -> stringResource(Res.string.training_tab_workouts)
+                    }
+                },
+                modifier = Modifier.padding(horizontal = SCREEN_PADDING, vertical = 8.dp),
+            )
             when (selectedSegment) {
                 0 -> TrainingContent(
                     state = state,
@@ -303,18 +299,14 @@ internal fun TrainingContent(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                SegmentedButton(
-                    selected = !state.showRoadmap,
-                    onClick = { onToggleRoadmap(false) },
-                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                ) { Text(stringResource(Res.string.training_view_week)) }
-                SegmentedButton(
-                    selected = state.showRoadmap,
-                    onClick = { onToggleRoadmap(true) },
-                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                ) { Text(stringResource(Res.string.training_view_roadmap)) }
-            }
+            PillSegmentedControl(
+                options = listOf(false, true),
+                selected = state.showRoadmap,
+                onSelect = onToggleRoadmap,
+                label = { roadmap ->
+                    stringResource(if (roadmap) Res.string.training_view_roadmap else Res.string.training_view_week)
+                },
+            )
         }
         if (state.showRoadmap) {
             if (state.roadmap.isEmpty()) {
@@ -398,7 +390,7 @@ private fun PlanHeaderCard(
         title = stringResource(Res.string.training_this_block_title),
         action = {
             state.phase?.let { phase ->
-                AssistChip(onClick = {}, enabled = false, label = { Text(phase.label()) })
+                StatusPill(text = phase.label())
             }
         },
     ) {
@@ -418,7 +410,11 @@ private fun PlanHeaderCard(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Button(onClick = onGenerate, enabled = !state.isGenerating) {
+            Button(
+                onClick = onGenerate,
+                enabled = !state.isGenerating,
+                modifier = Modifier.weight(1f),
+            ) {
                 if (state.isGenerating) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(16.dp),
@@ -434,11 +430,17 @@ private fun PlanHeaderCard(
                 }
                 Text(
                     text = stringResource(Res.string.training_generate_suggestions),
-                    modifier = Modifier.padding(start = 8.dp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 6.dp),
                 )
             }
-            OutlinedButton(onClick = { nav.onAddSession(state.selectedDay) }) {
-                Text(stringResource(Res.string.training_add_session))
+            FilledTonalButton(onClick = { nav.onAddSession(state.selectedDay) }) {
+                Text(
+                    text = stringResource(Res.string.training_add_session),
+                    maxLines = 1,
+                    softWrap = false,
+                )
             }
         }
     }

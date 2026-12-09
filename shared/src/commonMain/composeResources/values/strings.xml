@@ -2092,4 +2092,22 @@
     <string name="activity_gear_add_new">+ Add new gear</string>
     <string name="goal_edit_new_exercise">+ Create new exercise</string>
     <string name="mealtpl_picker_scan">Scan barcode / label</string>
+    <string name="settings_appearance_title">Appearance</string>
+    <string name="settings_theme_mode_system">System</string>
+    <string name="settings_theme_mode_light">Light</string>
+    <string name="settings_theme_mode_dark">Dark</string>
+    <string name="settings_color_scheme_label">Color scheme</string>
+    <string name="settings_color_scheme_dynamic_hint">Wallpaper colours are active. Tap any palette below to switch back.</string>
+    <string name="color_scheme_forest_sage">Forest Sage</string>
+    <string name="color_scheme_nordic_ocean">Nordic Ocean</string>
+    <string name="color_scheme_warm_terracotta">Warm Terracotta</string>
+    <string name="color_scheme_midnight_indigo">Midnight Indigo</string>
+    <string name="color_scheme_coastal_mint">Coastal Mint</string>
+    <string name="color_scheme_graphite_minimal">Graphite Minimal</string>
+    <string name="color_scheme_velvet_lavender">Velvet Lavender</string>
+    <string name="color_scheme_dusty_rose">Dusty Rose</string>
+    <string name="ingredients_filter_all">All</string>
+    <string name="ingredients_filter_favorites">Favorites</string>
+    <string name="ingredients_filter_archived">Archived</string>
+    <string name="ingredients_add_fab">Add food</string>
 </resources>

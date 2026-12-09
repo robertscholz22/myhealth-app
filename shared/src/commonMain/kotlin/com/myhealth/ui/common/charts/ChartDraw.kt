@@ -3,7 +3,9 @@ package com.myhealth.ui.common.charts
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -52,13 +54,15 @@ internal fun DrawScope.drawYAxis(
     gridColor: Color,
     gapPx: Float,
 ) {
-    range.ticks.forEach { tick ->
+    val dash = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx()))
+    range.ticks.forEachIndexed { idx, tick ->
         val y = plot.top + ChartScale.toY(tick, range, plot.height)
         drawLine(
-            color = gridColor,
+            color = if (idx == 0) gridColor else gridColor.copy(alpha = 0.7f),
             start = Offset(plot.left, y),
             end = Offset(plot.right, y),
             strokeWidth = 1f,
+            pathEffect = if (idx == 0) null else dash,
         )
         val layout: TextLayoutResult = measurer.measure(yFormatter(tick), labelStyle)
         drawText(

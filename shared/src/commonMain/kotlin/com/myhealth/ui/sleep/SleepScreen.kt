@@ -58,6 +58,7 @@ import com.myhealth.ui.calendar.formatSleepDuration
 import com.myhealth.ui.common.EmptyState
 import com.myhealth.ui.common.LoadingBox
 import com.myhealth.ui.common.NumberField
+import com.myhealth.ui.common.PillSegmentedControl
 import com.myhealth.ui.common.SCREEN_PADDING
 import com.myhealth.ui.common.SectionCard
 import com.myhealth.ui.common.StatTile
@@ -132,15 +133,12 @@ private fun SleepContent(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                SleepRange.entries.forEachIndexed { index, r ->
-                    SegmentedButton(
-                        selected = r == state.range,
-                        onClick = { onRangeSelect(r) },
-                        shape = SegmentedButtonDefaults.itemShape(index = index, count = SleepRange.entries.size),
-                    ) { Text(stringResource(r.labelRes)) }
-                }
-            }
+            PillSegmentedControl(
+                options = SleepRange.entries,
+                selected = state.range,
+                onSelect = onRangeSelect,
+                label = { r -> stringResource(r.labelRes) },
+            )
         }
         if (state.nights.isEmpty()) {
             item {

@@ -1,5 +1,6 @@
 package com.myhealth.domain.repository
 
+import com.myhealth.domain.model.AppColorScheme
 import com.myhealth.domain.model.AppSettings
 import com.myhealth.domain.model.ThemeMode
 import kotlinx.coroutines.flow.Flow
@@ -22,6 +23,7 @@ interface SettingsRepository {
     suspend fun setMobilityOnRestDays(value: Boolean)
     suspend fun setSyncIntervalHours(hours: Int)
     suspend fun setThemeMode(mode: ThemeMode)
+    suspend fun setColorScheme(scheme: AppColorScheme)
     suspend fun setUseDynamicColor(value: Boolean)
     suspend fun setAllowDestructiveMigration(value: Boolean)
     suspend fun setSuggestionHorizonDays(days: Int)

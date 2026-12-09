@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
+import com.myhealth.domain.model.AppColorScheme
 import com.myhealth.domain.model.AppSettings
 import com.myhealth.domain.model.ThemeMode
 import com.myhealth.domain.util.UnitSystem
@@ -20,6 +21,7 @@ object SettingsKeys {
     val MOBILITY_ON_REST_DAYS = booleanPreferencesKey("mobility_on_rest_days")
     val SYNC_INTERVAL_HOURS = intPreferencesKey("sync_interval_hours")
     val THEME_MODE = stringPreferencesKey("theme_mode")
+    val COLOR_SCHEME = stringPreferencesKey("color_scheme")
     val USE_DYNAMIC_COLOR = booleanPreferencesKey("use_dynamic_color")
     val ALLOW_DESTRUCTIVE_MIGRATION = booleanPreferencesKey("allow_destructive_migration")
     val SUGGESTION_HORIZON_DAYS = intPreferencesKey("suggestion_horizon_days")
@@ -60,6 +62,10 @@ object SettingsKeys {
     /** [ThemeMode] as read from [THEME_MODE]; unknown/missing values fall back to [Defaults]. */
     fun themeModeOf(raw: String?): ThemeMode =
         raw?.let { name -> ThemeMode.entries.firstOrNull { it.name == name } } ?: Defaults.themeMode
+
+    /** [AppColorScheme] as read from [COLOR_SCHEME]; unknown/missing values fall back to [Defaults]. */
+    fun colorSchemeOf(raw: String?): AppColorScheme =
+        raw?.let { name -> AppColorScheme.entries.firstOrNull { it.name == name } } ?: Defaults.colorScheme
 
     fun unitSystemOf(raw: String?): UnitSystem =
         raw?.let { name -> UnitSystem.entries.firstOrNull { it.name == name } } ?: Defaults.unitSystem

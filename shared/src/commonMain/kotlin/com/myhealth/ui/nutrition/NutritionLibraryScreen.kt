@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.myhealth.resources.*
+import com.myhealth.ui.common.PillSegmentedControl
 import com.myhealth.ui.common.SCREEN_PADDING
 import com.myhealth.ui.common.stringResource
 import com.myhealth.ui.ingredients.IngredientsScreen
@@ -80,22 +81,17 @@ fun NutritionLibraryScreen(
         },
     ) { innerPadding ->
         Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
-            SingleChoiceSegmentedButtonRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = SCREEN_PADDING, vertical = 8.dp),
-            ) {
-                SegmentedButton(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                ) { Text(stringResource(Res.string.nutrition_library_tab_templates)) }
-                SegmentedButton(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                ) { Text(stringResource(Res.string.nutrition_library_tab_ingredients)) }
-            }
+            PillSegmentedControl(
+                options = listOf(0, 1),
+                selected = selectedTab,
+                onSelect = { selectedTab = it },
+                label = { idx ->
+                    stringResource(
+                        if (idx == 0) Res.string.nutrition_library_tab_templates else Res.string.nutrition_library_tab_ingredients,
+                    )
+                },
+                modifier = Modifier.padding(horizontal = SCREEN_PADDING, vertical = 8.dp),
+            )
             if (selectedTab == 0) {
                 MealTemplatesScreen(
                     onBack = onBack,

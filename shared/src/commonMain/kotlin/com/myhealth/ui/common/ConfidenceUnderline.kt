@@ -14,6 +14,7 @@ import com.myhealth.resources.*
 import com.myhealth.ui.common.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.myhealth.ui.theme.LocalMyHealthColors
 import com.myhealth.ui.theme.MyHealthTheme
 
 /** How much the OCR parser trusts a field (PLAN P4.9: ≥ 0.9 green, ≥ 0.7 amber, else red). */
@@ -67,10 +68,9 @@ fun ConfidenceUnderline(
 
 @Composable
 internal fun ConfidenceLevel.color(): Color = when (this) {
-    // Deliberately fixed hues rather than theme roles: green/amber/red is the meaning here.
-    ConfidenceLevel.HIGH -> Color(0xFF2E7D32)
-    ConfidenceLevel.MEDIUM -> Color(0xFFF9A825)
-    ConfidenceLevel.LOW -> MaterialTheme.colorScheme.error
+    ConfidenceLevel.HIGH -> LocalMyHealthColors.current.positive
+    ConfidenceLevel.MEDIUM -> LocalMyHealthColors.current.warning
+    ConfidenceLevel.LOW -> LocalMyHealthColors.current.caution
 }
 
 @Preview(showBackground = true, widthDp = 320)

@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -33,6 +35,8 @@ import com.myhealth.ui.calendar.displayName
 import com.myhealth.ui.calendar.formatMinuteOfDay
 import com.myhealth.ui.common.SectionCard
 import com.myhealth.ui.common.SportIcon
+import com.myhealth.ui.common.StatusPill
+import com.myhealth.ui.theme.LocalMyHealthColors
 import com.myhealth.ui.theme.MyHealthTheme
 import com.myhealth.ui.training.TargetZoneChip
 import com.myhealth.ui.training.WorkoutStructureSection
@@ -77,7 +81,15 @@ fun TodayPlanCard(
     SectionCard(
         title = stringResource(Res.string.today_plan_title),
         modifier = modifier,
-        action = { TextButton(onClick = onOpenTraining) { Text(stringResource(Res.string.today_plan_action)) } },
+        compact = true,
+        action = {
+            TextButton(
+                onClick = onOpenTraining,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+            ) {
+                Text(stringResource(Res.string.today_plan_action))
+            }
+        },
     ) {
         if (isStale) StaleSuggestionsHint(onRegenerate = onOpenTraining)
         if (upcomingKeyEvent != null && todayEpochDay > 0L) {
@@ -107,12 +119,27 @@ fun TodayPlanCard(
             planned.isNotEmpty() -> planned.forEach { PlannedRow(it, hrZoneModel, onMarkDone, it.workoutId?.let(videoWorkouts::get), onOpenSession) }
             suggested != null -> SuggestedRow(suggested, hrZoneModel, onReviewSuggestions, suggested.workoutId?.let(videoWorkouts::get))
             todayEvents.isEmpty() -> {
-                Text(
-                    text = stringResource(Res.string.today_plan_empty),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                TextButton(onClick = onOpenTraining) {
-                    Text(stringResource(Res.string.training_generate_suggestions))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(Res.string.today_plan_empty),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                    )
+                    FilledTonalButton(
+                        onClick = onOpenTraining,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        Text(
+                            text = stringResource(Res.string.training_generate_suggestions),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }
@@ -170,11 +197,11 @@ private fun PlannedRow(
             ) {
                 Text(
                     text = session.sessionType.displayName(),
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.titleSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                AssistChip(onClick = {}, enabled = false, label = { Text(session.intensity.label()) })
+                IntensityStatusPill(session.intensity)
             }
             Text(
                 text = plannedSessionSubtitle(session, linkedLabel = stringResource(Res.string.training_session_linked)),
@@ -199,6 +226,17 @@ private fun PlannedRow(
 }
 
 @Composable
+private fun IntensityStatusPill(intensity: Intensity) {
+    val ext = LocalMyHealthColors.current
+    val (bg, fg) = when (intensity) {
+        Intensity.RECOVERY, Intensity.LOW -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
+        Intensity.MODERATE -> ext.warningContainer to ext.onWarningContainer
+        Intensity.HIGH, Intensity.MAX -> ext.cautionContainer to ext.onCautionContainer
+    }
+    StatusPill(text = intensity.label(), containerColor = bg, contentColor = fg)
+}
+
+@Composable
 private fun SuggestedRow(
     session: SuggestedSession,
     hrZoneModel: HrZoneModel?,
@@ -218,11 +256,11 @@ private fun SuggestedRow(
             ) {
                 Text(
                     text = session.sessionType.displayName(),
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.titleSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                AssistChip(onClick = {}, enabled = false, label = { Text(session.intensity.label()) })
+                IntensityStatusPill(session.intensity)
             }
             Text(
                 text = listOfNotNull(

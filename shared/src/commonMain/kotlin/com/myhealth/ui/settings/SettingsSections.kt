@@ -54,12 +54,12 @@ import kotlinx.datetime.LocalDate
 @Composable
 internal fun AppPreferencesSection(settings: AppSettings, onSettingsChange: (AppSettings) -> Unit) {
     SectionCard(title = stringResource(Res.string.settings_section_app)) {
-        DropdownField(
-            label = stringResource(Res.string.settings_theme_label),
-            options = ThemeMode.entries,
-            selected = settings.themeMode,
-            optionLabel = { it.name.lowercase().replaceFirstChar(Char::uppercase) },
-            onSelect = { onSettingsChange(settings.copy(themeMode = it)) },
+        AppearancePicker(
+            themeMode = settings.themeMode,
+            colorScheme = settings.colorScheme,
+            useDynamicColor = settings.useDynamicColor,
+            onThemeModeChange = { onSettingsChange(settings.copy(themeMode = it)) },
+            onColorSchemeSelect = { onSettingsChange(settings.copy(colorScheme = it, useDynamicColor = false)) },
         )
         if (platformHealth != HealthPlatform.APPLE_HEALTH) {
             SwitchRow(

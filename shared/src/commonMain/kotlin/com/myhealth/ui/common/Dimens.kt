@@ -16,5 +16,5 @@ import androidx.compose.ui.unit.dp
  */
 val SCREEN_PADDING: Dp = 16.dp
 
-/** §4.3: 12 dp, the M3 `medium` shape this app uses for every card. */
-val CARD_CORNER_RADIUS: Dp = 12.dp
+/** 16 dp card corner radius used across cards, banners, and chart surfaces. */
+val CARD_CORNER_RADIUS: Dp = 16.dp

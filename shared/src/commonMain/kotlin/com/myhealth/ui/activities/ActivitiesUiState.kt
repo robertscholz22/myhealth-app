@@ -58,6 +58,9 @@ data class ActivitiesUiState(
     val dateRange: ActivityDateRange = ActivityDateRange.ALL,
     val groups: List<MonthGroup> = emptyList(),
     val overallRollup: VolumeRollup = VolumeRollup.ZERO,
+    /** Distinct sport groups present in the user's history, sorted by frequency (most done first). */
+    val availableGroups: List<SportGroup> = emptyList(),
+    /** Distinct sub-sports for the single selected group, present in history and sorted by frequency. */
     val availableSubSports: List<SportType> = emptyList(),
     val todayDay: Long = 0L,
     val showManualDialog: Boolean = false,
@@ -68,6 +71,38 @@ data class ActivitiesUiState(
 ) {
     val isEmpty: Boolean get() = !isLoading && groups.all { it.items.isEmpty() }
 }
+
+/**
+ * Returns only the [SportGroup]s the user actually has activities for, sorted by frequency
+ * descending (ties broken by most-recent activity, then enum order).
+ */
+fun availableSportGroupsByFrequency(all: List<ActivitySummary>): List<SportGroup> =
+    all.groupBy { it.sportGroup }
+        .entries
+        .sortedWith(
+            compareByDescending<Map.Entry<SportGroup, List<ActivitySummary>>> { it.value.size }
+                .thenByDescending { entry -> entry.value.maxOf { it.startAtMillis } }
+                .thenBy { it.key.ordinal },
+        )
+        .map { it.key }
+
+/**
+ * Returns only the [SportType]s within [group] that the user actually has activities for, sorted
+ * by frequency descending (ties broken by most-recent activity, then enum order).
+ */
+fun availableSubSportsByFrequency(
+    all: List<ActivitySummary>,
+    group: SportGroup,
+): List<SportType> =
+    all.filter { it.sportGroup == group && it.sportType != SportType.UNKNOWN }
+        .groupBy { it.sportType }
+        .entries
+        .sortedWith(
+            compareByDescending<Map.Entry<SportType, List<ActivitySummary>>> { it.value.size }
+                .thenByDescending { entry -> entry.value.maxOf { it.startAtMillis } }
+                .thenBy { it.key.ordinal },
+        )
+        .map { it.key }
 
 /** Pure filter helper for [ActivitiesViewModel] — unit-tested in `Plan05Test`. */
 fun filterActivities(

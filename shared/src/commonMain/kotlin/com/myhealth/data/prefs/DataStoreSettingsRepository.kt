@@ -4,6 +4,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import com.myhealth.domain.model.AppColorScheme
 import com.myhealth.domain.model.AppSettings
 import com.myhealth.domain.model.PeriodSessionKind
 import com.myhealth.domain.model.ThemeMode
@@ -32,6 +33,7 @@ class DataStoreSettingsRepository(private val dataStore: DataStore<Preferences>)
         mobilityOnRestDays = this[SettingsKeys.MOBILITY_ON_REST_DAYS] ?: defaults.mobilityOnRestDays,
         syncIntervalHours = this[SettingsKeys.SYNC_INTERVAL_HOURS] ?: defaults.syncIntervalHours,
         themeMode = SettingsKeys.themeModeOf(this[SettingsKeys.THEME_MODE]),
+        colorScheme = SettingsKeys.colorSchemeOf(this[SettingsKeys.COLOR_SCHEME]),
         useDynamicColor = this[SettingsKeys.USE_DYNAMIC_COLOR] ?: defaults.useDynamicColor,
         allowDestructiveMigration = this[SettingsKeys.ALLOW_DESTRUCTIVE_MIGRATION]
             ?: defaults.allowDestructiveMigration,
@@ -77,6 +79,7 @@ class DataStoreSettingsRepository(private val dataStore: DataStore<Preferences>)
             prefs[SettingsKeys.MOBILITY_ON_REST_DAYS] = next.mobilityOnRestDays
             prefs[SettingsKeys.SYNC_INTERVAL_HOURS] = next.syncIntervalHours
             prefs[SettingsKeys.THEME_MODE] = next.themeMode.name
+            prefs[SettingsKeys.COLOR_SCHEME] = next.colorScheme.name
             prefs[SettingsKeys.USE_DYNAMIC_COLOR] = next.useDynamicColor
             prefs[SettingsKeys.ALLOW_DESTRUCTIVE_MIGRATION] = next.allowDestructiveMigration
             prefs[SettingsKeys.SUGGESTION_HORIZON_DAYS] = next.suggestionHorizonDays
@@ -127,6 +130,8 @@ class DataStoreSettingsRepository(private val dataStore: DataStore<Preferences>)
     override suspend fun setSyncIntervalHours(hours: Int) = update { it.copy(syncIntervalHours = hours) }
 
     override suspend fun setThemeMode(mode: ThemeMode) = update { it.copy(themeMode = mode) }
+
+    override suspend fun setColorScheme(scheme: AppColorScheme) = update { it.copy(colorScheme = scheme) }
 
     override suspend fun setUseDynamicColor(value: Boolean) = update { it.copy(useDynamicColor = value) }
 

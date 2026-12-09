@@ -57,29 +57,32 @@ class ActivitiesViewModel(
     ) { allActivities, f, sync ->
         val sorted = allActivities.sortedByDescending { it.startAtMillis }
         val today = todayDay()
+        val availableGroups = availableSportGroupsByFrequency(sorted)
+        val activeSelectedGroups = f.selectedGroups.filterTo(mutableSetOf()) { it in availableGroups }
+        val subSports = if (activeSelectedGroups.size == 1) {
+            availableSubSportsByFrequency(sorted, activeSelectedGroups.first())
+        } else {
+            emptyList()
+        }
+        val activeSubSport = f.selectedSubSport.takeIf { it in subSports }
         val filtered = filterActivities(
             all = sorted,
-            selectedGroups = f.selectedGroups,
-            selectedSubSport = f.selectedSubSport,
+            selectedGroups = activeSelectedGroups,
+            selectedSubSport = activeSubSport,
             query = f.searchQuery,
             dateRange = f.dateRange,
             todayDay = today,
         )
-        val subSports = if (f.selectedGroups.size == 1) {
-            val g = f.selectedGroups.first()
-            SportType.entries.filter { it.group == g && it != SportType.UNKNOWN }
-        } else {
-            emptyList()
-        }
         ActivitiesUiState(
             isLoading = false,
-            filter = f.selectedGroups.singleOrNull(),
-            selectedGroups = f.selectedGroups,
-            selectedSubSport = f.selectedSubSport.takeIf { it in subSports },
+            filter = activeSelectedGroups.singleOrNull(),
+            selectedGroups = activeSelectedGroups,
+            selectedSubSport = activeSubSport,
             searchQuery = f.searchQuery,
             dateRange = f.dateRange,
             groups = filtered.groupByMonth(),
             overallRollup = VolumeRollup.of(filtered),
+            availableGroups = availableGroups,
             availableSubSports = subSports,
             todayDay = today,
             showManualDialog = f.showManualDialog,

@@ -40,6 +40,7 @@ import com.myhealth.ui.common.DatePickerField
 import com.myhealth.ui.common.SCREEN_PADDING
 import com.myhealth.ui.common.SectionCard
 import com.myhealth.ui.common.usText
+import com.myhealth.ui.theme.LocalMyHealthColors
 import com.myhealth.ui.theme.MyHealthTheme
 import kotlin.time.Instant
 import kotlinx.datetime.LocalDate
@@ -224,7 +225,7 @@ private fun AppleAccessSection(connected: Boolean, onConnect: () -> Unit) {
                 Icon(
                     Icons.Filled.CheckCircle,
                     contentDescription = null,
-                    tint = Color(0xFF2E7D32),
+                    tint = LocalMyHealthColors.current.positive,
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -268,7 +269,7 @@ private fun PermissionLine(row: PermissionRow) {
             Icon(
                 Icons.Filled.CheckCircle,
                 contentDescription = stringResource(Res.string.integrations_cd_granted),
-                tint = Color(0xFF2E7D32),
+                tint = LocalMyHealthColors.current.positive,
                 modifier = Modifier.size(20.dp),
             )
         } else {

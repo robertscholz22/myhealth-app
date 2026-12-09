@@ -37,6 +37,7 @@ class MainActivity : ComponentActivity() {
             CompositionLocalProvider(LocalAppGraph provides graph, LocalPlatformUi provides platform) {
                 MyHealthTheme(
                     darkTheme = isDarkTheme(settings.themeMode),
+                    colorScheme = settings.colorScheme,
                     dynamicColor = settings.useDynamicColor,
                 ) {
                     MyHealthNavHost()

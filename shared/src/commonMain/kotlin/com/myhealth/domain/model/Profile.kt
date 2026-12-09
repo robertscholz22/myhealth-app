@@ -71,6 +71,18 @@ data class Profile(
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
+/** Curated built-in Material 3 colour palettes users can pick in Settings (Light + Dark each). */
+enum class AppColorScheme {
+    FOREST_SAGE,
+    NORDIC_OCEAN,
+    WARM_TERRACOTTA,
+    MIDNIGHT_INDIGO,
+    COASTAL_MINT,
+    GRAPHITE_MINIMAL,
+    VELVET_LAVENDER,
+    DUSTY_ROSE,
+}
+
 /** Domain projection of the DataStore-backed settings (P1.8); not a Room table. */
 data class AppSettings(
     val sleepTargetHours: Double = 8.0,
@@ -78,9 +90,11 @@ data class AppSettings(
     val mobilityOnRestDays: Boolean = true,
     val syncIntervalHours: Int = 6,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    /** Selected built-in Material 3 colour palette (used when [useDynamicColor] is false). */
+    val colorScheme: AppColorScheme = AppColorScheme.FOREST_SAGE,
     /**
-     * Wallpaper-derived Material You colours instead of the app's own green scheme (P8.6a).
-     * Off by default: the green palette is the owner's request, dynamic colour is the opt-in.
+     * Wallpaper-derived Material You colours instead of the app's own colour scheme (P8.6a).
+     * Off by default so the chosen [colorScheme] applies consistently; dynamic colour is opt-in.
      */
     val useDynamicColor: Boolean = false,
     val allowDestructiveMigration: Boolean = false,

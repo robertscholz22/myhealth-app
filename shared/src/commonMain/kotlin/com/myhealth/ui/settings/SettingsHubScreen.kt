@@ -21,8 +21,10 @@ import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -34,6 +36,7 @@ import com.myhealth.di.rememberVm
 import com.myhealth.resources.*
 import com.myhealth.ui.common.SCREEN_PADDING
 import com.myhealth.ui.common.SectionCard
+import com.myhealth.ui.common.SquircleIconBadge
 import com.myhealth.ui.common.formatDeviceDateTime
 import com.myhealth.ui.common.platformHealth
 import com.myhealth.ui.common.stringResource
@@ -183,18 +186,38 @@ fun SettingsHubScreen(
                     section.entries.forEachIndexed { index, entry ->
                         val (subtitle, isError) = liveSubtitleFor(entry, state)
                         ListItem(
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                             leadingContent = {
-                                Icon(
-                                    imageVector = entry.icon,
+                                SquircleIconBadge(
+                                    icon = entry.icon,
                                     contentDescription = null,
-                                    tint = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                                    containerColor = if (isError) {
+                                        MaterialTheme.colorScheme.errorContainer
+                                    } else if (index % 2 == 0) {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.secondaryContainer
+                                    },
+                                    contentColor = if (isError) {
+                                        MaterialTheme.colorScheme.onErrorContainer
+                                    } else if (index % 2 == 0) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSecondaryContainer
+                                    },
                                 )
                             },
-                            headlineContent = { Text(stringResource(entry.titleRes)) },
+                            headlineContent = {
+                                Text(
+                                    text = stringResource(entry.titleRes),
+                                    style = MaterialTheme.typography.titleSmall,
+                                )
+                            },
                             supportingContent = subtitle?.let { text ->
                                 {
                                     Text(
                                         text = text,
+                                        style = MaterialTheme.typography.bodySmall,
                                         color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
@@ -209,7 +232,10 @@ fun SettingsHubScreen(
                             modifier = Modifier.clickable { onNavigate(entry.route) },
                         )
                         if (index < section.entries.lastIndex) {
-                            HorizontalDivider(modifier = Modifier.padding(horizontal = 8.dp))
+                            HorizontalDivider(
+                                modifier = Modifier.padding(start = 60.dp, end = 8.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                            )
                         }
                     }
                 }

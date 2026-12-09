@@ -40,6 +40,7 @@ import com.myhealth.domain.model.RecoveryState
 import com.myhealth.domain.model.SportGroup
 import com.myhealth.domain.util.epochDayDate
 import com.myhealth.ui.common.EmptyState
+import com.myhealth.ui.common.PillSegmentedControl
 import com.myhealth.ui.common.SCREEN_PADDING
 import com.myhealth.ui.common.SectionCard
 import com.myhealth.ui.common.StatTile
@@ -52,6 +53,7 @@ import com.myhealth.ui.common.charts.ChartBand
 import com.myhealth.ui.common.charts.ChartSeries
 import com.myhealth.ui.common.charts.LineChartCard
 import com.myhealth.ui.strength.label
+import com.myhealth.ui.theme.LocalMyHealthColors
 import com.myhealth.ui.theme.MyHealthTheme
 import com.myhealth.ui.theme.PositiveGreen
 import com.myhealth.ui.theme.WarningAmber
@@ -155,22 +157,19 @@ private fun LoadContent(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun RangeSelector(
     selected: LoadRange,
     onSelect: (LoadRange) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    SingleChoiceSegmentedButtonRow(modifier = modifier.fillMaxWidth()) {
-        LoadRange.entries.forEachIndexed { index, range ->
-            SegmentedButton(
-                selected = range == selected,
-                onClick = { onSelect(range) },
-                shape = SegmentedButtonDefaults.itemShape(index = index, count = LoadRange.entries.size),
-            ) { Text(stringResource(range.labelRes)) }
-        }
-    }
+    PillSegmentedControl(
+        options = LoadRange.entries,
+        selected = selected,
+        onSelect = onSelect,
+        label = { range -> stringResource(range.labelRes) },
+        modifier = modifier,
+    )
 }
 
 @Composable
@@ -180,20 +179,53 @@ private fun LoadTilesCard(latest: DailyLoad?) {
             Text(stringResource(Res.string.load_tiles_empty), style = MaterialTheme.typography.bodyMedium)
             return@SectionCard
         }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            StatTile(label = stringResource(Res.string.load_stat_atl), value = fmtDecimal(latest.atl, 0))
-            StatTile(label = stringResource(Res.string.load_stat_ctl), value = fmtDecimal(latest.ctl, 0))
-            AcwrTile(latest.acwr)
-            StatTile(label = stringResource(Res.string.load_stat_tsb), value = fmtDecimal(latest.tsb, 0))
+        val zone = acwrZoneOf(latest.acwr)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            StatTile(
+                label = stringResource(Res.string.load_stat_atl),
+                value = fmtDecimal(latest.atl, 0),
+                tinted = true,
+                modifier = Modifier.weight(1f),
+            )
+            StatTile(
+                label = stringResource(Res.string.load_stat_ctl),
+                value = fmtDecimal(latest.ctl, 0),
+                tinted = true,
+                modifier = Modifier.weight(1f),
+            )
+            StatTile(
+                label = stringResource(Res.string.load_stat_acwr),
+                value = latest.acwr?.let { fmtDecimal(it, 2) } ?: "—",
+                trend = zone?.label(),
+                valueColor = zone?.color() ?: MaterialTheme.colorScheme.onSurface,
+                tinted = true,
+                modifier = Modifier.weight(1f),
+            )
+            StatTile(
+                label = stringResource(Res.string.load_stat_tsb),
+                value = fmtDecimal(latest.tsb, 0),
+                tinted = true,
+                modifier = Modifier.weight(1f),
+            )
         }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             StatTile(
                 label = stringResource(Res.string.load_stat_monotony),
                 value = latest.monotony?.let { fmtDecimal(it, 2) } ?: "—",
+                tinted = true,
+                modifier = Modifier.weight(1f),
             )
             StatTile(
                 label = stringResource(Res.string.load_stat_strain),
                 value = latest.strain?.let { fmtDecimal(it, 0) } ?: "—",
+                tinted = true,
+                modifier = Modifier.weight(1f),
             )
         }
         if (latest.flags.isNotEmpty()) {
@@ -202,26 +234,6 @@ private fun LoadTilesCard(latest: DailyLoad?) {
                     Text("• ${flagExplanation(flag)}", style = MaterialTheme.typography.bodySmall)
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun AcwrTile(acwr: Double?) {
-    val zone = acwrZoneOf(acwr)
-    Column {
-        Text(
-            text = stringResource(Res.string.load_stat_acwr),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            text = acwr?.let { fmtDecimal(it, 2) } ?: "—",
-            style = MaterialTheme.typography.titleLarge,
-            color = zone?.color() ?: MaterialTheme.colorScheme.onSurface,
-        )
-        if (zone != null) {
-            Text(zone.label(), style = MaterialTheme.typography.bodySmall, color = zone.color())
         }
     }
 }
@@ -418,9 +430,9 @@ private fun AcwrZone.label(): String = when (this) {
 @Composable
 internal fun AcwrZone.color(): Color = when (this) {
     AcwrZone.DETRAINING -> MaterialTheme.colorScheme.secondary
-    AcwrZone.OPTIMAL -> PositiveGreen
-    AcwrZone.CAUTION -> WarningAmber
-    AcwrZone.HIGH_RISK -> MaterialTheme.colorScheme.error
+    AcwrZone.OPTIMAL -> LocalMyHealthColors.current.positive
+    AcwrZone.CAUTION -> LocalMyHealthColors.current.warning
+    AcwrZone.HIGH_RISK -> LocalMyHealthColors.current.caution
 }
 
 @Preview(showBackground = true)

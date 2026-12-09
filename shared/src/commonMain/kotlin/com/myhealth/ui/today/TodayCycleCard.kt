@@ -27,14 +27,26 @@ fun TodayCycleCard(status: CycleStatus?, onOpenCycle: () -> Unit) {
     SectionCard(
         title = stringResource(Res.string.today_cycle_title),
         modifier = Modifier.clickable(onClick = onOpenCycle),
+        compact = true,
+        action = status?.let {
+            {
+                com.myhealth.ui.common.StatusPill(
+                    text = stringResource(phaseLabelRes(it.phase)),
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            }
+        },
     ) {
         if (status == null) {
-            Text(stringResource(Res.string.today_cycle_empty), style = MaterialTheme.typography.bodyMedium)
-        } else {
-            Text(stringResource(phaseLabelRes(status.phase)), style = MaterialTheme.typography.titleMedium)
-            Text(dayOfCycleLabel(status.dayOfCycle, status.cycleLengthDays), style = MaterialTheme.typography.bodyMedium)
             Text(
-                text = countdownLabel(status.day, status.nextPeriodStart),
+                stringResource(Res.string.today_cycle_empty),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            Text(
+                text = "${dayOfCycleLabel(status.dayOfCycle, status.cycleLengthDays)} · ${countdownLabel(status.day, status.nextPeriodStart)}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

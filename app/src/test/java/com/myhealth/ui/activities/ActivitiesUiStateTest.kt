@@ -44,13 +44,56 @@ class ActivitiesUiStateTest {
         assertThat(formatPaceMinPerKm(-1.0)).isNull()
     }
 
-    private fun fixture(id: Long, day: Long): ActivitySummary = ActivitySummary(
+    @Test
+    fun act04_availableSportGroupsByFrequency_onlyIncludesPerformedGroupsSortedByFrequencyThenRecency() {
+        val activities = listOf(
+            fixture(id = 1, day = 19980, sportGroup = SportGroup.STRENGTH, sportType = SportType.STRENGTH),
+            fixture(id = 2, day = 19981, sportGroup = SportGroup.STRENGTH, sportType = SportType.STRENGTH),
+            fixture(id = 3, day = 19982, sportGroup = SportGroup.STRENGTH, sportType = SportType.STRENGTH),
+            fixture(id = 4, day = 19985, sportGroup = SportGroup.WALK, sportType = SportType.WALK),
+            fixture(id = 5, day = 19975, sportGroup = SportGroup.RUN, sportType = SportType.RUN_OUTDOOR),
+        )
+
+        val groups = availableSportGroupsByFrequency(activities)
+
+        // Strength (3) first, then Walk (1, more recent day 19985) before Run (1, day 19975).
+        // Never-performed sports like Soccer/Swim/Cycle are excluded.
+        assertThat(groups).containsExactly(
+            SportGroup.STRENGTH,
+            SportGroup.WALK,
+            SportGroup.RUN,
+        ).inOrder()
+    }
+
+    @Test
+    fun act05_availableSubSportsByFrequency_onlyIncludesPerformedSubSportsSortedByFrequency() {
+        val activities = listOf(
+            fixture(id = 1, day = 19980, sportGroup = SportGroup.RUN, sportType = SportType.RUN_TREADMILL),
+            fixture(id = 2, day = 19981, sportGroup = SportGroup.RUN, sportType = SportType.RUN_TREADMILL),
+            fixture(id = 3, day = 19982, sportGroup = SportGroup.RUN, sportType = SportType.RUN_OUTDOOR),
+            fixture(id = 4, day = 19983, sportGroup = SportGroup.WALK, sportType = SportType.WALK),
+        )
+
+        val subs = availableSubSportsByFrequency(activities, SportGroup.RUN)
+
+        assertThat(subs).containsExactly(
+            SportType.RUN_TREADMILL,
+            SportType.RUN_OUTDOOR,
+        ).inOrder()
+    }
+
+    private fun fixture(
+        id: Long,
+        day: Long,
+        sportGroup: SportGroup = SportGroup.RUN,
+        sportType: SportType = SportType.RUN_OUTDOOR,
+    ): ActivitySummary = ActivitySummary(
         id = id,
         startAtMillis = day * 86_400_000L,
         endAtMillis = day * 86_400_000L + 3_600_000L,
         day = day,
-        sportType = SportType.RUN_OUTDOOR,
-        sportGroup = SportGroup.RUN,
+        sportType = sportType,
+        sportGroup = sportGroup,
         title = null,
         durationSec = 1800,
         elapsedSec = 1800,

@@ -15,12 +15,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import com.myhealth.resources.*
+import com.myhealth.ui.common.StatusPill
 import com.myhealth.ui.common.stringResource
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -77,10 +79,10 @@ fun BarChartCard(
         selectedIndex?.let { idx ->
             val v = values.getOrNull(idx)?.takeIf { it.isFinite() }
             if (v != null) {
-                Text(
+                StatusPill(
                     text = "#${idx + 1}: ${yFormatter(v)}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
             }
         }
@@ -168,10 +170,12 @@ private fun DrawScope.drawBarChart(
         val valueY = plot.top + ChartScale.toY(value, range, plot.height)
         val top = min(valueY, zeroY)
         val barHeight = max(kotlin.math.abs(valueY - zeroY), 1f)
-        drawRect(
+        val radius = CornerRadius(min(6.dp.toPx(), barWidth / 2f))
+        drawRoundRect(
             color = if (index == highlightIndex) highlightColor else barColor,
             topLeft = Offset(centerX - barWidth / 2f, top),
             size = Size(barWidth, barHeight),
+            cornerRadius = radius,
         )
         if (showValues && value != 0.0) {
             val layout = measurer.measure(yFormatter(value), labelStyle)

@@ -28,6 +28,8 @@ import com.myhealth.ui.calendar.MacroProgressRow
 import com.myhealth.ui.calendar.secondaryNutrientRows
 import com.myhealth.ui.calendar.targetProgressRows
 import com.myhealth.ui.common.SectionCard
+import com.myhealth.ui.common.StatusPill
+import com.myhealth.ui.common.StyledProgressBar
 import com.myhealth.ui.theme.MyHealthTheme
 
 /**
@@ -84,17 +86,24 @@ fun DiaryHeader(
                 color = if (overEnergy) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
             )
         }
-        LinearProgressIndicator(
+        StyledProgressBar(
             progress = { energyFraction(target, intake) },
             color = if (overEnergy) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-            modifier = Modifier.fillMaxWidth(),
+            height = 8.dp,
         )
-        Text(
+        StatusPill(
             text = dayTypeLabel(target.dayType),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         )
-        targetProgressRows(target, intake).drop(1).forEach { row -> MacroBarRow(row) }
+        targetProgressRows(target, intake).drop(1).forEachIndexed { index, row ->
+            val accent = when (index) {
+                0 -> MaterialTheme.colorScheme.primary
+                1 -> MaterialTheme.colorScheme.secondary
+                else -> MaterialTheme.colorScheme.tertiary
+            }
+            MacroBarRow(row, accentColor = accent)
+        }
         var moreExpanded by remember { mutableStateOf(false) }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             TextButton(onClick = { moreExpanded = !moreExpanded }) {
@@ -136,21 +145,24 @@ fun DiaryHeader(
 }
 
 @Composable
-private fun MacroBarRow(row: MacroProgressRow) {
-    val tint = if (row.exceeded) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+private fun MacroBarRow(
+    row: MacroProgressRow,
+    accentColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.primary,
+) {
+    val tint = if (row.exceeded) MaterialTheme.colorScheme.error else accentColor
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(text = row.label, style = MaterialTheme.typography.bodyMedium)
+            Text(text = row.label, style = MaterialTheme.typography.titleSmall)
             Text(
                 text = row.valueLabel,
                 style = MaterialTheme.typography.bodySmall,
-                color = if (row.exceeded) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                color = if (row.exceeded) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        LinearProgressIndicator(
+        StyledProgressBar(
             progress = { row.fraction },
             color = tint,
-            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+            modifier = Modifier.padding(top = 5.dp),
         )
     }
 }

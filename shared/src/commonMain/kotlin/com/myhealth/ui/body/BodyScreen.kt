@@ -50,6 +50,7 @@ import com.myhealth.ui.common.DatePickerField
 import com.myhealth.ui.common.NumberField
 import com.myhealth.ui.common.EmptyState
 import com.myhealth.ui.common.LoadingBox
+import com.myhealth.ui.common.PillSegmentedControl
 import com.myhealth.ui.common.SCREEN_PADDING
 import com.myhealth.ui.common.SectionCard
 import com.myhealth.ui.common.charts.BarChartCard
@@ -205,18 +206,14 @@ private fun BodyContent(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun RangeSelector(selected: BodyRange, onSelect: (BodyRange) -> Unit) {
-    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-        BodyRange.entries.forEachIndexed { index, range ->
-            SegmentedButton(
-                selected = range == selected,
-                onClick = { onSelect(range) },
-                shape = SegmentedButtonDefaults.itemShape(index = index, count = BodyRange.entries.size),
-            ) { Text(stringResource(range.labelRes)) }
-        }
-    }
+    PillSegmentedControl(
+        options = BodyRange.entries,
+        selected = selected,
+        onSelect = onSelect,
+        label = { range -> stringResource(range.labelRes) },
+    )
 }
 
 /** Weight, its dashed 7-day average and the goal-weight line (PLAN P8.3). */

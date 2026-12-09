@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.filled.Add
@@ -18,14 +19,17 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import com.myhealth.ui.common.cardSurfaceColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -70,6 +74,9 @@ fun ActivitiesScreen(onOpenDetail: (Long) -> Unit, modifier: Modifier = Modifier
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = vm::openManualDialog,
+                shape = CircleShape,
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
                 text = { Text(stringResource(Res.string.activities_log_manual_fab)) },
             )
@@ -114,18 +121,33 @@ private fun ActivitiesContent(
         OutlinedTextField(
             value = state.searchQuery,
             onValueChange = onSearchChange,
-            label = { Text(stringResource(Res.string.activities_search_label)) },
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            placeholder = { Text(stringResource(Res.string.activities_search_label)) },
+            leadingIcon = {
+                Icon(
+                    Icons.Filled.Search,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            },
             singleLine = true,
+            shape = CircleShape,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = cardSurfaceColor(),
+                unfocusedContainerColor = cardSurfaceColor(),
+                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+            ),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
+                .padding(horizontal = SCREEN_PADDING, vertical = 6.dp),
         )
-        FilterChipsRow(
-            selectedGroups = state.selectedGroups,
-            onToggle = onToggleGroup,
-            onClear = onClearGroups,
-        )
+        if (state.availableGroups.size > 1 || state.selectedGroups.isNotEmpty()) {
+            FilterChipsRow(
+                availableGroups = state.availableGroups,
+                selectedGroups = state.selectedGroups,
+                onToggle = onToggleGroup,
+                onClear = onClearGroups,
+            )
+        }
         if (state.availableSubSports.size > 1) {
             SubSportChipsRow(
                 subSports = state.availableSubSports,
@@ -196,10 +218,15 @@ private fun ActivitiesContent(
 
 @Composable
 private fun FilterChipsRow(
+    availableGroups: List<SportGroup>,
     selectedGroups: Set<SportGroup>,
     onToggle: (SportGroup) -> Unit,
     onClear: () -> Unit,
 ) {
+    val chipColors = FilterChipDefaults.filterChipColors(
+        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+    )
     LazyRow(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -208,13 +235,17 @@ private fun FilterChipsRow(
             FilterChip(
                 selected = selectedGroups.isEmpty(),
                 onClick = onClear,
+                shape = CircleShape,
+                colors = chipColors,
                 label = { Text(stringResource(Res.string.activities_filter_all)) },
             )
         }
-        items(SportGroup.entries.toList()) { group ->
+        items(availableGroups) { group ->
             FilterChip(
                 selected = group in selectedGroups,
                 onClick = { onToggle(group) },
+                shape = CircleShape,
+                colors = chipColors,
                 label = { Text(group.displayName()) },
             )
         }
@@ -227,6 +258,10 @@ private fun SubSportChipsRow(
     selected: SportType?,
     onSelect: (SportType?) -> Unit,
 ) {
+    val chipColors = FilterChipDefaults.filterChipColors(
+        selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+        selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+    )
     LazyRow(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -235,6 +270,8 @@ private fun SubSportChipsRow(
             FilterChip(
                 selected = selected == null,
                 onClick = { onSelect(null) },
+                shape = CircleShape,
+                colors = chipColors,
                 label = { Text(stringResource(Res.string.activities_subsport_all)) },
             )
         }
@@ -242,6 +279,8 @@ private fun SubSportChipsRow(
             FilterChip(
                 selected = selected == sub,
                 onClick = { onSelect(sub) },
+                shape = CircleShape,
+                colors = chipColors,
                 label = { Text(sub.displayName()) },
             )
         }
@@ -253,6 +292,10 @@ private fun DateRangeChipsRow(
     selected: ActivityDateRange,
     onSelect: (ActivityDateRange) -> Unit,
 ) {
+    val chipColors = FilterChipDefaults.filterChipColors(
+        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+    )
     LazyRow(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -267,6 +310,8 @@ private fun DateRangeChipsRow(
             FilterChip(
                 selected = selected == range,
                 onClick = { onSelect(range) },
+                shape = CircleShape,
+                colors = chipColors,
                 label = { Text(stringResource(labelRes)) },
             )
         }
