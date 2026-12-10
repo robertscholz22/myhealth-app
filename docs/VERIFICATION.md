@@ -1662,3 +1662,21 @@ the load should follow the exercises, weights and reps, and the effort his ratin
   owner's first AI upper-body session, done in 0.14/0.15 with logged sets) stays unlinked, because
   auto-linking only looks at sessions still PLANNED — so its recording counts effort × minutes, not
   the sets. Fix offered as 0.16.1; the owner declined (2026-12-02), left as is.
+
+### Release 0.18.1 (220) — 2026-12-10: Apple Health sync after an update adds a type
+- Reported from an iPhone: 0.17.0 and later no longer synced Apple Health. Cause: 0.17.0 added HRV
+  (SDNN) to the read set. On an install connected before that, the sheet was never answered for HRV,
+  and three places broke: (1) "connected" required an answer for every type, so sync, observers and
+  the integration were skipped silently; (2) the daily statistics query for HRV fails; (3) the
+  changes token's anchored query for HRV ends with `com.apple.healthkit` code 5 "Authorization not
+  determined", failing the whole Daily activity channel.
+- Fix: connected = the sheet was answered for workouts; daily statistics and anchored token/change
+  queries skip a type with no answer (a missing anchor reads it from the start once allowed);
+  Integrations says that more can be allowed and offers Connect again.
+- `testSyncAppleHealth` now runs the upgrade case (`-healthKitReadWithout` HRV): all four channels
+  sync, no error, the "can read more" hint shows. UI tests also made steadier (Settings entries
+  retried; frame check instead of `isHittable`). iOS CI on ios/apple-health-new-types (run
+  48413114464, after a runner cancellation): green, family-library test skipped (no seeded code).
+- `tools/verify.sh` on the bumped version: 1583 unit tests, 0 failures, lint, release build; the
+  release APK reports versionCode 220 / 0.18.1, signer 1e4276d0…. Tag `v0.18.1`, GitHub release with
+  `MyHealth-0.18.1.apk`; TestFlight build 220 from the tag.
