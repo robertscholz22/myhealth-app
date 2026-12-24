@@ -30,6 +30,7 @@ import com.myhealth.domain.model.TrainingPhase
  *    (mobility only) when the same session type already sits on an adjacent day (C13's spirit).
  * 5. Cycle (P11.2): on menstrual days 1–2 and in the late-luteal window a spin is preferred over a
  *    run when both are available.
+ * 6. P32: with a rowing cap above zero, `RECOVERY_ROW` joins in — see [chooseWithRow].
  *
  * Fillers carry [SuggestionEngine.MOBILITY_SCORE] and `isActiveRecovery = true`; step 7d still adds
  * mobility on top when the profile asks for it.
@@ -44,10 +45,11 @@ object ActiveRecovery {
         phase: TrainingPhase,
         cycleStatusByDay: Map<Long, CycleStatus>,
         isStarterWeek: Boolean,
+        row: RowContext = RowContext.NONE,
     ): SuggestionGrid {
         val runAllowed = (ctx.weeklyCaps[SportGroup.RUN] ?: Int.MAX_VALUE) > 0
         val spinAllowed = (ctx.weeklyCaps[SportGroup.CYCLE] ?: 0) > 0 || bike.trainerAvailable
-        if (!runAllowed && !spinAllowed) return grid
+        if (!runAllowed && !spinAllowed && !row.enabled) return grid
 
         val restDays = grid.days
             .filter {
@@ -76,10 +78,14 @@ object ActiveRecovery {
             val blockedSports = DisruptionRules.blockedSportsOn(day, ctx.overrides)
             val runFits = runAllowed && SportGroup.RUN !in blockedSports && !periodOff && !capReached(current, day, SportGroup.RUN, ctx)
             val spinFits = spinAllowed && SportGroup.CYCLE !in blockedSports && !periodOff && !capReached(current, day, SportGroup.CYCLE, ctx)
-            val type = choose(day, runFits, spinFits, lastFiller, cycleStatusByDay[day])
+            val rowFits = row.enabled && SportGroup.ROW !in blockedSports && !periodOff && !capReached(current, day, SportGroup.ROW, ctx)
+            val type = choose(
+                day, runFits, spinFits, lastFiller, cycleStatusByDay[day],
+                rowAllowed = rowFits, afterImpact = RowRules.isAfterImpact(day, current, row),
+            )
             if (type == null || adjacentHasSameType(current, day, type)) { lastFiller = null; continue }
             val entry = SessionCatalog.entryFor(type) ?: continue
-            val cycleDriven = type == SessionType.RECOVERY_SPIN && runFits &&
+            val cycleDriven = type != SessionType.RECOVERY_RUN && runFits &&
                 prefersSpin(cycleStatusByDay[day])
             current = current.place(
                 day,
@@ -108,13 +114,16 @@ object ActiveRecovery {
     }
 
     /** Which filler a day gets, or null when nothing fits. */
-    internal fun choose(
+    fun choose(
         day: Long,
         runAllowed: Boolean,
         spinAllowed: Boolean,
         lastFiller: SessionType?,
         cycle: CycleStatus?,
+        rowAllowed: Boolean = false,
+        afterImpact: Boolean = false,
     ): SessionType? = when {
+        rowAllowed -> chooseWithRow(day, runAllowed, spinAllowed, lastFiller, cycle, afterImpact)
         runAllowed && spinAllowed -> when {
             prefersSpin(cycle) -> SessionType.RECOVERY_SPIN
             lastFiller == SessionType.RECOVERY_RUN -> SessionType.RECOVERY_SPIN
@@ -125,6 +134,29 @@ object ActiveRecovery {
         runAllowed -> SessionType.RECOVERY_RUN
         spinAllowed -> SessionType.RECOVERY_SPIN
         else -> null
+    }
+
+    /**
+     * P32, rule 6: the day after a match, a hard run or a hard leg day the row wins; on the cycle's
+     * gentle days a spin, else a row; otherwise the available sports take turns.
+     */
+    private fun chooseWithRow(
+        day: Long,
+        runAllowed: Boolean,
+        spinAllowed: Boolean,
+        lastFiller: SessionType?,
+        cycle: CycleStatus?,
+        afterImpact: Boolean,
+    ): SessionType {
+        if (afterImpact) return SessionType.RECOVERY_ROW
+        if (prefersSpin(cycle)) return if (spinAllowed) SessionType.RECOVERY_SPIN else SessionType.RECOVERY_ROW
+        val options = listOfNotNull(
+            SessionType.RECOVERY_RUN.takeIf { runAllowed },
+            SessionType.RECOVERY_SPIN.takeIf { spinAllowed },
+            SessionType.RECOVERY_ROW,
+        )
+        val last = options.indexOf(lastFiller)
+        return if (last >= 0) options[(last + 1) % options.size] else options[day.mod(options.size)]
     }
 
     /** P11.2's gentle days: menstrual days 1–2 and the late-luteal window. */

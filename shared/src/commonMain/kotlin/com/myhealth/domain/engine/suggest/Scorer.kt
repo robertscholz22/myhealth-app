@@ -23,6 +23,8 @@ data class ScoreBreakdown(
     val cycleBonus: Double = 0.0,
     /** P14.5's `+0.10` muscle nudge (§3.12.5); `0.0` without muscle load, for the same reason. */
     val muscleBonus: Double = 0.0,
+    /** P32's low-impact nudge for an easy row; `0.0` without a rowing cap. */
+    val rowBonus: Double = 0.0,
 ) {
     val total: Double
         get() = min(
@@ -33,7 +35,8 @@ data class ScoreBreakdown(
                 Scorer.W_SPACING * spacingFit +
                 Scorer.W_PREF * prefFit +
                 cycleBonus +
-                muscleBonus,
+                muscleBonus +
+                rowBonus,
         )
 }
 
@@ -51,6 +54,8 @@ data class ScoringContext(
     val cycleStatusByDay: Map<Long, CycleStatus> = emptyMap(),
     /** P14.5: the muscle-load facts [Scorer.muscleBonus] reads; `NONE` scores a flat `0.0`. */
     val muscle: MuscleContext = MuscleContext.NONE,
+    /** P32: the low-impact rule's facts; `NONE` without a rowing cap. */
+    val row: RowContext = RowContext.NONE,
 )
 
 /**
@@ -152,13 +157,16 @@ object Scorer {
     }
 
     /** §3.5.5's `goalFit`. */
-    fun goalFit(candidate: Candidate, ctx: ScoringContext): Double {
-        val preferred = candidate.sessionType in ctx.preferredTypes
+    fun goalFit(candidate: Candidate, ctx: ScoringContext): Double =
+        goalFit(candidate.sessionType, candidate.sportGroup, ctx)
+
+    private fun goalFit(sessionType: SessionType, sportGroup: SportGroup, ctx: ScoringContext): Double {
+        val preferred = sessionType in ctx.preferredTypes
         val primary = ctx.primaryGoalGroup ?: return if (preferred) 1.0 else 0.6
         return when {
-            candidate.sportGroup == primary && preferred -> 1.0
-            candidate.sportGroup == primary -> 0.6
-            candidate.sportGroup in ctx.secondaryGoalGroups -> 0.3
+            sportGroup == primary && preferred -> 1.0
+            sportGroup == primary -> 0.6
+            sportGroup in ctx.secondaryGoalGroups -> 0.3
             else -> 0.1
         }
     }
@@ -202,8 +210,14 @@ object Scorer {
     /** The weighted score of §3.5.5 for [candidate] on its own day. */
     fun score(candidate: Candidate, grid: SuggestionGrid, ctx: ScoringContext): ScoreBreakdown {
         val cycle = ctx.cycleStatusByDay[candidate.day]
+        val lowImpactRow = RowRules.isLowImpactPick(candidate, grid, ctx.row)
+        // P32: on a low-impact day an easy row counts towards the goal like the run it stands in for.
+        val standsInFor = RowRules.RUN_COUNTERPART[candidate.sessionType].takeIf { lowImpactRow }
         return ScoreBreakdown(
-            goalFit = goalFit(candidate, ctx),
+            goalFit = max(
+                goalFit(candidate, ctx),
+                standsInFor?.let { goalFit(it, SportGroup.RUN, ctx) } ?: 0.0,
+            ),
             loadFit = loadFit(candidate.estTrimp, ctx.remainingBudget),
             recoveryFit = recoveryFit(ctx.recoveryBand, candidate.intensity) *
                 CycleRules.recoveryFactor(cycle, candidate.intensity),
@@ -216,6 +230,7 @@ object Scorer {
                 intensity = candidate.intensity,
             ),
             muscleBonus = muscleBonus(candidate, grid, ctx),
+            rowBonus = if (lowImpactRow) RowRules.LOW_IMPACT_BONUS else 0.0,
         )
     }
 
@@ -243,6 +258,7 @@ object Scorer {
             weeklyCaps = SportPreferences.capsOf(input.profile.preferredSportsJson),
             cycleStatusByDay = input.cycleStatusByDay,
             muscle = MuscleContext.of(input),
+            row = RowContext.of(input),
         )
     }
 

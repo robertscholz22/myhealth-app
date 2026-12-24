@@ -49,6 +49,8 @@ data class RationaleContext(
     val muscleUpperBand: MuscleLoadBand? = null,
     /** P14.5: true when `C15` would have discarded leg work on this day ([StrengthRules]). */
     val muscleLegWorkBlocked: Boolean = false,
+    /** P32: this easy row was favoured because the day before was hard on the legs. */
+    val lowImpactRow: Boolean = false,
 )
 
 /**
@@ -98,6 +100,9 @@ object Rationale {
     const val RULE_BIKE_EVENT_PREP: String = "BIKE_EVENT_PREP"
     const val RULE_BIKE_INDOOR_SEASON: String = "BIKE_INDOOR_SEASON"
 
+    /** P32: why a row instead of a run; only ever attached to a rowing session. */
+    const val RULE_ROW_LOW_IMPACT: String = "ROW_LOW_IMPACT"
+
     fun phaseRuleId(phase: TrainingPhase): String = "PHASE_${phase.name}"
 
     fun recoveryRuleId(band: RecoveryBand?): String = "RECOVERY_${band?.name ?: "UNKNOWN"}"
@@ -113,6 +118,12 @@ object Rationale {
         cycleEntry(ctx)?.let { entries += it }
         bikeGoalEntry(candidate, ctx)?.let { entries += it }
         bikeIndoorEntry(candidate, ctx)?.let { entries += it }
+        if (ctx.lowImpactRow) {
+            entries += RationaleEntry(
+                ruleId = RULE_ROW_LOW_IMPACT,
+                text = "Yesterday was hard on the legs: rowing keeps the endurance work without the impact.",
+            )
+        }
         entries += StrengthRules.rationaleEntries(candidate, ctx)
         if (ctx.isStarterWeek) entries += starterWeekEntry()
         return entries
@@ -271,7 +282,7 @@ object Rationale {
 
     /** The rationale of a mobility session added by post-pass 7c. */
     /**
-     * 0.3.0: the lines of an active-recovery filler (§3.5.6 step 7c). [cycleDriven] marks a spin
+     * 0.3.0: the lines of an active-recovery filler (§3.5.6 step 7c). [cycleDriven] marks a spin or row
      * that was chosen over a run because of the menstrual/late-luteal rule.
      */
     fun forActiveRecovery(
@@ -283,6 +294,7 @@ object Rationale {
     ): List<RationaleEntry> {
         val what = when (sessionType) {
             SessionType.RECOVERY_SPIN -> "an easy 30-minute spin"
+            SessionType.RECOVERY_ROW -> "an easy 20-minute row"
             else -> "an easy 30-minute run"
         }
         val why = if (afterHardDay) {
@@ -300,7 +312,7 @@ object Rationale {
         if (cycleDriven) {
             entries += RationaleEntry(
                 ruleId = CycleRules.RULE_LATE_LUTEAL,
-                text = "Cycle: an easy spin is gentler than a run on these days.",
+                text = "Cycle: an easy ${if (sessionType == SessionType.RECOVERY_ROW) "row" else "spin"} is gentler than a run on these days.",
             )
         }
         if (isStarterWeek) entries += starterWeekEntry()
@@ -323,9 +335,9 @@ object Rationale {
     }
 
     /** Appended when post-pass 7b downgrades a session on the eve of a match or race. */
-    fun downgradeEntry(label: String): RationaleEntry = RationaleEntry(
+    fun downgradeEntry(label: String, to: String = "an easy run"): RationaleEntry = RationaleEntry(
         ruleId = RULE_DOWNGRADED,
-        text = "Downgraded to an easy run — $label tomorrow.",
+        text = "Downgraded to $to — $label tomorrow.",
     )
 
     private fun phaseEntry(sessionType: SessionType, ctx: RationaleContext): RationaleEntry {
@@ -402,6 +414,9 @@ object Rationale {
         SessionType.TRAINER_SESSION -> "the trainer keeps the intensity controlled indoors"
         SessionType.RECOVERY_SPIN -> "an easy spin moves the legs without adding load"
         SessionType.TIME_TRIAL -> "a benchmark run measures your current form"
+        SessionType.EASY_ROW -> "easy rowing builds aerobic volume without impact"
+        SessionType.STEADY_ROW -> "steady rowing develops endurance without impact"
+        SessionType.RECOVERY_ROW -> "a recovery row loosens you up without adding load"
     }
 
     private fun groupLabel(group: SportGroup): String = when (group) {
@@ -412,5 +427,6 @@ object Rationale {
         SportGroup.WALK -> "Walking"
         SportGroup.SWIM -> "Swimming"
         SportGroup.OTHER -> "Other"
+        SportGroup.ROW -> "Rowing"
     }
 }

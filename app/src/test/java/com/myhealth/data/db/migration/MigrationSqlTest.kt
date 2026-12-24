@@ -294,10 +294,20 @@ class MigrationSqlTest {
         )
     }
 
+    /** P32 (v20): no table changes, only the rowing rows' group and dedupe bucket. */
     @Test
-    fun the_exported_schema_is_version_nineteen_and_the_older_ones_are_untouched() {
-        val latest = Json.parseToJsonElement(schemaFile(19).readText()).jsonObject.getValue("database")
-        assertThat(latest.jsonObject.getValue("version").jsonPrimitive.content).isEqualTo("19")
+    fun migration_19_to_20_moves_rowing_out_of_other() {
+        assertThat(Migrations.STEPS.last().statements).containsExactly(
+            "UPDATE `activity_session` SET `sportGroup` = 'ROW', " +
+                "`dedupeBucket` = 'ROW|' || (`startAtMillis` / 300000) WHERE `sportType` = 'ROWING'",
+        )
+        assertThat(exportedEntities(20)).isEqualTo(exportedEntities(19))
+    }
+
+    @Test
+    fun the_exported_schema_is_version_twenty_and_the_older_ones_are_untouched() {
+        val latest = Json.parseToJsonElement(schemaFile(20).readText()).jsonObject.getValue("database")
+        assertThat(latest.jsonObject.getValue("version").jsonPrimitive.content).isEqualTo("20")
         assertThat(schemaFile(18).readText()).doesNotContain("body_circumference")
         assertThat(schemaFile(17).readText()).doesNotContain("daily_wellness")
         assertThat(schemaFile(16).readText()).doesNotContain("supersetGroup")
@@ -306,7 +316,7 @@ class MigrationSqlTest {
         assertThat(schemaFile(13).readText()).doesNotContain("ai_link")
         assertThat(schemaFile(12).readText()).doesNotContain("share_link")
         assertThat(schemaFile(11).readText()).doesNotContain("user_exercise")
-        (1..18).forEach { assertThat(schemaFile(it).isFile).isTrue() }
+        (1..19).forEach { assertThat(schemaFile(it).isFile).isTrue() }
         // `strength_*` exists only from v6 on: v5 must not have grown a table retroactively.
         assertThat(schemaFile(5).readText()).doesNotContain("strength_workout")
         // … and `exercise_progress` only from v7 on.
@@ -341,8 +351,8 @@ class MigrationSqlTest {
         entities.getValue(table).indices
 
     @Test
-    fun p20_2_the_steps_chain_1_to_19_and_each_platform_migration_runs_exactly_their_sql() {
-        assertThat(Migrations.STEPS.map { it.from to it.to }).isEqualTo((1..18).map { it to it + 1 })
+    fun p20_2_the_steps_chain_1_to_20_and_each_platform_migration_runs_exactly_their_sql() {
+        assertThat(Migrations.STEPS.map { it.from to it.to }).isEqualTo((1..19).map { it to it + 1 })
         val source = flattenedMigrationSource()
         Migrations.STEPS.flatMap { it.statements }.forEach { assertThat(source).contains(it) }
 

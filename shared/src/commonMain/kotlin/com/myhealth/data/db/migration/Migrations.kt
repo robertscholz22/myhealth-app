@@ -423,6 +423,14 @@ object Migrations {
      * v19 (Plan 06): body tape measurements (`body_circumference`) and daily menstrual symptom &
      * flow logs (`cycle_daily_log`).
      */
+    /** P32: rowing is a sport group of its own; stored rows move out of `OTHER` with their dedupe bucket. */
+    private val MIGRATION_19_20 = MigrationStep(19, 20) { db ->
+        db.execSQL(
+            "UPDATE `activity_session` SET `sportGroup` = 'ROW', " +
+                "`dedupeBucket` = 'ROW|' || (`startAtMillis` / 300000) WHERE `sportType` = 'ROWING'",
+        )
+    }
+
     private val MIGRATION_18_19 = MigrationStep(18, 19) { db ->
         db.execSQL(
             "CREATE TABLE IF NOT EXISTS `body_circumference` (" +
@@ -470,6 +478,7 @@ object Migrations {
             MIGRATION_16_17,
             MIGRATION_17_18,
             MIGRATION_18_19,
+            MIGRATION_19_20,
         )
 }
 

@@ -172,11 +172,12 @@ object Constraints {
     /**
      * C4 / C8: the only sessions allowed the day after a match, race or 200 AU day. P12.3 adds
      * `RECOVERY_SPIN` — 30 minutes of easy spinning is the classic day-after-a-match session and
-     * costs less (18 AU) than the recovery run already on the list.
+     * costs less (18 AU) than the recovery run already on the list. P32 adds `RECOVERY_ROW`.
      */
     val RECOVERY_ONLY_TYPES: Set<SessionType> = setOf(
         SessionType.RECOVERY_RUN,
         SessionType.RECOVERY_SPIN,
+        SessionType.RECOVERY_ROW,
         SessionType.MOBILITY,
         SessionType.REST,
     )

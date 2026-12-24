@@ -100,6 +100,7 @@
     <string name="sport_group_walk">Walk</string>
     <string name="sport_group_swim">Swim</string>
     <string name="sport_group_other">Other</string>
+    <string name="sport_group_row">Rowing</string>
     <!-- OnboardingDraft.kt: validate() field-error messages (UiMessage, resolved in OnboardingScreen.kt) -->
     <string name="onboarding_name_required">Name is required.</string>
     <string name="onboarding_birth_date_required">Birth date is required.</string>
@@ -120,6 +121,7 @@
     <string name="onboarding_goal_pace_hint">Negative to lose weight, positive to gain.</string>
     <string name="onboarding_sport_sessions_label">%1$s sessions / week</string>
     <string name="onboarding_ride_sessions_label">Ride sessions / week</string>
+    <string name="onboarding_row_sessions_label">Rowing sessions / week</string>
     <string name="onboarding_neat_desk">Desk job, mostly sitting</string>
     <string name="onboarding_neat_light_active">Light activity, on your feet sometimes</string>
     <string name="onboarding_neat_active">Active, on your feet most of the day</string>
@@ -372,6 +374,7 @@
     <string name="activity_chart_hr_series">HR</string>
     <string name="activity_chart_hr_empty">This activity has no heart-rate stream.</string>
     <string name="activity_chart_pace_title">Pace over time</string>
+    <string name="activity_chart_pace_500_title">Pace over time (per 500 m)</string>
     <string name="activity_chart_pace_series">Pace</string>
     <string name="activity_chart_pace_empty">This run has no distance or speed stream to derive pace from.</string>
     <string name="activity_chart_speed_title">Speed over time</string>
@@ -398,6 +401,7 @@
     <string name="activity_detail_avg_speed_label">Avg speed</string>
     <string name="activity_detail_max_speed_label">Max speed</string>
     <string name="activity_detail_cadence_label">Cadence</string>
+    <string name="activity_detail_stroke_rate_label">Stroke rate</string>
     <string name="activity_detail_elevation_gain_label">Elevation gain</string>
     <string name="activity_detail_active_calories_label">Active calories</string>
     <string name="activity_detail_total_calories_label">Total calories</string>
@@ -774,6 +778,7 @@
     <string name="settings_profile_mobility_rest_days_label">Mobility on rest days</string>
     <string name="settings_profile_sport_sessions_cap_format">%1$s sessions / week cap</string>
     <string name="settings_profile_ride_sessions_label">Ride sessions / week cap</string>
+    <string name="settings_profile_row_sessions_label">Rowing sessions / week cap</string>
     <string name="settings_unit_cm">cm</string>
     <string name="settings_unit_kg">kg</string>
     <string name="settings_unit_kg_per_week">kg/week</string>

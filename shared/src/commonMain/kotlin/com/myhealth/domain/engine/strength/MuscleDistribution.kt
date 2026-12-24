@@ -90,6 +90,19 @@ object MuscleDistribution {
         LOWER_BACK to 0.06,
     )
 
+    /** P32: the rowing stroke is a leg drive finished by the back and the arms; the calves are spared. */
+    val ROW: Map<MuscleGroup, Double> = mapOf(
+        QUADS to 0.22,
+        GLUTES to 0.18,
+        HAMSTRINGS to 0.12,
+        LATS to 0.14,
+        LOWER_BACK to 0.12,
+        TRAPS to 0.05,
+        SHOULDERS_REAR to 0.05,
+        BICEPS to 0.06,
+        ABS to 0.06,
+    )
+
     /** §3.12.4: a `STRENGTH_UPPER` session with no exercise detail. */
     val STRENGTH_UPPER: Map<MuscleGroup, Double> = mapOf(
         CHEST to 0.20,
@@ -130,6 +143,7 @@ object MuscleDistribution {
         SportGroup.CYCLE to CYCLE,
         SportGroup.WALK to WALK,
         SportGroup.SWIM to SWIM,
+        SportGroup.ROW to ROW,
     )
 
     /** How far a row may sit from 1.00 before the class refuses to load. */

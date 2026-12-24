@@ -88,6 +88,7 @@ object TrimpDefaults {
         SportType.CYCLING to 5.0,
         SportType.CYCLING_INDOOR to 5.0,
         SportType.SWIM to 6.0,
+        SportType.ROWING to 5.0,
         SportType.WALK to 2.0,
         SportType.HIKE to 4.0,
         SportType.MOBILITY to 2.0,

@@ -19,6 +19,8 @@ object ExerciseTypeMap {
     /** Title words that turn a soccer session into a match — English and German. */
     private val MATCH_WORDS = listOf("match", "spiel")
 
+    private val NON_LETTERS = Regex("[^\\p{L}]+")
+
     fun toSportType(exerciseType: Int, title: String? = null): SportType = when (exerciseType) {
         HcExerciseType.SOCCER ->
             if (isMatchTitle(title)) SportType.SOCCER_MATCH else SportType.SOCCER_TRAINING
@@ -51,7 +53,21 @@ object ExerciseTypeMap {
 
         HcExerciseType.HIGH_INTENSITY_INTERVAL_TRAINING -> SportType.HIIT
 
+        // P32: a rowing-machine session that arrives as a plain "other workout" is known by its name.
+        HcExerciseType.OTHER_WORKOUT ->
+            if (isRowingTitle(title)) SportType.ROWING else SportType.OTHER
+
         else -> SportType.OTHER
+    }
+
+    /**
+     * True when [title] names a rowing session ("Indoor Rowing", "Rudern"). A bare "row" is also a
+     * strength exercise ("Barbell row"), so it only counts alone or next to "indoor".
+     */
+    fun isRowingTitle(title: String?): Boolean {
+        val words = title?.lowercase()?.split(NON_LETTERS)?.filter { it.isNotEmpty() } ?: return false
+        if (words.any { it == "rowing" || it == "rower" || it.startsWith("ruder") }) return true
+        return "row" in words && (words.size == 1 || "indoor" in words)
     }
 
     /** True when [title] contains "match" or "spiel", case- and position-insensitive. */

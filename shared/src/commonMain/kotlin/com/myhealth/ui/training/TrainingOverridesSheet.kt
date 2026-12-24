@@ -145,7 +145,7 @@ fun TrainingOverridesDialog(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        listOf(SportGroup.RUN, SportGroup.CYCLE, SportGroup.SOCCER, SportGroup.STRENGTH).forEach { sp ->
+                        listOf(SportGroup.RUN, SportGroup.CYCLE, SportGroup.ROW, SportGroup.SOCCER, SportGroup.STRENGTH).forEach { sp ->
                             val selected = sp in blockedSports
                             FilterChip(
                                 selected = selected,

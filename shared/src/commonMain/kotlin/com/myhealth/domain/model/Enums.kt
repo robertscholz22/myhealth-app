@@ -34,11 +34,13 @@ enum class SportType {
             CYCLING, CYCLING_INDOOR -> SportGroup.CYCLE
             WALK, HIKE -> SportGroup.WALK
             SWIM -> SportGroup.SWIM
-            ROWING, MOBILITY, OTHER, UNKNOWN -> SportGroup.OTHER
+            ROWING -> SportGroup.ROW
+            MOBILITY, OTHER, UNKNOWN -> SportGroup.OTHER
         }
 }
 
-enum class SportGroup { SOCCER, RUN, STRENGTH, CYCLE, WALK, SWIM, OTHER }
+/** [ROW] is P32's, appended so the ordinals of the others stay put. */
+enum class SportGroup { SOCCER, RUN, STRENGTH, CYCLE, WALK, SWIM, OTHER, ROW }
 
 enum class ActivitySource { HEALTH_CONNECT, FIT_IMPORT, CSV_IMPORT, GARMIN_API, MANUAL }
 
@@ -100,6 +102,14 @@ enum class SessionType {
     // P19 (appended, ordinals above unchanged).
     /** A 5 km benchmark run: warm-up, 5 km as fast as possible, cool-down (§P19 item 5). */
     TIME_TRIAL,
+
+    // P32 indoor rowing (appended, ordinals above unchanged).
+    /** Easy aerobic row in zone 2. */
+    EASY_ROW,
+    /** Steady row in zone 3. */
+    STEADY_ROW,
+    /** Very easy row for active recovery. */
+    RECOVERY_ROW,
 }
 
 enum class GoalType {

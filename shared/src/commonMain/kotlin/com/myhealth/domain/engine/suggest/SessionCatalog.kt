@@ -84,6 +84,11 @@ object SessionCatalog {
 
         // P19: the benchmark run — placed only by `GoalRules`' pre-pass, never by the greedy loop.
         CatalogEntry(SessionType.TIME_TRIAL, SportType.RUN_OUTDOOR, Intensity.HIGH, 40, 8.0),
+
+        // P32: indoor rowing, suggested only with a rowing cap above zero (`RowRules`).
+        CatalogEntry(SessionType.EASY_ROW, SportType.ROWING, Intensity.LOW, 30, 4.0),
+        CatalogEntry(SessionType.STEADY_ROW, SportType.ROWING, Intensity.MODERATE, 40, 6.0),
+        CatalogEntry(SessionType.RECOVERY_ROW, SportType.ROWING, Intensity.RECOVERY, 20, 2.0),
     )
 
     private val byType: Map<SessionType, CatalogEntry> = ALL.associateBy { it.sessionType }
@@ -96,6 +101,13 @@ object SessionCatalog {
         SessionType.RECOVERY_SPIN,
     )
 
+    /** The three P32 rows, offered only with a rowing cap above zero. */
+    val ROW_TYPES: Set<SessionType> = setOf(
+        SessionType.EASY_ROW,
+        SessionType.STEADY_ROW,
+        SessionType.RECOVERY_ROW,
+    )
+
     /**
      * Everything except `SOCCER_MATCH` — a match is a fixed calendar event, never a suggestion —
      * and P19's `TIME_TRIAL`, which only the benchmark pre-pass (`GoalRules`) places.
@@ -104,16 +116,15 @@ object SessionCatalog {
         it.sessionType != SessionType.SOCCER_MATCH && it.sessionType != SessionType.TIME_TRIAL
     }
 
-    /** [SUGGESTABLE] without the bike rows unless the athlete rides (`BikeRules.isBikeEnabled`). */
-    private val SUGGESTABLE_WITHOUT_BIKE: List<CatalogEntry> =
-        SUGGESTABLE.filterNot { it.sessionType in BIKE_TYPES }
-
     /**
      * §3.5.8's gate: the catalog a run of the engine may choose from. Without cycling this is
      * exactly the pre-P12 list, in the pre-P12 order, so a bike-less week cannot change at all.
+     * P32 gates the rowing rows the same way.
      */
-    fun suggestableFor(bikeEnabled: Boolean): List<CatalogEntry> =
-        if (bikeEnabled) SUGGESTABLE else SUGGESTABLE_WITHOUT_BIKE
+    fun suggestableFor(bikeEnabled: Boolean, rowEnabled: Boolean = false): List<CatalogEntry> =
+        SUGGESTABLE.filter {
+            (bikeEnabled || it.sessionType !in BIKE_TYPES) && (rowEnabled || it.sessionType !in ROW_TYPES)
+        }
 
     fun entryFor(sessionType: SessionType): CatalogEntry? = byType[sessionType]
 

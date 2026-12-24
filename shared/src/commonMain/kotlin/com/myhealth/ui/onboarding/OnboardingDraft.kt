@@ -26,6 +26,8 @@ val DEFAULT_SESSIONS_PER_WEEK: Map<SportGroup, Int> = mapOf(
     SportGroup.STRENGTH to 2,
     SportGroup.SOCCER to 1,
     SportGroup.CYCLE to 0,
+    // P32: as with cycling, rowing sessions are suggested only once asked for.
+    SportGroup.ROW to 0,
 )
 
 /** The 3-step onboarding form state (§4.2 Onboarding), before it becomes a [com.myhealth.domain.model.Profile]. */

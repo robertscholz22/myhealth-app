@@ -172,6 +172,20 @@ fun formatPaceMinPerKm(avgSpeedMps: Double?): String? {
     return "$min:${sec.zeroPad(2)} /km"
 }
 
+/** `m:ss /500 m` — the split a rowing machine shows; `null` without a usable speed. */
+fun formatPacePer500m(avgSpeedMps: Double?): String? {
+    if (avgSpeedMps == null || avgSpeedMps <= 0.0) return null
+    val sec = (500.0 / avgSpeedMps).roundToInt()
+    return "${sec / 60}:${(sec % 60).zeroPad(2)} /500 m"
+}
+
+/** The pace of a sport that is read as one: per km for runs, per 500 m for rowing, else `null`. */
+fun formatSportPace(group: SportGroup, speedMps: Double?): String? = when (group) {
+    SportGroup.RUN -> formatPaceMinPerKm(speedMps)
+    SportGroup.ROW -> formatPacePer500m(speedMps)
+    else -> null
+}
+
 /** Distance in km, 2 decimals (§4.2 Activities row spec); `null` when the activity has no distance. */
 fun formatDistanceKm(distanceMeters: Double?): String? =
     distanceMeters?.let { fmtKm(it / 1000.0) }

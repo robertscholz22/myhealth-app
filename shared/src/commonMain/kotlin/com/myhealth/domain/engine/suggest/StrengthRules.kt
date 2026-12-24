@@ -52,7 +52,8 @@ object StrengthRules {
     const val MOBILITY_FULL_A: String = "MOBILITY_FULL_A"
 
     /** §3.12.5 (b): the sports whose hard sessions leave the legs unable to lift. */
-    val LEG_SPORT_GROUPS: Set<SportGroup> = setOf(SportGroup.RUN, SportGroup.SOCCER, SportGroup.CYCLE)
+    val LEG_SPORT_GROUPS: Set<SportGroup> = 
+        setOf(SportGroup.RUN, SportGroup.SOCCER, SportGroup.CYCLE, SportGroup.ROW)
 
     /** §3.12.5 (b): a completed activity at or above this TRIMP is a hard leg day. */
     const val HARD_LEG_TRIMP: Double = 150.0
@@ -378,7 +379,7 @@ data class WorkoutChoice(
 data class MuscleContext(
     val todayDay: Long = 0L,
     val state: MuscleLoadState? = null,
-    /** Days carrying a completed ≥ 150 AU run, match or ride (§3.12.5 b). */
+    /** Days carrying a completed ≥ 150 AU run, match, ride or row (§3.12.5 b). */
     val hardLegDays: Set<Long> = emptySet(),
     /** Days carrying a match or a race, spanning the horizon **+ 3 days** (§3.12.5 c). */
     val keyEventDays: Set<Long> = emptySet(),

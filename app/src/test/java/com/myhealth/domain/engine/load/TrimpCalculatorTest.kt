@@ -213,6 +213,15 @@ class TrimpCalculatorTest {
         assertThat(result.trimp).isWithin(0.5).of(108.1)
     }
 
+    /** P32: rowing watts are not scored against the cycling FTP; without heart rate the default effort counts. */
+    @Test
+    fun pw01b_rowing_power_ignores_the_ftp() {
+        val result = TrimpCalculator.compute(ride().copy(sportType = SportType.ROWING, durationSec = 1800))
+
+        assertThat(result.method).isNotEqualTo(LoadMethod.POWER_TSS)
+        assertThat(result.trimp).isWithin(1e-6).of(0.30 * 5.0 * 30)
+    }
+
     @Test
     fun pw02_no_ftp_falls_to_rpe() {
         val result = TrimpCalculator.compute(ride(ftp = null))

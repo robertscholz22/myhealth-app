@@ -459,7 +459,21 @@ class HcMapperTest {
 
         assertThat(onWater.sportType).isEqualTo(SportType.ROWING)
         assertThat(ergo.sportType).isEqualTo(SportType.ROWING)
-        assertThat(onWater.sportGroup).isEqualTo(SportGroup.OTHER)
+        assertThat(onWater.sportGroup).isEqualTo(SportGroup.ROW)
+        assertThat(ergo.dedupeBucket).startsWith("ROW|")
+    }
+
+    /** P32: a rowing-machine session exported as "other workout" is recognised by its title only. */
+    @Test
+    fun hc19b_an_other_workout_named_rowing_is_rowing() {
+        fun sport(title: String?, type: Int = ExerciseSessionRecord.EXERCISE_TYPE_OTHER_WORKOUT) =
+            ExerciseTypeMap.toSportType(type, title)
+
+        listOf("Indoor Rowing", "Indoor Row", "rowing", "Row", "Rudern", "Rudergerät", "Ludwigsburg Rudern")
+            .forEach { assertThat(sport(it)).isEqualTo(SportType.ROWING) }
+        listOf(null, "", "Throwing", "Growing strong", "Barbell row", "Crow pose", "Cardio")
+            .forEach { assertThat(sport(it)).isEqualTo(SportType.OTHER) }
+        assertThat(sport("Rowing", ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING)).isEqualTo(SportType.STRENGTH)
     }
 
     @Test

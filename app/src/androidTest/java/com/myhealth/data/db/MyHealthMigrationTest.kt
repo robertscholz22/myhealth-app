@@ -897,6 +897,53 @@ class MyHealthMigrationTest {
         }
     }
 
+    /** P32: rowing activities leave the `OTHER` group with their dedupe bucket; nothing else moves. */
+    @Test
+    fun migration_19_to_20_moves_rowing_into_its_own_group() {
+        migrations.createDatabase(MIGRATION_DB, 19).use { v19 ->
+            listOf(
+                Triple(1, "ROWING", "OTHER"),
+                Triple(2, "MOBILITY", "OTHER"),
+                Triple(3, "RUN_OUTDOOR", "RUN"),
+            ).forEach { (id, type, group) ->
+                val start = 1_700_000_000_000L + id * 3_600_000L
+                v19.insert(
+                    "activity_session",
+                    android.database.sqlite.SQLiteDatabase.CONFLICT_ABORT,
+                    android.content.ContentValues().apply {
+                        put("id", id)
+                        put("startAtMillis", start)
+                        put("endAtMillis", start + 1_800_000L)
+                        put("day", 19_675L)
+                        put("sportType", type)
+                        put("sportGroup", group)
+                        put("durationSec", 1800)
+                        put("elapsedSec", 1800)
+                        put("primarySource", "HEALTH_CONNECT")
+                        put("mergedSourcesCsv", "HEALTH_CONNECT")
+                        put("dedupeBucket", "$group|${start / 300_000L}")
+                        put("hasStreams", 0)
+                        put("createdAtMillis", 1L)
+                        put("updatedAtMillis", 1L)
+                    },
+                )
+            }
+        }
+
+        migrations.runMigrationsAndValidate(MIGRATION_DB, 20, true, *Migrations.ALL).use { v20 ->
+            val rows = mutableListOf<Pair<String, String>>()
+            v20.query("SELECT sportGroup, dedupeBucket FROM activity_session ORDER BY id").use { c ->
+                while (c.moveToNext()) rows += c.getString(0) to c.getString(1)
+            }
+            fun bucket(id: Int) = (1_700_000_000_000L + id * 3_600_000L) / 300_000L
+            assertThat(rows).containsExactly(
+                "ROW" to "ROW|${bucket(1)}",
+                "OTHER" to "OTHER|${bucket(2)}",
+                "RUN" to "RUN|${bucket(3)}",
+            ).inOrder()
+        }
+    }
+
     private companion object {
         const val MIGRATION_DB = "migration-test.db"
     }

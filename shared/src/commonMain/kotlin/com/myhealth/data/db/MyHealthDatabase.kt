@@ -154,7 +154,7 @@ import com.myhealth.data.db.entity.TrainingOverrideEntity
         BodyCircumferenceEntity::class,
         CycleDailyLogEntity::class,
     ],
-    version = 19,
+    version = 20,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)

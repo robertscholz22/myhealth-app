@@ -219,7 +219,7 @@ internal fun ActivityDetailBody(
             item { LinkedWorkoutCard(workoutLink, onPickWorkout) }
         }
         if (hasPowerFields(activity)) {
-            item { PowerCard(activity, state.ftp) }
+            item { PowerCard(activity, state.ftp.takeIf { activity.sportGroup != SportGroup.ROW }) }
         }
         if (!activity.streams?.latLngE7.isNullOrEmpty()) {
             item { RouteMapCard(activity, onExportGpx) }
@@ -267,9 +267,9 @@ private fun HeaderStatsCard(activity: ActivitySession) {
         formatDistanceKm(activity.distanceMeters)?.let { StatLine(stringResource(Res.string.activity_detail_distance_label), it) }
         activity.avgHr?.let { StatLine(stringResource(Res.string.activity_detail_avg_hr_label), "$it bpm") }
         activity.maxHr?.let { StatLine(stringResource(Res.string.activity_detail_max_hr_label), "$it bpm") }
-        if (activity.sportGroup == SportGroup.RUN) {
-            formatPaceMinPerKm(activity.avgSpeedMps)?.let { StatLine(stringResource(Res.string.activity_detail_avg_pace_label), it) }
-            formatPaceMinPerKm(activity.maxSpeedMps)?.let { StatLine(stringResource(Res.string.activity_detail_best_pace_label), it) }
+        if (activity.sportGroup == SportGroup.RUN || activity.sportGroup == SportGroup.ROW) {
+            formatSportPace(activity.sportGroup, activity.avgSpeedMps)?.let { StatLine(stringResource(Res.string.activity_detail_avg_pace_label), it) }
+            formatSportPace(activity.sportGroup, activity.maxSpeedMps)?.let { StatLine(stringResource(Res.string.activity_detail_best_pace_label), it) }
         } else {
             val avgLabel = stringResource(Res.string.activity_detail_avg_speed_label)
             val maxLabel = stringResource(Res.string.activity_detail_max_speed_label)
@@ -280,7 +280,12 @@ private fun HeaderStatsCard(activity: ActivitySession) {
         // label changes, the stored number does not.
         val cadenceUnit = if (activity.sportGroup == SportGroup.CYCLE) "rpm" else "spm"
         activity.avgCadenceSpm?.let {
-            StatLine(stringResource(Res.string.activity_detail_cadence_label), "${fmtDecimal(it, 0)} $cadenceUnit")
+            val cadenceLabel = if (activity.sportGroup == SportGroup.ROW) {
+                Res.string.activity_detail_stroke_rate_label
+            } else {
+                Res.string.activity_detail_cadence_label
+            }
+            StatLine(stringResource(cadenceLabel), "${fmtDecimal(it, 0)} $cadenceUnit")
         }
         val elevationLabel = stringResource(Res.string.activity_detail_elevation_gain_label)
         activity.elevationGainM?.let { StatLine(elevationLabel, "${fmtDecimal(it, 0)} m") }
@@ -412,8 +417,8 @@ private fun LapsCard(laps: List<Lap>, sportGroup: SportGroup) {
             Text(stringResource(Res.string.activity_laps_kcal), style = MaterialTheme.typography.labelSmall)
         }
         laps.forEach { lap ->
-            val paceOrSpeed = if (sportGroup == SportGroup.RUN) {
-                formatPaceMinPerKm(lap.avgSpeedMps)?.removeSuffix(" /km") ?: "—"
+            val paceOrSpeed = if (sportGroup == SportGroup.RUN || sportGroup == SportGroup.ROW) {
+                formatSportPace(sportGroup, lap.avgSpeedMps)?.substringBefore(" /") ?: "—"
             } else {
                 lap.avgSpeedMps?.takeIf { it > 0.0 }?.let { fmtDecimal(it * 3.6, 1) } ?: "—"
             }

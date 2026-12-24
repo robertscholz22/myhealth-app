@@ -44,8 +44,11 @@ data class PlannedSessionDraft(
     val workoutId: Long? = null,
 ) {
     /** The two pace fields as seconds per kilometre; `null` when neither was entered. */
+    /** P32: a pace per km means nothing on a rowing machine, so the editor hides the field. */
+    val takesPace: Boolean get() = sportType != SportType.ROWING
+
     val paceSecPerKm: Int?
-        get() = if (paceMinutes == null && paceSeconds == null) {
+        get() = if (!takesPace || (paceMinutes == null && paceSeconds == null)) {
             null
         } else {
             (paceMinutes ?: 0) * SECONDS_PER_MINUTE + (paceSeconds ?: 0)
@@ -89,7 +92,7 @@ fun validatePlannedSession(draft: PlannedSessionDraft): Map<PlannedSessionField,
             errors[PlannedSessionField.DISTANCE] = "That is further than 300 km."
         }
     }
-    if ((draft.paceSeconds ?: 0) !in 0..59) {
+    if (draft.takesPace && (draft.paceSeconds ?: 0) !in 0..59) {
         errors[PlannedSessionField.PACE] = "Seconds must be 0–59."
     } else {
         draft.paceSecPerKm?.let { pace ->
@@ -136,6 +139,7 @@ val PLANNABLE_SPORT_TYPES: List<SportType> = listOf(
     SportType.STRENGTH,
     SportType.CYCLING,
     SportType.CYCLING_INDOOR,
+    SportType.ROWING,
     SportType.SOCCER_TRAINING,
     SportType.SOCCER_MATCH,
     SportType.MOBILITY,

@@ -137,7 +137,7 @@ enum class PeriodSessionKind {
     STRENGTH,
     /** Runs, rides, soccer training and other cardio that is not a recovery session. */
     ENDURANCE,
-    /** `RECOVERY_RUN` and `RECOVERY_SPIN`. */
+    /** `RECOVERY_RUN`, `RECOVERY_SPIN` and `RECOVERY_ROW`. */
     RECOVERY,
     MOBILITY,
     ;
@@ -148,12 +148,13 @@ enum class PeriodSessionKind {
         /** The kind [type] belongs to; `null` for what the suggester never proposes (match, rest). */
         fun of(type: SessionType): PeriodSessionKind? = when (type) {
             SessionType.STRENGTH_FULL, SessionType.STRENGTH_UPPER, SessionType.STRENGTH_LOWER -> STRENGTH
-            SessionType.RECOVERY_RUN, SessionType.RECOVERY_SPIN -> RECOVERY
+            SessionType.RECOVERY_RUN, SessionType.RECOVERY_SPIN, SessionType.RECOVERY_ROW -> RECOVERY
             SessionType.MOBILITY -> MOBILITY
             SessionType.SOCCER_MATCH, SessionType.REST -> null
             SessionType.EASY_RUN, SessionType.LONG_RUN, SessionType.TEMPO_RUN, SessionType.INTERVAL_RUN,
             SessionType.SOCCER_TRAINING, SessionType.CROSS_TRAINING, SessionType.ENDURANCE_RIDE,
             SessionType.BIKE_INTERVALS, SessionType.TRAINER_SESSION, SessionType.TIME_TRIAL,
+            SessionType.EASY_ROW, SessionType.STEADY_ROW,
             -> ENDURANCE
         }
 

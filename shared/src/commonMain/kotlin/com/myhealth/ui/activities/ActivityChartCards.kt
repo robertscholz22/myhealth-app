@@ -40,27 +40,28 @@ internal fun HrChartCard(activity: ActivitySession) {
 }
 
 /**
- * Runs get pace (min/km) on an **inverted** axis so a faster kilometre sits higher; everything
- * else gets plain speed in km/h.
+ * Runs get pace (min/km) on an **inverted** axis so a faster kilometre sits higher, rowing the same
+ * in min/500 m (P32); everything else gets plain speed in km/h.
  */
 @Composable
 internal fun PaceOrSpeedChartCard(activity: ActivitySession) {
     val streams = activity.streams
     val distance = streams?.distanceMeters
     val speed = streams?.speedMps
+    val isRow = activity.sportGroup == SportGroup.ROW
     val pace = when {
-        streams == null || activity.sportGroup != SportGroup.RUN -> null
+        streams == null || (activity.sportGroup != SportGroup.RUN && !isRow) -> null
         distance != null -> paceSeriesFromStream(streams.sampleOffsetsSec, distance)
         speed != null -> paceSeriesFromSpeed(streams.sampleOffsetsSec, speed)
         else -> null
     }
     if (pace != null) {
         LineChartCard(
-            title = stringResource(Res.string.activity_chart_pace_title),
+            title = stringResource(if (isRow) Res.string.activity_chart_pace_500_title else Res.string.activity_chart_pace_title),
             series = listOf(ChartSeries(name = stringResource(Res.string.activity_chart_pace_series), points = pace.invertY())),
             xLabels = minuteAxisLabels(streams),
-            yFormatter = { formatPaceAxis(-it) },
-            emptyMessage = stringResource(Res.string.activity_chart_pace_empty),
+            yFormatter = { formatPaceAxis(if (isRow) -it / 2 else -it) },
+            emptyMessage = stringResource(if (isRow) Res.string.activity_chart_speed_empty else Res.string.activity_chart_pace_empty),
         )
     } else {
         LineChartCard(
@@ -99,12 +100,13 @@ internal fun AltitudeChartCard(activity: ActivitySession) {
 /** Plan 05 (Task 5.4): Cadence chart when `streams.cadenceSpm` is present. */
 @Composable
 internal fun CadenceChartCard(activity: ActivitySession) {
+    val isRow = activity.sportGroup == SportGroup.ROW
     val unit = if (activity.sportGroup == SportGroup.CYCLE) "rpm" else "spm"
     LineChartCard(
-        title = stringResource(Res.string.activity_chart_cadence_title),
+        title = stringResource(if (isRow) Res.string.activity_detail_stroke_rate_label else Res.string.activity_chart_cadence_title),
         series = listOf(
             ChartSeries(
-                name = "${stringResource(Res.string.activity_chart_cadence_series)} ($unit)",
+                name = "${stringResource(if (isRow) Res.string.activity_detail_stroke_rate_label else Res.string.activity_chart_cadence_series)} ($unit)",
                 points = cadencePoints(activity.streams),
             ),
         ),

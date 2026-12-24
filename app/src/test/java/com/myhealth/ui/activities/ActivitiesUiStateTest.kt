@@ -38,6 +38,18 @@ class ActivitiesUiStateTest {
     }
 
     @Test
+    fun act02b_rowing_reads_as_a_split_per_500_m() {
+        // 2:00 /500 m is 4.1667 m/s.
+        assertThat(formatPacePer500m(500.0 / 120.0)).isEqualTo("2:00 /500 m")
+        assertThat(formatPacePer500m(500.0 / 125.4)).isEqualTo("2:05 /500 m")
+        assertThat(formatPacePer500m(null)).isNull()
+        assertThat(formatPacePer500m(0.0)).isNull()
+        assertThat(formatSportPace(SportGroup.ROW, 500.0 / 120.0)).isEqualTo("2:00 /500 m")
+        assertThat(formatSportPace(SportGroup.RUN, 500.0 / 120.0)).isEqualTo("4:00 /km")
+        assertThat(formatSportPace(SportGroup.CYCLE, 8.0)).isNull()
+    }
+
+    @Test
     fun act03_formatPaceMinPerKm_nullWhenSpeedMissingOrNonPositive() {
         assertThat(formatPaceMinPerKm(null)).isNull()
         assertThat(formatPaceMinPerKm(0.0)).isNull()

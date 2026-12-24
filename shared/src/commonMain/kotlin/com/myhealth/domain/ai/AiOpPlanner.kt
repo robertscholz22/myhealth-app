@@ -443,7 +443,10 @@ object AiOpPlanner {
             if (it <= 0.0 || it > MAX_DISTANCE_KM) return fail("Distance must be more than 0 and at most $MAX_DISTANCE_KM km.")
             it * METERS_PER_KM
         } ?: base.targetDistanceMeters
-        val pace = when (f.pace) {
+        if (sport == SportType.ROWING && !f.pace.isNullOrEmpty()) {
+            return fail("A rowing session takes no pace per km; put the split per 500 m in the description.")
+        }
+        val pace = if (sport == SportType.ROWING) null else when (f.pace) {
             null -> base.targetPaceSecPerKm
             "" -> null
             else -> (parsePace(f.pace) ?: return fail("Pace ${f.pace} is not m:ss per km.")).also {
@@ -597,7 +600,7 @@ object AiOpPlanner {
     /** The sports a session can be planned for (the editor's list). */
     val PLANNABLE: List<SportType> = listOf(
         SportType.RUN_OUTDOOR, SportType.RUN_TREADMILL, SportType.RUN_TRAIL, SportType.STRENGTH,
-        SportType.CYCLING, SportType.CYCLING_INDOOR, SportType.SOCCER_TRAINING, SportType.SOCCER_MATCH,
+        SportType.CYCLING, SportType.CYCLING_INDOOR, SportType.ROWING, SportType.SOCCER_TRAINING, SportType.SOCCER_MATCH,
         SportType.MOBILITY, SportType.SWIM, SportType.WALK, SportType.OTHER,
     )
 

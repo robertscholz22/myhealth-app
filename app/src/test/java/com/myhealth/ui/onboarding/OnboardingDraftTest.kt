@@ -22,6 +22,8 @@ class OnboardingDraftTest {
             SportGroup.SOCCER, 1,
             // P12.3: cycling is offered but off by default — the cap is the suggester's bike gate.
             SportGroup.CYCLE, 0,
+            // P32: rowing likewise.
+            SportGroup.ROW, 0,
         )
     }
 
@@ -38,6 +40,6 @@ class OnboardingDraftTest {
     fun a_user_can_still_choose_all_zero_explicitly() {
         val cleared = OnboardingDraft().copy(sessionsPerWeek = SportGroup.entries.associateWith { 0 })
 
-        assertThat(cleared.sessionsPerWeek.values).containsExactly(0, 0, 0, 0, 0, 0, 0)
+        assertThat(cleared.sessionsPerWeek.values).containsExactly(0, 0, 0, 0, 0, 0, 0, 0)
     }
 }

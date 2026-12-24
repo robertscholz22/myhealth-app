@@ -97,7 +97,8 @@ object TrimpCalculator {
         val minutes = (input.durationSec.coerceAtLeast(0)) / 60.0
         val streams = input.streams
 
-        val tss = powerTss(input)
+        // P32: the FTP is a cycling number, so a rowing machine's watts are not measured against it.
+        val tss = if (input.sportType == SportType.ROWING) null else powerTss(input)
         val strength = input.sportType == SportType.STRENGTH
         val hasHr = input.avgHr != null || (streams != null && usableHrSampleCount(streams) > 0)
         val (raw, method) = when {

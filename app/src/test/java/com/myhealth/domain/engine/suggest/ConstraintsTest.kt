@@ -344,6 +344,10 @@ class ConstraintsTest {
             SessionType.RECOVERY_SPIN to 18.0,
             // P19's benchmark run (not suggestable through the greedy loop).
             SessionType.TIME_TRIAL to 96.0,
+            // P32's rowing rows (suggested only with a rowing cap).
+            SessionType.EASY_ROW to 36.0,
+            SessionType.STEADY_ROW to 72.0,
+            SessionType.RECOVERY_ROW to 12.0,
         )
         assertThat(SessionCatalog.ALL).hasSize(expected.size)
         SessionCatalog.ALL.forEach { entry ->

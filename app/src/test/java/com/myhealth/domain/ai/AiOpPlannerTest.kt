@@ -333,6 +333,17 @@ class AiOpPlannerTest {
         assertTrue(reason(AiOp.ScheduleSession("o", "ai-v", AiSessionFields(day = "2026-12-04", workout = "w77"))).contains("No workout"))
     }
 
+    /** P32: rowing is plannable with its three types; a pace per km is refused. */
+    @Test
+    fun op16b_rowing_sessions_are_plannable_without_a_pace() {
+        assertEquals(
+            listOf(SessionType.EASY_ROW, SessionType.STEADY_ROW, SessionType.RECOVERY_ROW),
+            AiOpPlanner.typesFor(SportType.ROWING),
+        )
+        val refused = reason(AiOp.ScheduleSession("o", "ai-s", AiSessionFields(day = "2026-12-03", sport = "ROWING", pace = "5:00")))
+        assertTrue(refused.contains("500 m"))
+    }
+
     @Test
     fun op16_values_out_of_range_are_refused() {
         val d = "2026-12-03"

@@ -306,9 +306,9 @@ private fun GearEditDialog(
                 )
                 DropdownField(
                     label = stringResource(Res.string.gear_sport_label),
-                    options = listOf(SportGroup.RUN, SportGroup.CYCLE, SportGroup.SOCCER, SportGroup.WALK, SportGroup.OTHER),
+                    options = listOf(SportGroup.RUN, SportGroup.CYCLE, SportGroup.SOCCER, SportGroup.WALK, SportGroup.ROW, SportGroup.OTHER),
                     selected = sportGroup,
-                    optionLabel = { it.name.lowercase().replaceFirstChar(Char::uppercase) },
+                    optionLabel = { if (it == SportGroup.ROW) "Rowing" else it.name.lowercase().replaceFirstChar(Char::uppercase) },
                     onSelect = { sportGroup = it },
                 )
                 NumberField(

@@ -72,7 +72,7 @@ class BackupService(
                 is Outcome.Err -> return@withContext decoded
                 is Outcome.Ok -> when (val inner = decoded.value) {
                     is Outcome.Err -> return@withContext inner
-                    is Outcome.Ok -> inner.value
+                    is Outcome.Ok -> inner.value.withRowingGroup()
                 }
             }
             // BUG-29: REPLACE with nothing to restore would only delete.

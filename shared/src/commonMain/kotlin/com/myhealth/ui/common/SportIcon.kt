@@ -6,6 +6,7 @@ import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Pool
+import androidx.compose.material.icons.filled.Rowing
 import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material.icons.filled.Terrain
 import androidx.compose.material3.Icon
@@ -28,6 +29,7 @@ fun SportGroup.icon(): ImageVector = when (this) {
     SportGroup.WALK -> Icons.AutoMirrored.Filled.DirectionsWalk
     SportGroup.SWIM -> Icons.Filled.Pool
     SportGroup.OTHER -> Icons.Filled.Terrain
+    SportGroup.ROW -> Icons.Filled.Rowing
 }
 
 /** Display name for a sport-group filter chip / grouping. */
@@ -40,6 +42,7 @@ fun SportGroup.displayName(): String = when (this) {
     SportGroup.WALK -> stringResource(Res.string.sport_group_walk)
     SportGroup.SWIM -> stringResource(Res.string.sport_group_swim)
     SportGroup.OTHER -> stringResource(Res.string.sport_group_other)
+    SportGroup.ROW -> stringResource(Res.string.sport_group_row)
 }
 
 /** Title-cased fallback used when an activity has no user title, e.g. `RUN_OUTDOOR` -> "Run outdoor". */

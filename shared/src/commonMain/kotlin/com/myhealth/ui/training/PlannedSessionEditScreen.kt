@@ -316,29 +316,31 @@ private fun TargetsCard(
             isError = state.errors.containsKey(PlannedSessionField.DISTANCE),
             supportingText = state.errors[PlannedSessionField.DISTANCE],
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            NumberField(
-                label = stringResource(Res.string.session_pace_min_label),
-                value = draft.paceMinutes?.toDouble(),
-                onValueChange = { value -> onChange { it.copy(paceMinutes = value?.toInt()) } },
-                modifier = Modifier.weight(1f),
-                decimals = 0,
-                isError = state.errors.containsKey(PlannedSessionField.PACE),
-            )
-            NumberField(
-                label = stringResource(Res.string.session_pace_sec_label),
-                value = draft.paceSeconds?.toDouble(),
-                onValueChange = { value -> onChange { it.copy(paceSeconds = value?.toInt()) } },
-                modifier = Modifier.weight(1f),
-                decimals = 0,
-                isError = state.errors.containsKey(PlannedSessionField.PACE),
-            )
-        }
-        state.errors[PlannedSessionField.PACE]?.let {
-            Text(text = it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        if (draft.takesPace) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                NumberField(
+                    label = stringResource(Res.string.session_pace_min_label),
+                    value = draft.paceMinutes?.toDouble(),
+                    onValueChange = { value -> onChange { it.copy(paceMinutes = value?.toInt()) } },
+                    modifier = Modifier.weight(1f),
+                    decimals = 0,
+                    isError = state.errors.containsKey(PlannedSessionField.PACE),
+                )
+                NumberField(
+                    label = stringResource(Res.string.session_pace_sec_label),
+                    value = draft.paceSeconds?.toDouble(),
+                    onValueChange = { value -> onChange { it.copy(paceSeconds = value?.toInt()) } },
+                    modifier = Modifier.weight(1f),
+                    decimals = 0,
+                    isError = state.errors.containsKey(PlannedSessionField.PACE),
+                )
+            }
+            state.errors[PlannedSessionField.PACE]?.let {
+                Text(text = it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
         }
         state.estimatedTrimp?.let { trimp ->
             Text(

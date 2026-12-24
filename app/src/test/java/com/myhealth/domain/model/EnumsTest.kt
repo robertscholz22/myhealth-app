@@ -21,7 +21,7 @@ class EnumsTest {
             SportType.WALK to SportGroup.WALK,
             SportType.HIKE to SportGroup.WALK,
             SportType.SWIM to SportGroup.SWIM,
-            SportType.ROWING to SportGroup.OTHER,
+            SportType.ROWING to SportGroup.ROW,
             SportType.MOBILITY to SportGroup.OTHER,
             SportType.OTHER to SportGroup.OTHER,
             SportType.UNKNOWN to SportGroup.OTHER,

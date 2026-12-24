@@ -48,6 +48,9 @@ import com.myhealth.domain.model.AppColorScheme
 import com.myhealth.domain.model.AppSettings
 import com.myhealth.domain.model.PeriodSessionKind
 import com.myhealth.domain.model.ThemeMode
+import com.myhealth.domain.engine.activity.DedupeKey
+import com.myhealth.domain.model.SportGroup
+import com.myhealth.domain.model.SportType
 import kotlinx.serialization.Serializable
 
 /** Non-secret [AppSettings] included in a backup so device migrations keep preferences intact. */
@@ -262,7 +265,26 @@ data class BackupFile(
          * P28 raises it to **14** (`ai_config`, `ai_link`, `ai_change`; an older file has none).
          * P29 raises it to **15** (`profile.equipmentWeightsJson`, `strength_workout.place`; an
          * older file decodes with no weights and every workout at the gym).
+         * P32 raises it to **20** (no new table; an older file's rowing activities move from the
+         * `OTHER` group to `ROW` on import, see [withRowingGroup]).
          */
-        const val CURRENT_SCHEMA_VERSION: Int = 19
+        const val CURRENT_SCHEMA_VERSION: Int = 20
     }
 }
+
+/**
+ * P32: a backup from before the `ROW` group stores rowing activities under `OTHER`. Their group and
+ * dedupe bucket are derived from the sport again, as migration 19 → 20 does for the live database.
+ */
+internal fun BackupFile.withRowingGroup(): BackupFile = copy(
+    activitySession = activitySession.map { row ->
+        if (row.sportType != SportType.ROWING || row.sportGroup == SportGroup.ROW) {
+            row
+        } else {
+            row.copy(
+                sportGroup = SportGroup.ROW,
+                dedupeBucket = DedupeKey.of(SportGroup.ROW, row.startAtMillis),
+            )
+        }
+    },
+)

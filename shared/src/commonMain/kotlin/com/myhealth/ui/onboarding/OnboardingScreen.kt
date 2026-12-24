@@ -293,10 +293,10 @@ private fun PreferencesStep(
     SectionCard(title = stringResource(Res.string.onboarding_weekly_sessions_title)) {
         SportGroup.entries.filter { it in draft.sessionsPerWeek }.forEach { group ->
             NumberField(
-                label = if (group == SportGroup.CYCLE) {
-                    stringResource(Res.string.onboarding_ride_sessions_label)
-                } else {
-                    stringResource(
+                label = when (group) {
+                    SportGroup.CYCLE -> stringResource(Res.string.onboarding_ride_sessions_label)
+                    SportGroup.ROW -> stringResource(Res.string.onboarding_row_sessions_label)
+                    else -> stringResource(
                         Res.string.onboarding_sport_sessions_label,
                         group.name.lowercase().replaceFirstChar { it.uppercase() },
                     )

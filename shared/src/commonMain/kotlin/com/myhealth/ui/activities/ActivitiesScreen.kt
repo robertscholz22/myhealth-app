@@ -364,6 +364,7 @@ private fun ActivityRow(activity: ActivitySummary, onClick: () -> Unit) {
 private fun activityRowStatsLine(activity: ActivitySummary): String = buildList {
     add(formatDuration(activity.durationSec))
     formatDistanceKm(activity.distanceMeters)?.let { add(it) }
+    if (activity.sportGroup == SportGroup.ROW) formatPacePer500m(activity.avgSpeedMps)?.let { add(it) }
     activity.avgHr?.let { add("$it bpm") }
     activity.trimp?.let { add("TRIMP ${fmtInt(it.roundToDisplayInt())}") }
 }.joinToString(" · ")

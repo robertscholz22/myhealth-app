@@ -3,6 +3,8 @@ package com.myhealth.data.backup
 import com.google.common.truth.Truth.assertThat
 import com.myhealth.data.backup.BackupContentSource
 import com.myhealth.domain.model.RideBestKind
+import com.myhealth.domain.model.SportType
+import com.myhealth.domain.model.SportGroup
 import com.myhealth.domain.repository.BackupMode
 import com.myhealth.domain.util.AppError
 import com.myhealth.domain.util.Outcome
@@ -95,6 +97,34 @@ class BackupServiceTest {
         assertThat(dao.activitySession.map { it.id to it.title }).containsExactly(1L to "Spiel")
         assertThat(dao.ingredient.map { it.name }).containsExactly("Haferflocken")
         assertThat(dao.activityStream.single().activityId).isEqualTo(1L)
+    }
+
+    /** P32: a backup from before the rowing group restores rowing under `ROW`, in both modes. */
+    @Test
+    fun rowing_from_an_older_backup_moves_into_the_rowing_group() = runTest {
+        val old = BackupFixtures.activity(id = 5L, title = "Row").copy(
+            sportType = SportType.ROWING,
+            sportGroup = SportGroup.OTHER,
+            dedupeBucket = "OTHER|1",
+        )
+        BackupMode.entries.forEach { mode ->
+            dao.activitySession.clear()
+            dao.activitySession += old
+            service.export(URI)
+            dao.activitySession.clear()
+
+            assertThat(service.import(URI, mode)).isInstanceOf(Outcome.Ok::class.java)
+
+            val row = dao.activitySession.single()
+            assertThat(row.sportGroup).isEqualTo(SportGroup.ROW)
+            assertThat(row.dedupeBucket).isEqualTo("ROW|${old.startAtMillis / 300_000}")
+        }
+        // Merging the old file again finds the converted row instead of adding a second one.
+        dao.activitySession.replaceAll { it.copy(sportGroup = SportGroup.OTHER) }
+        service.export(URI)
+        dao.activitySession.replaceAll { it.copy(sportGroup = SportGroup.ROW) }
+        service.import(URI, BackupMode.MERGE)
+        assertThat(dao.activitySession).hasSize(1)
     }
 
     @Test

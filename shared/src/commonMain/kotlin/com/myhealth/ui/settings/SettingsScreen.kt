@@ -130,7 +130,7 @@ fun SettingsScreen(
     }
 }
 
-private const val CURRENT_SCHEMA_VERSION = 19
+private const val CURRENT_SCHEMA_VERSION = 20
 
 @Composable
 private fun SettingsContent(
@@ -303,10 +303,10 @@ private fun PreferredSportsFields(profile: Profile, onProfileChange: (Profile) -
     val sessions = decodePreferredSports(profile.preferredSportsJson)
     ONBOARDING_SPORT_GROUPS.forEach { group ->
         NumberField(
-            label = if (group == SportGroup.CYCLE) {
-                stringResource(Res.string.settings_profile_ride_sessions_label)
-            } else {
-                stringResource(
+            label = when (group) {
+                SportGroup.CYCLE -> stringResource(Res.string.settings_profile_ride_sessions_label)
+                SportGroup.ROW -> stringResource(Res.string.settings_profile_row_sessions_label)
+                else -> stringResource(
                     Res.string.settings_profile_sport_sessions_cap_format,
                     group.name.lowercase().replaceFirstChar(Char::uppercase),
                 )
@@ -318,7 +318,11 @@ private fun PreferredSportsFields(profile: Profile, onProfileChange: (Profile) -
             },
             // Testing hook (PLAN P10.2 convention, P12.5): the CYCLE cap is otherwise
             // indistinguishable from the other sport caps by anything but its label text.
-            modifier = if (group == SportGroup.CYCLE) Modifier.testTag("settings_ride_sessions_field") else Modifier,
+            modifier = when (group) {
+                SportGroup.CYCLE -> Modifier.testTag("settings_ride_sessions_field")
+                SportGroup.ROW -> Modifier.testTag("settings_row_sessions_field")
+                else -> Modifier
+            },
             decimals = 0,
         )
     }

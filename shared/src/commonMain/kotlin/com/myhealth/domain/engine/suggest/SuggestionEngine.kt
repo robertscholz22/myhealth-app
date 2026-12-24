@@ -61,6 +61,7 @@ class SuggestionEngine(private val clock: Clock) {
         val periodization = Periodization.compute(input)
         val ctx = ConstraintContext.of(input)
         val bike = BikeContext.of(input)
+        val row = RowContext.of(input)
         val muscle = MuscleContext.of(input)
         val shape = WeekShape.of(input, periodization)
         var grid = SuggestionGrid.seed(input)
@@ -83,7 +84,7 @@ class SuggestionEngine(private val clock: Clock) {
         var iterations = 0
         while (iterations < MAX_ITERATIONS && remaining > 0.0 && remaining >= stopFloor) {
             iterations++
-            val best = bestCandidate(input, periodization, grid, ctx, bike, remaining, shape) ?: break
+            val best = bestCandidate(input, periodization, grid, ctx, bike, remaining, shape, row) ?: break
             val (candidate, breakdown) = best
             if (breakdown.total < MIN_SCORE) break
             val rationale = Rationale.forSession(
@@ -99,7 +100,7 @@ class SuggestionEngine(private val clock: Clock) {
         grid = enforceRestDay(grid)
         grid = downgradeBeforeKeyEvent(grid, ctx)
         grid = ActiveRecovery.apply(
-            grid, ctx, bike, periodization.phase, input.cycleStatusByDay, periodization.isStarterWeek,
+            grid, ctx, bike, periodization.phase, input.cycleStatusByDay, periodization.isStarterWeek, row,
         )
         if (input.profile.mobilityOnRestDays) {
             grid = addMobilityToRestDays(grid, periodization.phase, periodization.isStarterWeek, ctx)
@@ -200,10 +201,11 @@ class SuggestionEngine(private val clock: Clock) {
         bike: BikeContext,
         remaining: Double,
         shape: WeekShape = WeekShape.NONE,
+        row: RowContext = RowContext.NONE,
     ): Pair<Candidate, ScoreBreakdown>? {
         val scoring = Scorer.contextOf(input, periodization, remaining)
         return grid.days
-            .flatMap { plan -> candidatesFor(plan.day, periodization.phase, grid, remaining, bike, shape) }
+            .flatMap { plan -> candidatesFor(plan.day, periodization.phase, grid, remaining, bike, shape, row.enabled) }
             .filter { Constraints.violations(it, it.day, grid, ctx).isEmpty() }
             .map { it to Scorer.score(it, grid, scoring) }
             .minWithOrNull(candidateOrder)
@@ -223,7 +225,8 @@ class SuggestionEngine(private val clock: Clock) {
         remaining: Double,
         bike: BikeContext = BikeContext.NONE,
         shape: WeekShape = WeekShape.NONE,
-    ): List<Candidate> = SessionCatalog.suggestableFor(bike.enabled)
+        rowEnabled: Boolean = false,
+    ): List<Candidate> = SessionCatalog.suggestableFor(bike.enabled, rowEnabled)
         .filter { it.sessionType !in shape.excludedTypes }
         .mapNotNull { entry -> BikeRules.entryFor(entry, day, bike) }
         .map { entry ->
@@ -271,9 +274,10 @@ class SuggestionEngine(private val clock: Clock) {
     }
 
     /** 7b — anything above `LOW` on the eve of a match or race becomes an easy run, or goes. */
-    internal fun downgradeBeforeKeyEvent(grid: SuggestionGrid, ctx: ConstraintContext): SuggestionGrid {
+    fun downgradeBeforeKeyEvent(grid: SuggestionGrid, ctx: ConstraintContext): SuggestionGrid {
         var current = grid
-        val easy = SessionCatalog.entryFor(SessionType.EASY_RUN) ?: return current
+        val easyRun = SessionCatalog.entryFor(SessionType.EASY_RUN) ?: return current
+        val easyRow = SessionCatalog.entryFor(SessionType.EASY_ROW) ?: return current
         grid.days.forEach { plan ->
             val next = plan.day + 1
             val keyTomorrow = next in ctx.matchOrRaceDays || grid.itemsOn(next).any { it.isKeyEvent }
@@ -283,13 +287,15 @@ class SuggestionEngine(private val clock: Clock) {
                 .filter { it.origin == ItemOrigin.SUGGESTED && it.intensity.ordinal > Intensity.LOW.ordinal }
                 .forEach { item ->
                     current = current.remove(plan.day, item)
-                    val replacement = Candidate(easy, plan.day)
+                    // P32: a row stays a row; everything else becomes an easy run.
+                    val isRow = item.sportGroup == SportGroup.ROW
+                    val replacement = Candidate(if (isRow) easyRow else easyRun, plan.day)
                     if (Constraints.violations(replacement, plan.day, current, ctx).isEmpty()) {
                         current = current.place(
                             plan.day,
                             replacement.asPlacedItem(
                                 score = item.score,
-                                rationale = item.rationale + Rationale.downgradeEntry(label),
+                                rationale = item.rationale + Rationale.downgradeEntry(label, if (isRow) "an easy row" else "an easy run"),
                             ),
                         )
                     }
@@ -366,6 +372,7 @@ class SuggestionEngine(private val clock: Clock) {
             downWeekReason = periodization.downWeekReason,
             muscleLowerBand = StrengthRules.projectedLowerBand(candidate.day, muscle),
             muscleUpperBand = StrengthRules.projectedUpperBand(candidate.day, muscle),
+            lowImpactRow = RowRules.isLowImpactPick(candidate, grid, RowContext.of(input)),
             muscleLegWorkBlocked = StrengthRules.legWorkBlocked(candidate.day, grid, muscle),
         )
     }

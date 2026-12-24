@@ -28,6 +28,9 @@ object SessionZoneTargets {
         SessionType.TRAINER_SESSION -> 3..3
         SessionType.RECOVERY_SPIN -> 1..1
         SessionType.TIME_TRIAL -> 4..5
+        SessionType.EASY_ROW -> 2..2
+        SessionType.STEADY_ROW -> 3..3
+        SessionType.RECOVERY_ROW -> 1..1
         SessionType.STRENGTH_FULL,
         SessionType.STRENGTH_UPPER,
         SessionType.STRENGTH_LOWER,
