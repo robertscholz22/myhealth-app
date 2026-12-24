@@ -143,7 +143,7 @@ class FakeActivityRepository : ActivityRepository {
     /** Canned answers for [getByDay] — used by the target-snapshot tests of P4.12. */
     val byDay = mutableMapOf<Long, List<ActivitySummary>>()
 
-    override fun observeRange(fromDay: Long, toDay: Long): Flow<List<ActivitySummary>> = emptyFlow()
+    override fun observeRange(fromDay: Long, toDay: Long): Flow<List<ActivitySummary>> = kotlinx.coroutines.flow.flowOf(emptyList())
     override fun observeRecent(limit: Int): Flow<List<ActivitySummary>> = emptyFlow()
     override fun observeBySportGroup(group: SportGroup, fromDay: Long): Flow<List<ActivitySummary>> =
         emptyFlow()

@@ -173,4 +173,56 @@ class GoalDraftTest {
         assertThat(goalTypeLabel(GoalType.SOCCER_AVAILABILITY)).isEqualTo("Soccer availability")
         assertThat(goalStatusLabel(GoalStatus.ABANDONED)).isEqualTo("Abandoned")
     }
+
+    /** P33 */
+    @Test
+    fun a_new_weight_goal_sets_the_calories_and_other_types_do_not() {
+        val weight = GoalDraft().withType(GoalType.BODY_WEIGHT).copy(title = "Lighter", targetWeightKg = 75.0)
+        assertThat(weight.toGoal(clock).adjustsNutrition).isTrue()
+        assertThat(weight.toGoal(clock).weeklyPaceKg).isNull()
+        assertThat(weight.withType(GoalType.CONSISTENCY).toGoal(clock).adjustsNutrition).isFalse()
+
+        val tracked = goalDraftOf(weight.toGoal(clock).copy(adjustsNutrition = false))
+        assertThat(tracked.adjustsNutrition).isFalse()
+    }
+
+    /** P33 */
+    @Test
+    fun a_weight_goal_by_pace_needs_a_pace_and_keeps_it_only_in_that_mode() {
+        val draft = GoalDraft().withType(GoalType.BODY_WEIGHT).copy(title = "Lighter", targetWeightKg = 75.0, usesPace = true)
+        assertThat(validateGoal(draft).keys).containsExactly(GoalField.PACE)
+        val paced = draft.copy(weeklyPaceKg = 0.4)
+        assertThat(validateGoal(paced)).isEmpty()
+        assertThat(paced.toGoal(clock).weeklyPaceKg).isEqualTo(0.4)
+        assertThat(goalDraftOf(paced.toGoal(clock)).usesPace).isTrue()
+        assertThat(paced.copy(usesPace = false).toGoal(clock).weeklyPaceKg).isNull()
+    }
+
+    /** P33 */
+    @Test
+    fun build_muscle_starts_at_two_strength_sessions_a_week() {
+        val draft = GoalDraft().withType(GoalType.BUILD_MUSCLE).copy(title = "Stronger")
+        assertThat(draft.targetValue).isEqualTo(2.0)
+        assertThat(validateGoal(draft)).isEmpty()
+        assertThat(goalHeadline(draft.toGoal(clock))).startsWith("2 strength sessions/week")
+    }
+
+    /** P33: the preview says what the engine will do. */
+    @Test
+    fun the_preview_limits_a_date_that_is_too_soon() {
+        val today = Fixtures.epochDay("2026-09-14")
+        val draft = GoalDraft().withType(GoalType.BODY_WEIGHT)
+            .copy(title = "Lighter", targetWeightKg = 75.0, targetDay = LocalDate.parse("2026-09-28")).toGoal(clock)
+        val preview = weightGoalPreview(draft, emptyList(), 80.0, 180.0, today)!!
+        assertThat(preview.plan.limited).isTrue()
+        assertThat(preview.paceKgPerWeek).isWithin(0.001).of(0.56)
+        assertThat(preview.plan.reachedDay).isEqualTo(today + 63)
+
+        val fits = weightGoalPreview(draft.copy(targetDay = preview.plan.reachedDay), emptyList(), 80.0, 180.0, today)!!
+        assertThat(fits.plan.limited).isFalse()
+
+        val primary = draft.copy(id = 9L, priority = 0)
+        assertThat(weightGoalPreview(draft, listOf(primary), 80.0, 180.0, today)!!.otherGoalWins).isTrue()
+        assertThat(weightGoalPreview(draft, emptyList(), null, 180.0, today)).isNull()
+    }
 }

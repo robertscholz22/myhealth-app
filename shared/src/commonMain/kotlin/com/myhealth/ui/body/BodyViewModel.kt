@@ -10,6 +10,8 @@ import com.myhealth.domain.model.BodyMeasurement
 import com.myhealth.domain.model.DailyHealthSummary
 import com.myhealth.domain.repository.BodyCircumferenceRepository
 import com.myhealth.domain.repository.BodyRepository
+import com.myhealth.domain.engine.nutrition.GoalNutritionResolver
+import com.myhealth.domain.repository.GoalRepository
 import com.myhealth.domain.repository.HealthRepository
 import com.myhealth.domain.repository.ProfileRepository
 import com.myhealth.sync.SyncScheduler
@@ -50,6 +52,7 @@ class BodyViewModel(
     private val syncScheduler: SyncScheduler,
     private val clock: PlatformClock,
     private val bodyCircumferenceRepo: BodyCircumferenceRepository? = null,
+    private val goalRepo: GoalRepository? = null,
 ) : ViewModel() {
 
     private val dialogOpen = MutableStateFlow(false)
@@ -89,14 +92,17 @@ class BodyViewModel(
     }
 
     val state: StateFlow<BodyUiState> = combine(
-        profileRepo.observeProfile(),
+        combine(
+            profileRepo.observeProfile(),
+            goalRepo?.observeAll() ?: flowOf(emptyList()),
+        ) { profile, goals -> GoalNutritionResolver.shownGoalWeightKg(goals, profile) },
         windowed,
         sleep,
         dialogs,
-    ) { profile, data, nights, dialogFlags ->
+    ) { goalWeightKg, data, nights, dialogFlags ->
         BodyUiState(
             isLoading = false,
-            goalWeightKg = profile?.goalWeightKg,
+            goalWeightKg = goalWeightKg,
             range = data.range,
             measurements = data.measurements.withinLastDays(data.range.days, today()).sortedByRecencyDescending(),
             health = data.health,

@@ -12,7 +12,7 @@ import com.myhealth.ui.common.mathRound
 import kotlinx.datetime.LocalDate
 
 /** Field identity for [validateGoal] errors (mirrors `EventDraft`'s pattern, P3.4). */
-enum class GoalField { TITLE, DISTANCE, TIME, DATE, WEIGHT, VALUE }
+enum class GoalField { TITLE, DISTANCE, TIME, DATE, WEIGHT, VALUE, PACE }
 
 /**
  * The four distances the `BIKE_EVENT` editor offers (PLAN "UI.", P12.4) — the same set
@@ -53,6 +53,11 @@ data class GoalDraft(
     val isRace: Boolean = true,
     /** Plan 05 (Task 5.5): optional linked exercise for auto-tracked `STRENGTH_LIFT` goals. */
     val linkedExerciseId: String? = null,
+    /** P33: a weight goal sets the calorie target; on for a new one. */
+    val adjustsNutrition: Boolean = true,
+    /** P33: the weight goal goes by [weeklyPaceKg] instead of the date. */
+    val usesPace: Boolean = false,
+    val weeklyPaceKg: Double? = null,
 ) {
     /** P19: whether the editor shows the race-day/deadline switch (a race-type goal with a date). */
     val asksRaceOrDeadline: Boolean
@@ -79,7 +84,11 @@ fun GoalDraft.withType(newType: GoalType): GoalDraft = copy(
             targetDistanceMeters?.takeIf { it in BIKE_EVENT_DISTANCES } ?: BIKE_EVENT_DEFAULT_DISTANCE_METERS
         else -> targetDistanceMeters
     },
+    targetValue = if (newType == GoalType.BUILD_MUSCLE && targetValue == null) DEFAULT_STRENGTH_SESSIONS else targetValue,
 )
+
+/** P33: a "Build muscle" goal starts at the two sessions a week its extra calories need. */
+private const val DEFAULT_STRENGTH_SESSIONS = 2.0
 
 /** Blocking errors only; an empty map means the draft can be saved. */
 fun validateGoal(draft: GoalDraft): Map<GoalField, UiMessage> {
@@ -98,7 +107,7 @@ fun validateGoal(draft: GoalDraft): Map<GoalField, UiMessage> {
         }
         GoalType.BODY_WEIGHT ->
             if ((draft.targetWeightKg ?: 0.0) <= 0.0) errors[GoalField.WEIGHT] = UiMessage.of(Res.string.goal_error_weight_required)
-        GoalType.CONSISTENCY ->
+        GoalType.CONSISTENCY, GoalType.BUILD_MUSCLE ->
             if ((draft.targetValue ?: 0.0) <= 0.0) errors[GoalField.VALUE] = UiMessage.of(Res.string.goal_error_sessions_required)
         GoalType.STRENGTH_LIFT, GoalType.SOCCER_AVAILABILITY, GoalType.BIKE_FTP, GoalType.BIKE_VOLUME ->
             if ((draft.targetValue ?: 0.0) <= 0.0) errors[GoalField.VALUE] = UiMessage.of(Res.string.goal_error_value_required)
@@ -106,6 +115,9 @@ fun validateGoal(draft: GoalDraft): Map<GoalField, UiMessage> {
         // GoalProgress.bikeEvent, P12.2), so it never blocks the save.
         GoalType.BIKE_EVENT ->
             if ((draft.targetDistanceMeters ?: 0.0) <= 0.0) errors[GoalField.DISTANCE] = UiMessage.of(Res.string.goal_error_distance_required)
+    }
+    if (draft.type == GoalType.BODY_WEIGHT && draft.usesPace && (draft.weeklyPaceKg ?: -1.0) < 0.0) {
+        errors[GoalField.PACE] = UiMessage.of(Res.string.goal_error_pace_required)
     }
     return errors
 }
@@ -133,6 +145,8 @@ fun GoalDraft.toGoal(clock: PlatformClock): Goal {
         // Only a dated race-type goal can be a deadline; everything else keeps the default.
         isRace = isRace || !asksRaceOrDeadline,
         linkedExerciseId = linkedExerciseId.takeIf { type == GoalType.STRENGTH_LIFT },
+        adjustsNutrition = adjustsNutrition && type == GoalType.BODY_WEIGHT,
+        weeklyPaceKg = weeklyPaceKg.takeIf { type == GoalType.BODY_WEIGHT && usesPace },
     )
 }
 
@@ -154,6 +168,10 @@ fun goalDraftOf(goal: Goal): GoalDraft = GoalDraft(
     createdAtMillis = goal.createdAtMillis,
     isRace = goal.isRace,
     linkedExerciseId = goal.linkedExerciseId,
+    // Another type keeps the default, for when it is changed into a weight goal.
+    adjustsNutrition = goal.adjustsNutrition || goal.type != GoalType.BODY_WEIGHT,
+    usesPace = goal.weeklyPaceKg != null,
+    weeklyPaceKg = goal.weeklyPaceKg,
 )
 
 /** "Race time", "Body weight", … — the §2.1 enum rendered for a dropdown. */
@@ -166,6 +184,7 @@ fun goalTypeLabel(type: GoalType): String = when (type) {
     GoalType.BIKE_FTP -> "Bike FTP"
     GoalType.BIKE_VOLUME -> "Bike volume"
     GoalType.BIKE_EVENT -> "Bike event"
+    GoalType.BUILD_MUSCLE -> "Build muscle"
 }
 
 fun goalStatusLabel(status: GoalStatus): String = when (status) {
@@ -190,7 +209,11 @@ fun goalHeadline(goal: Goal): String {
             val time = goal.targetTimeSec?.let { " in ${GoalProgress.formatTime(it)}" } ?: ""
             "$distance$time$by"
         }
-        GoalType.BODY_WEIGHT -> "${goal.targetWeightKg ?: 0.0} kg$by"
+        GoalType.BODY_WEIGHT -> {
+            val pace = goal.weeklyPaceKg?.takeIf { it > 0.0 }?.let { ", ${trimmedNumber(it)} kg/week" } ?: ""
+            "${goal.targetWeightKg ?: 0.0} kg$by$pace"
+        }
+        GoalType.BUILD_MUSCLE -> "${trimmedNumber(goal.targetValue)} strength sessions/week$by"
         GoalType.CONSISTENCY -> "${wholeNumber(goal.targetValue)} sessions/week$by"
         GoalType.BIKE_FTP -> "${wholeNumber(goal.targetValue)} W FTP$by"
         GoalType.BIKE_VOLUME -> "${goal.targetValue ?: 0.0} h/week riding$by"

@@ -945,6 +945,25 @@ class MyHealthMigrationTest {
         }
     }
 
+    /** P33: existing weight goals only track until the owner switches the calories on. */
+    @Test
+    fun migration_20_to_21_keeps_goals_and_leaves_their_calories_off() {
+        migrations.createDatabase(MIGRATION_DB, 20).use { v20 ->
+            v20.execSQL(
+                "INSERT INTO goal (id, type, title, targetDay, targetWeightKg, priority, status, isRace, " +
+                    "createdAtMillis, updatedAtMillis) VALUES (1, 'BODY_WEIGHT', 'Weight', 20700, 75.0, 1, 'ACTIVE', 0, 1, 1)",
+            )
+        }
+        migrations.runMigrationsAndValidate(MIGRATION_DB, 21, true, *Migrations.ALL).use { v21 ->
+            v21.query("SELECT targetWeightKg, adjustsNutrition, weeklyPaceKg FROM goal").use { c ->
+                assertThat(c.moveToFirst()).isTrue()
+                assertThat(c.getDouble(0)).isEqualTo(75.0)
+                assertThat(c.getInt(1)).isEqualTo(0)
+                assertThat(c.isNull(2)).isTrue()
+            }
+        }
+    }
+
     private companion object {
         const val MIGRATION_DB = "migration-test.db"
     }

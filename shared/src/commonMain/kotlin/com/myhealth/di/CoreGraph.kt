@@ -230,6 +230,7 @@ abstract class CoreGraph : UiGraph {
             engine = nutritionTargetEngine,
             clock = clock,
             cycleRepo = cycleRepo,
+            goalRepo = goalRepo,
         )
     }
 

@@ -71,6 +71,30 @@ object NutritionDefaults {
     /** Absolute lower bound on the calorie target, by sex. */
     fun absoluteFloorKcal(sex: Sex): Double = if (sex == Sex.FEMALE) 1200.0 else 1500.0
 
+    // ---- goals (P33) ---------------------------------------------------------------------------
+
+    /** Losing faster than 0.7 % of body weight a week costs lean mass (Garthe 2011). */
+    const val MAX_LOSS_SHARE_PER_WEEK: Double = 0.007
+    /** A weight goal counts as reached inside this band of the seven-day mean. */
+    const val GOAL_MAINTAIN_BAND_KG: Double = 0.5
+    const val MIN_TARGET_BMI: Double = 18.5
+    /** Our own cautious choices: no study sets these four exactly. */
+    const val MUSCLE_SURPLUS_KCAL: Double = 200.0
+    const val MUSCLE_MAX_DEFICIT_KCAL: Double = 300.0
+    const val PROTEIN_MIN_MUSCLE: Double = 1.8
+    const val PROTEIN_MIN_MUSCLE_DEFICIT: Double = 2.0
+    /** The surplus needs training to build anything: sessions in `day - 7 .. day + 6`. */
+    const val MUSCLE_MIN_SESSIONS: Int = 2
+    const val MUSCLE_WINDOW_BACK_DAYS: Long = 7L
+    const val MUSCLE_WINDOW_AHEAD_DAYS: Long = 6L
+    const val RACE_NO_DEFICIT_DAYS: Long = 14L
+    /** g/kg on hard and long days while training for a race (low end of the 6-10 range). */
+    const val CARB_FLOOR_RACE_GOAL: Double = 6.0
+    /** An endurance activity from here on counts as long. */
+    const val LONG_SESSION_MIN: Double = 75.0
+    /** Low-energy line: kcal per kg fat-free mass left after training (IOC REDs statements). */
+    const val LOW_ENERGY_KCAL_PER_KG_FFM: Double = 30.0
+
     /** Match/race days never diet: a negative goal delta is removed on these. */
     val NO_DEFICIT_DAYS: Set<DayType> =
         setOf(DayType.MATCH_DAY, DayType.PRE_MATCH, DayType.RACE_DAY, DayType.PRE_RACE)

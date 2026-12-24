@@ -60,8 +60,14 @@ fun GoalEditScreen(
     onCreateExercise: (() -> Unit)? = null,
     createdExerciseId: String? = null,
     onCreatedExerciseConsumed: () -> Unit = {},
+    initialType: GoalType? = null,
 ) {
-    val vm = rememberVm { graph -> GoalEditViewModel(id, graph.goalRepo, graph.calendarRepo, graph.clock) }
+    val vm = rememberVm { graph -> 
+        GoalEditViewModel(
+            id, graph.goalRepo, graph.calendarRepo, graph.clock,
+            graph.bodyRepo, graph.profileRepo, graph.syncScheduler, initialType,
+        )
+    }
     val state by vm.state.collectAsStateWithLifecycle()
 
     LaunchedEffect(createdExerciseId) {
@@ -162,6 +168,17 @@ internal fun GoalEditContent(
                     value = draft.targetDay,
                     onValueChange = { date -> onChange { it.copy(targetDay = date) } },
                 )
+                if (draft.type == GoalType.BODY_WEIGHT) {
+                    WeightGoalNutritionFields(
+                        draft = draft,
+                        preview = state.weightPreview,
+                        hasCurrentWeight = state.currentWeightKg != null,
+                        paceError = state.errors[GoalField.PACE]?.resolve(),
+                        onChange = onChange,
+                    )
+                } else {
+                    goalNutritionText(draft.type, draft.isRace && draft.targetDay != null, adjustsNutrition = true)?.let { Hint(it) }
+                }
                 if (draft.asksRaceOrDeadline) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -306,8 +323,14 @@ private fun TypeFields(
             isError = state.errors.containsKey(GoalField.WEIGHT),
             supportingText = state.errors[GoalField.WEIGHT]?.resolve(),
         )
-        GoalType.CONSISTENCY -> NumberField(
-            label = stringResource(Res.string.goal_edit_sessions_label),
+        GoalType.CONSISTENCY, GoalType.BUILD_MUSCLE -> NumberField(
+            label = stringResource(
+                if (draft.type == GoalType.BUILD_MUSCLE) {
+                    Res.string.goal_edit_strength_sessions_label
+                } else {
+                    Res.string.goal_edit_sessions_label
+                },
+            ),
             value = draft.targetValue,
             onValueChange = { v -> onChange { it.copy(targetValue = v) } },
             decimals = 1,

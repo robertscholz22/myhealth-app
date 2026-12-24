@@ -21,6 +21,7 @@ import com.myhealth.domain.repository.RideBestRepository
 import com.myhealth.domain.repository.RunningBestRepository
 import com.myhealth.domain.repository.StrengthRepository
 import com.myhealth.domain.util.Outcome
+import com.myhealth.sync.SyncScheduler
 import com.myhealth.resources.*
 import com.myhealth.ui.common.UiMessage
 import com.myhealth.ui.common.decodePreferredSports
@@ -64,6 +65,7 @@ class GoalsViewModel(
     private val clock: PlatformClock,
     private val strengthRepo: StrengthRepository? = null,
     private val calendarRepo: CalendarRepository? = null,
+    private val syncScheduler: SyncScheduler? = null,
 ) : ViewModel() {
 
     private val message = MutableStateFlow<UiMessage?>(null)
@@ -174,7 +176,11 @@ class GoalsViewModel(
     private fun run(id: Long, success: UiMessage, block: suspend () -> Outcome<*>) {
         viewModelScope.launch {
             message.value = when (block()) {
-                is Outcome.Ok -> success
+                is Outcome.Ok -> {
+                    // P33: goals steer the calorie target.
+                    syncScheduler?.requestTargetRecompute()
+                    success
+                }
                 is Outcome.Err -> UiMessage.of(Res.string.goal_message_update_failed, id)
             }
         }

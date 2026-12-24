@@ -1,5 +1,11 @@
 package com.myhealth.ui.settings
 
+import com.myhealth.domain.engine.nutrition.GoalNutritionResolver
+import com.myhealth.domain.model.Goal
+import com.myhealth.domain.model.GoalStatus
+import com.myhealth.domain.model.GoalType
+import androidx.compose.material3.OutlinedButton
+import com.myhealth.ui.common.fmtDecimal
 import com.myhealth.di.appGraph
 import com.myhealth.data.time.todayEpochDay
 import com.myhealth.domain.engine.load.HrZoneModel
@@ -72,6 +78,7 @@ enum class SettingsSectionFilter {
 fun SettingsScreen(
     modifier: Modifier = Modifier,
     onOpenMyWeights: () -> Unit = {},
+    onOpenWeightGoal: (Long?) -> Unit = {},
     section: SettingsSectionFilter = SettingsSectionFilter.ALL,
 ) {
     val vm = rememberVm { graph ->
@@ -87,6 +94,8 @@ fun SettingsScreen(
     }
     val graph = appGraph()
     val state by vm.state.collectAsStateWithLifecycle()
+    val activeGoals = remember(graph) { graph.goalRepo.observeByStatus(GoalStatus.ACTIVE) }
+    val goals by activeGoals.collectAsStateWithLifecycle(initialValue = emptyList())
     val message by vm.message.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val shareText = rememberTextSharer()
@@ -107,6 +116,8 @@ fun SettingsScreen(
             onRemoveOrphanedImportData = vm::removeOrphanedImportData,
             onRecomputeTrainingLoad = vm::recomputeTrainingLoad,
             onOpenMyWeights = onOpenMyWeights,
+            goals = goals,
+            onOpenWeightGoal = onOpenWeightGoal,
             appVersion = graph.appVersion,
             onShareDiagnostics = {
                 val summary = buildString {
@@ -130,7 +141,7 @@ fun SettingsScreen(
     }
 }
 
-private const val CURRENT_SCHEMA_VERSION = 20
+private const val CURRENT_SCHEMA_VERSION = 21
 
 @Composable
 private fun SettingsContent(
@@ -142,6 +153,8 @@ private fun SettingsContent(
     modifier: Modifier = Modifier,
     resolveZoneModel: (suspend (Profile) -> HrZoneModel?)? = null,
     onOpenMyWeights: () -> Unit = {},
+    goals: List<Goal> = emptyList(),
+    onOpenWeightGoal: (Long?) -> Unit = {},
     appVersion: String = "",
     onShareDiagnostics: () -> Unit = {},
     section: SettingsSectionFilter = SettingsSectionFilter.ALL,
@@ -159,7 +172,7 @@ private fun SettingsContent(
         val profile = state.profile
         if (profile != null) {
             if (showProfile) {
-                item { ProfileSection(profile = profile, onProfileChange = onProfileChange) }
+                item { ProfileSection(profile, onProfileChange, goals, onOpenWeightGoal) }
                 item {
                     CyclingSection(profile = profile, ftpEstimate = state.ftpEstimate, onProfileChange = onProfileChange)
                 }
@@ -202,8 +215,18 @@ private const val RESTING_HR_MAX = 110.0
 private const val MAX_HR_MIN = 120.0
 private const val MAX_HR_MAX = 230.0
 
+/** The weight goal the button opens; `null` = start a new one. */
+private fun shownWeightGoalId(goals: List<Goal>): Long? =
+    (GoalNutritionResolver.weightGoal(goals)
+        ?: goals.filter { it.type == GoalType.BODY_WEIGHT }.minByOrNull { it.priority })?.id
+
 @Composable
-private fun ProfileSection(profile: Profile, onProfileChange: (Profile) -> Unit) {
+private fun ProfileSection(
+    profile: Profile,
+    onProfileChange: (Profile) -> Unit,
+    goals: List<Goal> = emptyList(),
+    onOpenWeightGoal: (Long?) -> Unit = {},
+) {
     SectionCard(title = stringResource(Res.string.settings_section_profile)) {
         BufferedTextField(
             value = profile.displayName,
@@ -229,21 +252,32 @@ private fun ProfileSection(profile: Profile, onProfileChange: (Profile) -> Unit)
             suffix = stringResource(Res.string.settings_unit_cm),
             decimals = 0,
         )
-        NumberField(
-            label = stringResource(Res.string.settings_profile_goal_weight_label),
-            value = profile.goalWeightKg,
-            onValueChange = { onProfileChange(profile.copy(goalWeightKg = it)) },
-            suffix = stringResource(Res.string.settings_unit_kg),
-            decimals = 1,
+        // P33: the goal weight lives in a weight goal now, one place for target, pace and calories.
+        val shownGoalKg = GoalNutritionResolver.shownGoalWeightKg(goals, profile)
+        Text(stringResource(Res.string.settings_profile_weight_goal_label), style = MaterialTheme.typography.titleSmall)
+        Text(
+            text = if (shownGoalKg == null) {
+                stringResource(Res.string.settings_profile_weight_goal_none)
+            } else {
+                stringResource(Res.string.settings_profile_weight_goal_value, fmtDecimal(shownGoalKg, 1))
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        NumberField(
-            label = stringResource(Res.string.settings_profile_goal_pace_label),
-            value = profile.goalPaceKgPerWeek,
-            onValueChange = { it?.let { v -> onProfileChange(profile.copy(goalPaceKgPerWeek = v)) } },
-            suffix = stringResource(Res.string.settings_unit_kg_per_week),
-            decimals = 2,
-            allowNegative = true,
-        )
+        OutlinedButton(
+            onClick = { onOpenWeightGoal(shownWeightGoalId(goals)) },
+            modifier = Modifier.testTag("settings-weight-goal"),
+        ) {
+            Text(
+                stringResource(
+                    if (shownGoalKg == null) {
+                        Res.string.settings_profile_weight_goal_add
+                    } else {
+                        Res.string.settings_profile_weight_goal_open
+                    },
+                ),
+            )
+        }
         DropdownField(
             label = stringResource(Res.string.settings_profile_neat_level_label),
             options = NeatLevel.entries,

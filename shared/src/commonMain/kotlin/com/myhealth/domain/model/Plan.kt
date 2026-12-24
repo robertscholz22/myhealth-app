@@ -106,4 +106,11 @@ data class Goal(
     val isRace: Boolean = true,
     /** Plan 05 (DB v18): optional exercise id for auto-tracked `STRENGTH_LIFT` goals. */
     val linkedExerciseId: String? = null,
+    /**
+     * P33 (DB v21): a `BODY_WEIGHT` goal sets the calorie target. Off for goals from before 0.20.0,
+     * which only tracked progress.
+     */
+    val adjustsNutrition: Boolean = false,
+    /** P33: kg per week for a `BODY_WEIGHT` goal; wins over the pace [targetDay] implies. */
+    val weeklyPaceKg: Double? = null,
 )

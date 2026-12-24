@@ -116,6 +116,8 @@ object GoalProgress {
         GoalType.RACE_TIME -> raceTime(goal, bests, today)
         GoalType.BODY_WEIGHT -> bodyWeight(goal, weights, today)
         GoalType.CONSISTENCY -> consistency(goal, activities, today)
+        GoalType.BUILD_MUSCLE ->
+            consistency(goal, activities.filter { it.sportGroup == SportGroup.STRENGTH }, today, "strength sessions")
         GoalType.STRENGTH_LIFT -> strengthLift(goal, setLogs, exerciseProgress, today)
         GoalType.SOCCER_AVAILABILITY -> soccerAvailability(goal, activities, events, today)
         GoalType.BIKE_FTP -> bikeFtp(goal, ftp)
@@ -353,7 +355,12 @@ object GoalProgress {
 
     // ---- CONSISTENCY ---------------------------------------------------------------------------
 
-    private fun consistency(goal: Goal, activities: List<ActivitySummary>, today: LocalDate): Progress {
+    private fun consistency(
+        goal: Goal,
+        activities: List<ActivitySummary>,
+        today: LocalDate,
+        what: String = "sessions",
+    ): Progress {
         val target = goal.targetValue
         if (target == null || target <= 0.0) {
             return Progress(0.0, "Set a sessions-per-week target.", onTrack = false, isManual = true)
@@ -365,7 +372,7 @@ object GoalProgress {
         val onTrack = perWeek >= target
         return Progress(
             percent = clamp01(perWeek / target),
-            statusText = "${fmt1(perWeek)} sessions/week over the last $CONSISTENCY_WEEKS weeks " +
+            statusText = "${fmt1(perWeek)} $what/week over the last $CONSISTENCY_WEEKS weeks " +
                 "(target ${fmt1(target)}) — " + (if (onTrack) "on track" else "behind") + ".",
             onTrack = onTrack,
         )

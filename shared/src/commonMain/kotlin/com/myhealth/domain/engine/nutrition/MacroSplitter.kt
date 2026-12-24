@@ -17,6 +17,10 @@ data class MacroSplitInput(
     val dayType: DayType,
     val hasStrengthSession: Boolean,
     val ageYears: Int,
+    /** P33: least protein the goals ask for, whatever the day. */
+    val proteinMinGPerKg: Double? = null,
+    /** P33: raises the day type's carbohydrate floor; `null` = the day type alone decides. */
+    val carbFloorGPerKg: Double? = null,
 )
 
 /**
@@ -73,7 +77,7 @@ object MacroSplitter {
         var fatG = D.clamp(fatShare * target / D.KCAL_PER_G_FAT, fatFloorG, fatCeilG)
 
         var carbG = (target - D.KCAL_PER_G_PROTEIN * proteinG - D.KCAL_PER_G_FAT * fatG) / D.KCAL_PER_G_CARB
-        val carbFloorG = D.carbFloorPerKgFor(input.dayType) * refWeight
+        val carbFloorG = maxOf(D.carbFloorPerKgFor(input.dayType), input.carbFloorGPerKg ?: 0.0) * refWeight
 
         if (carbG < carbFloorG) {
             // 1) take from fat, down to its floor.
@@ -145,6 +149,11 @@ object MacroSplitter {
         if (input.ageYears >= D.PROTEIN_AGE_THRESHOLD_YEARS) {
             p += D.PROTEIN_AGE_BONUS
             reasons += "age ${D.PROTEIN_AGE_THRESHOLD_YEARS}+"
+        }
+        val minimum = input.proteinMinGPerKg
+        if (minimum != null && p < minimum) {
+            p = minimum
+            reasons += "goal"
         }
         return ProteinPerKg(
             gPerKg = D.clamp(p, D.PROTEIN_MIN_G_PER_KG, D.PROTEIN_MAX_G_PER_KG),

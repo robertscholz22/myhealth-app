@@ -81,6 +81,7 @@ fun GoalsScreen(
             clock = graph.clock,
             strengthRepo = graph.strengthRepo,
             calendarRepo = graph.calendarRepo,
+            syncScheduler = graph.syncScheduler,
         )
     }
     val state by vm.state.collectAsStateWithLifecycle()

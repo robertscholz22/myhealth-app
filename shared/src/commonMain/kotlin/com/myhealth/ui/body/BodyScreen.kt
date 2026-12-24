@@ -72,6 +72,7 @@ fun BodyScreen(modifier: Modifier = Modifier) {
             syncScheduler = graph.syncScheduler,
             clock = graph.clock,
             bodyCircumferenceRepo = graph.bodyCircumferenceRepo,
+            goalRepo = graph.goalRepo,
         )
     }
     val state by vm.state.collectAsStateWithLifecycle()

@@ -54,6 +54,11 @@ data class ProfileEntity(
     val availableEquipmentJson: String? = null,
     /** P29 (DB v15): "My weights" — plates, dumbbells, kettlebells per place; `null` = none entered. */
     val equipmentWeightsJson: String? = null,
+    /**
+     * P33 (DB v21): the day [goalWeightKg] and [goalPaceKgPerWeek] moved into a weight goal. Days
+     * before it keep using the two fields, later days only the goals. `null` = not moved yet.
+     */
+    val weightGoalMovedDay: Long? = null,
 ) {
     companion object {
         const val SINGLETON_ID: Long = 1L

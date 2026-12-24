@@ -27,7 +27,18 @@ import com.myhealth.domain.repository.PlanRepository
 import com.myhealth.domain.repository.ProfileRepository
 import com.myhealth.domain.util.AppError
 import com.myhealth.domain.util.Outcome
+import com.myhealth.data.time.timeZone
+import com.myhealth.domain.engine.nutrition.GoalNutritionInput
+import com.myhealth.domain.engine.nutrition.GoalNutritionResolver
+import com.myhealth.domain.model.ActivitySummary
+import com.myhealth.domain.model.EventType
+import com.myhealth.domain.model.Goal
+import com.myhealth.domain.model.GoalType
+import com.myhealth.domain.model.SessionType
+import com.myhealth.domain.repository.GoalRepository
 import com.myhealth.domain.util.epochDayDate
+import kotlin.time.Instant
+import kotlinx.datetime.toLocalDateTime
 import com.myhealth.domain.util.runCatchingApp
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -65,8 +76,12 @@ class RoomNutritionRepository(
      * `isTrackingEnabled()` is true; the target itself never changes, only its explanation.
      */
     private val cycleRepo: CycleRepository? = null,
+    /** P33: the goals that steer the target. `null` (older tests) keeps the profile's goal weight. */
+    private val goalRepo: GoalRepository? = null,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : NutritionRepository {
+
+    private val weightGoalMover = goalRepo?.let { WeightGoalMover(profileRepo, it, clock) }
 
     override fun observeTarget(day: Long): Flow<NutritionTarget?> =
         nutritionDao.observeTarget(day).map { it?.toDomain() }
@@ -78,18 +93,26 @@ class RoomNutritionRepository(
         withContext(ioDispatcher) { nutritionDao.getTarget(day)?.toDomain() }
 
     override suspend fun ensureTarget(day: Long): Outcome<NutritionTarget> = withContext(ioDispatcher) {
-        val profile = profileRepo.getProfile()
+        val storedProfile = profileRepo.getProfile()
             ?: return@withContext Outcome.Err(
                 AppError.Validation("profile", "Complete onboarding to get nutrition targets."),
             )
 
+        val profile = weightGoalMover?.moveIfNeeded(storedProfile) ?: storedProfile
         val date = day.epochDayDate()
         val input = gatherInput(date, profile)
         val energy = engine.energySummary(input)
-        val hash = TargetInputsHash.of(hashFields(input, energy.tdeeSource.name, energy.tdeeKcal))
+        val dayHash = TargetInputsHash.of(hashFields(input, energy.tdeeSource.name, energy.tdeeKcal))
+        val hash = input.goals?.let { dayHash + GOAL_HASH_SEPARATOR + goalHash(it) } ?: dayHash
 
         val stored = nutritionDao.getTarget(day)?.toDomain()
-        if (stored != null && stored.inputsHash == hash) return@withContext Outcome.Ok(stored)
+        // P33: a new or changed goal is about the days to come, so past days ignore the goal part.
+        val unchanged = stored != null && if (input.isDayComplete) {
+            stored.inputsHash.substringBefore(GOAL_HASH_SEPARATOR) == dayHash
+        } else {
+            stored.inputsHash == hash
+        }
+        if (stored != null && unchanged) return@withContext Outcome.Ok(stored)
 
         val computed = engine.compute(input).copy(inputsHash = hash, computedAtMillis = clock.millis())
         when (val write = runCatchingApp { nutritionDao.upsertTarget(computed.toEntity()) }) {
@@ -124,10 +147,11 @@ class RoomNutritionRepository(
             it.status == PlannedStatus.PLANNED ||
                 (it.status == PlannedStatus.COMPLETED && it.linkedActivityId == null && it.sportType.group !in doneGroups)
         } + eventSessions(day, events, doneGroups)
+        val goals = goalInput(day, profile, completed)
         val dayType = DayTypeResolver.resolve(
             DayTypeResolver.Input(
                 date = date,
-                events = events,
+                events = events + raceGoalEvents(day, events, goals?.goals.orEmpty()),
                 plannedSessions = planned,
                 completedSessions = completed,
             ),
@@ -143,8 +167,103 @@ class RoomNutritionRepository(
             dayType = dayType,
             isDayComplete = day < clock.todayEpochDay(),
             cycleStatus = cycleStatusFor(day),
+            goals = goals,
         )
     }
+
+    /** P33: the goals of [day] and what they need to know, or `null` for days the profile still rules. */
+    private suspend fun goalInput(
+        day: Long,
+        profile: Profile,
+        completed: List<ActivitySummary>,
+    ): GoalNutritionInput? {
+        val repo = goalRepo ?: return null
+        val movedDay = profile.weightGoalMovedDay
+        if (movedDay != null && day < movedDay) return null
+        val goals = GoalNutritionResolver.goalsOn(repo.observeAll().first(), day) { millis ->
+            Instant.fromEpochMilliseconds(millis).toLocalDateTime(clock.timeZone).date.toEpochDays()
+        }
+        if (goals.isEmpty()) return GoalNutritionInput(day, goals, null, trainsStrength = false, hasLongSession = false)
+
+        // Future days look at the weight and the training around today, the newest that is known.
+        val anchor = minOf(day, clock.todayEpochDay())
+        val weights = bodyRepo.observeRange(anchor - AVERAGE_WEIGHT_DAYS + 1, anchor).first().mapNotNull { it.weightKg }
+        return GoalNutritionInput(
+            day = day,
+            goals = goals,
+            averageWeightKg = weights.takeIf { it.isNotEmpty() }?.average(),
+            trainsStrength = goals.any { it.type == GoalType.BUILD_MUSCLE } &&
+                strengthSessionsAround(anchor) >= NutritionDefaults.MUSCLE_MIN_SESSIONS,
+            hasLongSession = hasLongSession(day, completed),
+        )
+    }
+
+    /** Strength sessions done in the last week or planned for the next one, each counted once. */
+    private suspend fun strengthSessionsAround(anchor: Long): Int {
+        val from = anchor - NutritionDefaults.MUSCLE_WINDOW_BACK_DAYS
+        val to = anchor + NutritionDefaults.MUSCLE_WINDOW_AHEAD_DAYS
+        val today = clock.todayEpochDay()
+        val done = activityRepo.observeRange(from, to).first().filter { it.sportGroup == SportGroup.STRENGTH }
+        val doneDays = done.map { it.day }.toSet()
+        val planned = planRepo.getSessions(from, to).count { session ->
+            session.sportType.group == SportGroup.STRENGTH && session.day !in doneDays &&
+                (session.status == PlannedStatus.COMPLETED ||
+                    (session.status == PlannedStatus.PLANNED && session.day >= today))
+        }
+        return done.size + planned
+    }
+
+    /** A long run in the plan, or 75 minutes and more of endurance, planned or done. */
+    private suspend fun hasLongSession(day: Long, completed: List<ActivitySummary>): Boolean =
+        planRepo.getSessions(day, day).any {
+            it.status != PlannedStatus.SKIPPED && (
+                it.sessionType == SessionType.LONG_RUN ||
+                    (it.sportType.group in ENDURANCE_GROUPS &&
+                        (it.targetDurationMin ?: 0) >= NutritionDefaults.LONG_SESSION_MIN)
+                )
+        } || completed.any {
+            it.sportGroup in ENDURANCE_GROUPS && it.durationSec / 60.0 >= NutritionDefaults.LONG_SESSION_MIN
+        }
+
+    /**
+     * P33: a race goal without a calendar entry still makes its date a race day. Only the day type
+     * sees these events: the race itself has no known duration to take energy from.
+     */
+    private fun raceGoalEvents(day: Long, events: List<EventOccurrence>, goals: List<Goal>): List<EventOccurrence> =
+        GoalNutritionResolver.raceDays(goals)
+            .filterKeys { raceDay ->
+                raceDay in day - 1..day + 1 && events.none { it.occurrenceDay == raceDay && it.type == EventType.RACE }
+            }
+            .map { (raceDay, goal) ->
+                EventOccurrence(
+                    eventId = -goal.id,
+                    occurrenceDay = raceDay,
+                    type = EventType.RACE,
+                    effectiveTitle = goal.title,
+                    effectiveStartMinuteOfDay = null,
+                    effectiveDurationMin = null,
+                    isOverride = false,
+                    linkedActivityId = null,
+                    sportType = null,
+                    targetDistanceMeters = goal.targetDistanceMeters,
+                    isKeyEvent = true,
+                )
+            }
+
+    private fun goalHash(input: GoalNutritionInput): String = TargetInputsHash.of(
+        mapOf(
+            "goals" to input.goals.sortedBy { it.id }.joinToString(";") { goal ->
+                listOf(
+                    goal.id, goal.type.name, goal.status.name, goal.priority, goal.targetDay, goal.isRace,
+                    TargetInputsHash.num(goal.targetWeightKg), TargetInputsHash.num(goal.targetDistanceMeters),
+                    goal.adjustsNutrition, TargetInputsHash.num(goal.weeklyPaceKg),
+                ).joinToString(",")
+            },
+            "averageWeight" to TargetInputsHash.num(input.averageWeightKg),
+            "trainsStrength" to input.trainsStrength.toString(),
+            "longSession" to input.hasLongSession.toString(),
+        ),
+    )
 
     /**
      * The day's match / soccer training / race events as planned sessions with the catalog's
@@ -252,6 +371,10 @@ class RoomNutritionRepository(
         withContext(ioDispatcher) { runCatchingApp { nutritionDao.deleteWaterById(id) } }
 
     private companion object {
+        const val GOAL_HASH_SEPARATOR = ":"
+        const val AVERAGE_WEIGHT_DAYS = 7L
+        val ENDURANCE_GROUPS = setOf(SportGroup.RUN, SportGroup.CYCLE, SportGroup.ROW, SportGroup.SWIM)
+
         /** A single entry above 5 l is a typo, not a drink. */
         const val MAX_WATER_ML = 5_000
     }

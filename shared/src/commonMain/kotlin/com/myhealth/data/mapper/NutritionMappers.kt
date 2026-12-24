@@ -277,6 +277,7 @@ fun NutritionTargetSnapshotEntity.toDomain(): NutritionTarget = NutritionTarget(
     warnings = warningsCsv.toWarnings(),
     inputsHash = inputsHash,
     computedAtMillis = computedAtMillis,
+    goalNote = goalNote,
 )
 
 fun NutritionTarget.toEntity(): NutritionTargetSnapshotEntity = NutritionTargetSnapshotEntity(
@@ -297,6 +298,7 @@ fun NutritionTarget.toEntity(): NutritionTargetSnapshotEntity = NutritionTargetS
     warningsCsv = warnings.toWarningsCsv(),
     inputsHash = inputsHash,
     computedAtMillis = computedAtMillis,
+    goalNote = goalNote,
 )
 
 // ---- water_log ⇄ WaterLog ---------------------------------------------------------------------------

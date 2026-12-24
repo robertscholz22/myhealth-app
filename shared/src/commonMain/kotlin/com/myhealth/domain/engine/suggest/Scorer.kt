@@ -138,7 +138,7 @@ object Scorer {
     fun goalSportGroup(goal: Goal): SportGroup? = when (goal.type) {
         GoalType.RACE_TIME -> SportGroup.RUN
         GoalType.SOCCER_AVAILABILITY -> SportGroup.SOCCER
-        GoalType.STRENGTH_LIFT -> SportGroup.STRENGTH
+        GoalType.STRENGTH_LIFT, GoalType.BUILD_MUSCLE -> SportGroup.STRENGTH
         GoalType.BIKE_FTP, GoalType.BIKE_VOLUME, GoalType.BIKE_EVENT -> SportGroup.CYCLE
         GoalType.BODY_WEIGHT, GoalType.CONSISTENCY -> null
     }

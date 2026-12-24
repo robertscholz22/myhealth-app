@@ -205,6 +205,7 @@ internal object NutritionFixtures {
         isDayComplete: Boolean = false,
         date: LocalDate = TODAY,
         cycleStatus: CycleStatus? = null,
+        goals: GoalNutritionInput? = null,
     ): NutritionTargetInput = NutritionTargetInput(
         date = date,
         profile = profile,
@@ -216,6 +217,7 @@ internal object NutritionFixtures {
         dayType = dayType,
         isDayComplete = isDayComplete,
         cycleStatus = cycleStatus,
+        goals = goals,
     )
 
     /**

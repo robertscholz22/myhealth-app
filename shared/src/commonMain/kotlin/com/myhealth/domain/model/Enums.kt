@@ -126,6 +126,10 @@ enum class GoalType {
     BIKE_VOLUME,
     /** A cycling event: `targetDistanceMeters`, optional `targetTimeSec`, optional `targetDay`. */
     BIKE_EVENT,
+
+    // P33 (appended; stored by name).
+    /** Build muscle: `targetValue` is strength sessions per week. */
+    BUILD_MUSCLE,
 }
 
 enum class GoalStatus { ACTIVE, ACHIEVED, ABANDONED, EXPIRED }

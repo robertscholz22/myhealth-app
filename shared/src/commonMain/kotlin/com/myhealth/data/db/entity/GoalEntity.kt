@@ -34,4 +34,9 @@ data class GoalEntity(
     val isRace: Boolean = true,
     /** Plan 05 (DB v18): optional exercise id for auto-tracked `STRENGTH_LIFT` goals. */
     val linkedExerciseId: String? = null,
+    /** P33 (DB v21): a weight goal sets the calorie target; `0` for every older goal. */
+    @ColumnInfo(defaultValue = "0")
+    val adjustsNutrition: Boolean = false,
+    /** P33 (DB v21): kg per week for a weight goal without a date. */
+    val weeklyPaceKg: Double? = null,
 )

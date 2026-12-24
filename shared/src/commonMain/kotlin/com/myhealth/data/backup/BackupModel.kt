@@ -268,7 +268,7 @@ data class BackupFile(
          * P32 raises it to **20** (no new table; an older file's rowing activities move from the
          * `OTHER` group to `ROW` on import, see [withRowingGroup]).
          */
-        const val CURRENT_SCHEMA_VERSION: Int = 20
+        const val CURRENT_SCHEMA_VERSION: Int = 21
     }
 }
 

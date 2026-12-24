@@ -37,6 +37,8 @@ import com.myhealth.domain.repository.ActivityRepository
 import com.myhealth.domain.repository.BodyRepository
 import com.myhealth.domain.repository.CalendarRepository
 import com.myhealth.domain.repository.CycleRepository
+import com.myhealth.domain.engine.nutrition.GoalNutritionResolver
+import com.myhealth.domain.repository.GoalRepository
 import com.myhealth.domain.repository.HealthRepository
 import com.myhealth.domain.repository.LoadRepository
 import com.myhealth.domain.repository.MealRepository
@@ -74,7 +76,7 @@ import kotlinx.datetime.LocalDate
 private data class TodayCoreData(
     val activities: List<ActivitySummary>,
     val latestWeight: BodyMeasurement?,
-    val profile: Profile?,
+    val goalWeightKg: Double?,
     val health: DailyHealthSummary?,
 )
 
@@ -154,6 +156,7 @@ class TodayViewModel(
     private val clock: PlatformClock,
     private val settingsRepo: SettingsRepository? = null,
     private val wellnessRepo: WellnessRepository? = null,
+    goalRepo: GoalRepository? = null,
 ) : ViewModel() {
 
     private val today = clock.today().toEpochDays()
@@ -222,7 +225,10 @@ class TodayViewModel(
         bodyRepo.observeLatest(),
         profileRepo.observeProfile(),
         healthRepo.observeDay(today),
-    ) { activities, latestWeight, profile, health -> TodayCoreData(activities, latestWeight, profile, health) }
+        goalRepo?.observeAll() ?: flowOf(emptyList()),
+    ) { activities, latestWeight, profile, health, goals ->
+        TodayCoreData(activities, latestWeight, GoalNutritionResolver.shownGoalWeightKg(goals, profile), health)
+    }
 
     private val nutrition = combine(
         nutritionRepo.observeTarget(today),
@@ -329,7 +335,7 @@ class TodayViewModel(
             day = today,
             activities = cs.core.activities,
             latestWeight = cs.core.latestWeight,
-            goalWeightKg = cs.core.profile?.goalWeightKg,
+            goalWeightKg = cs.core.goalWeightKg,
             healthSummary = cs.core.health,
             sleep = cs.sync.sleep,
             lastSyncSuccessAtMillis = cs.sync.syncStates.mapNotNull { it.lastSuccessAtMillis }.maxOrNull(),

@@ -177,6 +177,8 @@ data class NutritionTarget(
     val warnings: List<EngineWarning>,
     val inputsHash: String,
     val computedAtMillis: Long,
+    /** P33: what the goals changed, in one short line; `null` when nothing. */
+    val goalNote: String? = null,
 )
 
 /** Confirmed nutrition facts for a product, per [basis] unit (e.g. an OFF product or a saved ingredient). */

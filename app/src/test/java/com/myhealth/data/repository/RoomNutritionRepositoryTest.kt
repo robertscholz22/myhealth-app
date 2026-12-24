@@ -10,7 +10,14 @@ import com.myhealth.domain.model.BodyMeasurement
 import com.myhealth.domain.model.DayType
 import com.myhealth.domain.model.EventOccurrence
 import com.myhealth.domain.model.EventType
+import com.myhealth.domain.engine.nutrition.NutritionFixtures
+import com.myhealth.domain.engine.suggest.SuggestFixtures
+import com.myhealth.domain.model.GoalType
 import com.myhealth.domain.model.NeatLevel
+import com.myhealth.domain.model.PlannedStatus
+import com.myhealth.domain.model.SessionType
+import com.myhealth.domain.model.SportType
+import kotlinx.datetime.LocalDate
 import com.myhealth.domain.model.Profile
 import com.myhealth.domain.model.Sex
 import com.myhealth.domain.util.AppError
@@ -148,6 +155,112 @@ class RoomNutritionRepositoryTest {
         assertThat(repo.addWater(today, -100, null)).isInstanceOf(Outcome.Err::class.java)
         assertThat(repo.addWater(today, 9_000, null)).isInstanceOf(Outcome.Err::class.java)
         assertThat(repo.observeWaterTotalMl(today).first()).isEqualTo(0)
+    }
+
+    // ---- P33: goals ------------------------------------------------------------------------------
+
+    private val goalRepo = RoomGoalRepository(FakeGoalDao(), clock, Dispatchers.Unconfined)
+    private val goalAware = RoomNutritionRepository(
+        nutritionDao = dao, profileRepo = profileRepo, bodyRepo = bodyRepo, healthRepo = healthRepo,
+        activityRepo = activityRepo, planRepo = planRepo, calendarRepo = calendarRepo,
+        engine = NutritionTargetEngine(Fixtures.TZ), clock = clock, ioDispatcher = Dispatchers.Unconfined,
+        goalRepo = goalRepo,
+    )
+
+    private suspend fun kcal(day: Long, on: RoomNutritionRepository = goalAware) =
+        (on.ensureTarget(day) as Outcome.Ok).value.kcal
+
+    private fun goal(type: GoalType, weightKg: Double? = null, pace: Double? = null, targetDay: Long? = null) =
+        SuggestFixtures.goal(
+            id = 0L, type = type, targetWeightKg = weightKg, targetDay = targetDay, createdAtMillis = clock.millis(),
+        ).copy(adjustsNutrition = type == GoalType.BODY_WEIGHT, weeklyPaceKg = pace)
+
+    @Test
+    fun the_profile_goal_weight_moves_into_a_goal_once_and_the_target_stays() = runTest {
+        profileRepo.profiles.value = profile().copy(goalWeightKg = 75.0, goalPaceKgPerWeek = -0.4)
+        bodyRepo.measurements += measurement(80.0)
+        val before = kcal(today, repo)
+        val yesterday = kcal(today - 1, repo)
+
+        assertThat(kcal(today)).isEqualTo(before)
+        assertThat(kcal(today)).isEqualTo(before)
+        assertThat(kcal(today - 1)).isEqualTo(yesterday)
+
+        val goals = goalRepo.observeAll().first()
+        assertThat(goals).hasSize(1)
+        assertThat(goals.single().targetWeightKg).isEqualTo(75.0)
+        assertThat(goals.single().weeklyPaceKg).isEqualTo(0.4)
+        assertThat(goals.single().adjustsNutrition).isTrue()
+        assertThat(profileRepo.profiles.value?.weightGoalMovedDay).isEqualTo(today)
+    }
+
+    @Test
+    fun deleting_the_moved_goal_does_not_bring_it_back() = runTest {
+        profileRepo.profiles.value = profile().copy(goalWeightKg = 75.0, goalPaceKgPerWeek = -0.4)
+        bodyRepo.measurements += measurement(80.0)
+        val losing = kcal(today)
+        goalRepo.delete(goalRepo.observeAll().first().single().id)
+
+        assertThat(kcal(today)).isGreaterThan(losing)
+        assertThat(goalRepo.observeAll().first()).isEmpty()
+    }
+
+    @Test
+    fun an_existing_weight_goal_takes_over_the_profile_pace_instead_of_a_second_goal() = runTest {
+        profileRepo.profiles.value = profile().copy(goalWeightKg = 75.0, goalPaceKgPerWeek = -0.3)
+        goalRepo.upsert(goal(GoalType.BODY_WEIGHT, 76.0).copy(adjustsNutrition = false))
+        bodyRepo.measurements += measurement(80.0)
+        kcal(today)
+
+        val moved = goalRepo.observeAll().first().single()
+        assertThat(moved.targetWeightKg).isEqualTo(76.0)
+        assertThat(moved.weeklyPaceKg).isEqualTo(0.3)
+        assertThat(moved.adjustsNutrition).isTrue()
+    }
+
+    @Test
+    fun a_new_goal_changes_today_and_tomorrow_but_not_yesterday() = runTest {
+        profileRepo.profiles.value = profile().copy(goalWeightKg = null)
+        bodyRepo.measurements += measurement(80.0, atIso = "2026-09-10T06:00:00Z")
+        val before = kcal(today)
+        val yesterday = kcal(today - 1)
+        val tomorrow = kcal(today + 1)
+        val writes = dao.writeCount
+
+        goalRepo.upsert(goal(GoalType.BODY_WEIGHT, 75.0, pace = 0.4))
+        assertThat(kcal(today)).isLessThan(before)
+        assertThat(kcal(today + 1)).isLessThan(tomorrow)
+        assertThat(kcal(today - 1)).isEqualTo(yesterday)
+        assertThat(dao.writeCount).isEqualTo(writes + 2)
+    }
+
+    @Test
+    fun build_muscle_counts_planned_strength_sessions() = runTest {
+        profileRepo.profiles.value = profile().copy(goalWeightKg = null)
+        bodyRepo.measurements += measurement(80.0)
+        val before = kcal(today)
+        goalRepo.upsert(goal(GoalType.BUILD_MUSCLE))
+        assertThat(kcal(today)).isEqualTo(before)
+
+        fun strength(id: Long, day: Long, status: PlannedStatus = PlannedStatus.PLANNED) = NutritionFixtures.planned(
+            id = id, day = LocalDate.fromEpochDays(day), sportType = SportType.STRENGTH,
+            sessionType = SessionType.STRENGTH_LOWER, status = status,
+        )
+        planRepo.sessions = listOf(strength(1, today + 2), strength(2, today - 2))
+        // A missed session does not count …
+        assertThat(kcal(today)).isEqualTo(before)
+        // … a done one does.
+        planRepo.sessions = listOf(strength(1, today + 2), strength(2, today - 2, PlannedStatus.COMPLETED))
+        assertThat(kcal(today)).isEqualTo(before + 200)
+    }
+
+    @Test
+    fun a_race_goal_without_a_calendar_event_makes_a_race_day() = runTest {
+        profileRepo.profiles.value = profile().copy(goalWeightKg = null)
+        bodyRepo.measurements += measurement(80.0)
+        goalRepo.upsert(goal(GoalType.RACE_TIME, targetDay = today + 1).copy(isRace = true, targetDistanceMeters = 21_097.5))
+        assertThat((goalAware.ensureTarget(today + 1) as Outcome.Ok).value.dayType).isEqualTo(DayType.RACE_DAY)
+        assertThat((goalAware.ensureTarget(today) as Outcome.Ok).value.dayType).isEqualTo(DayType.PRE_RACE)
     }
 
     // ---- helpers ---------------------------------------------------------------------------------

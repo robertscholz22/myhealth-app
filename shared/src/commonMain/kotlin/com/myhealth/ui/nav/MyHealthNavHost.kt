@@ -26,6 +26,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.myhealth.di.appGraph
+import com.myhealth.domain.model.GoalType
 import com.myhealth.domain.model.MealSlot
 import com.myhealth.ui.activities.ActivitiesScreen
 import com.myhealth.ui.activities.ActivityDetailScreen
@@ -146,6 +147,11 @@ fun MyHealthNavHost(
                     .padding(innerPadding)
                     .consumeWindowInsets(innerPadding)
                 androidx.compose.runtime.CompositionLocalProvider(com.myhealth.ui.share.LocalShareBadgesEnabled provides true) {
+                val openWeightGoal: (Long?) -> Unit = { id ->
+                    navController.navigate(
+                        if (id != null) GoalEditRoute(id = id) else GoalEditRoute(type = GoalType.BODY_WEIGHT.name),
+                    )
+                }
                 NavHost(
                     navController = navController,
                     startDestination = if (current.hasProfile) TodayRoute else OnboardingRoute,
@@ -613,6 +619,7 @@ fun MyHealthNavHost(
                             .collectAsStateWithLifecycle()
                         GoalEditScreen(
                             id = route.id,
+                            initialType = GoalType.entries.firstOrNull { it.name == route.type },
                             onBack = { navController.popBackStack() },
                             onCreateExercise = { navController.navigate(ExerciseEditRoute(returnResult = true)) },
                             createdExerciseId = createdEx,
@@ -642,13 +649,14 @@ fun MyHealthNavHost(
                         BackBar(titleRes, onBack = { navController.popBackStack() }) {
                             SettingsScreen(
                                 onOpenMyWeights = { navController.navigate(MyWeightsRoute) },
+                                onOpenWeightGoal = openWeightGoal,
                                 section = filter,
                             )
                         }
                     }
                     composable<SettingsRoute> {
                         BackBar(Res.string.settings_title, onBack = { navController.popBackStack() }) {
-                            SettingsScreen(onOpenMyWeights = { navController.navigate(MyWeightsRoute) })
+                            SettingsScreen(onOpenMyWeights = { navController.navigate(MyWeightsRoute) }, onOpenWeightGoal = openWeightGoal)
                         }
                     }
                     composable<MyWeightsRoute> {

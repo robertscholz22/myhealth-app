@@ -213,11 +213,11 @@ class GoalDetailViewModel(
                 unit = "min",
             )
         }
-        GoalType.CONSISTENCY, GoalType.BIKE_VOLUME -> {
-            val filtered = if (goal.type == GoalType.BIKE_VOLUME) {
-                activities.filter { it.sportGroup == SportGroup.CYCLE }
-            } else {
-                activities
+        GoalType.CONSISTENCY, GoalType.BIKE_VOLUME, GoalType.BUILD_MUSCLE -> {
+            val filtered = when (goal.type) {
+                GoalType.BIKE_VOLUME -> activities.filter { it.sportGroup == SportGroup.CYCLE }
+                GoalType.BUILD_MUSCLE -> activities.filter { it.sportGroup == SportGroup.STRENGTH }
+                else -> activities
             }
             val byWeek = filtered.groupBy { it.day / 7L }.toList().sortedBy { it.first }
             val pts = byWeek.map { (wk, list) ->
@@ -352,6 +352,13 @@ fun GoalDetailScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                    }
+                }
+            }
+            item {
+                goalNutritionText(goal.type, goal.isRace && goal.targetDay != null, goal.adjustsNutrition)?.let { text ->
+                    SectionCard(title = stringResource(Res.string.goal_detail_nutrition_title)) {
+                        Text(text, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             }

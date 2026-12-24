@@ -144,6 +144,7 @@ fun TodayScreen(
             graph.clock,
             graph.settings,
             graph.wellnessRepo,
+            graph.goalRepo,
         )
     }
     val state by vm.state.collectAsStateWithLifecycle()

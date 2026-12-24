@@ -20,6 +20,7 @@ import com.myhealth.domain.model.MovementPattern
 import com.myhealth.domain.model.MuscleGroup
 import com.myhealth.domain.model.StrengthWorkoutKind
 import com.myhealth.domain.model.GoalStatus
+import com.myhealth.domain.model.GoalType
 import com.myhealth.domain.model.Ingredient
 import com.myhealth.domain.model.MacroTotals
 import com.myhealth.domain.model.MealLogSummary
@@ -520,7 +521,8 @@ object AiSnapshotBuilder {
                     title = g.title, type = g.type.name, day = g.targetDay?.let(::iso),
                     distanceKm = g.targetDistanceMeters?.let { km(it) }, timeSec = g.targetTimeSec, priority = g.priority,
                     targetWeightKg = g.targetWeightKg,
-                    targetLoadKg = g.targetValue,
+                    targetSessionsPerWeek = g.targetValue?.toInt().takeIf { g.type == GoalType.BUILD_MUSCLE },
+                    targetLoadKg = g.targetValue.takeIf { g.type != GoalType.BUILD_MUSCLE },
                     linkedExerciseId = g.linkedExerciseId,
                 )
             },

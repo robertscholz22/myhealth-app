@@ -31,6 +31,7 @@ fun ProfileEntity.toDomain(): Profile = Profile(
     lactateThresholdHrManual = lactateThresholdHrManual,
     availableEquipmentJson = availableEquipmentJson,
     equipmentWeightsJson = equipmentWeightsJson,
+    weightGoalMovedDay = weightGoalMovedDay,
 )
 
 fun Profile.toEntity(): ProfileEntity = ProfileEntity(
@@ -56,4 +57,5 @@ fun Profile.toEntity(): ProfileEntity = ProfileEntity(
     lactateThresholdHrManual = lactateThresholdHrManual,
     availableEquipmentJson = availableEquipmentJson,
     equipmentWeightsJson = equipmentWeightsJson,
+    weightGoalMovedDay = weightGoalMovedDay,
 )

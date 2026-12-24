@@ -33,4 +33,6 @@ data class NutritionTargetSnapshotEntity(
     val warningsCsv: String = "",
     val inputsHash: String,
     val computedAtMillis: Long,
+    /** P33 (DB v21): the short "what your goals changed" line. */
+    val goalNote: String? = null,
 )

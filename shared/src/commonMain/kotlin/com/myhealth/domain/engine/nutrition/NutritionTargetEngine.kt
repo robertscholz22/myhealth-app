@@ -41,6 +41,11 @@ data class NutritionTargetInput(
      * the owner asked for the information, not for a different target.
      */
     val cycleStatus: CycleStatus? = null,
+    /**
+     * P33: the goals of [date]. `null` = the day is older than the goal-driven targets, so the
+     * profile's former goal weight and pace still apply.
+     */
+    val goals: GoalNutritionInput? = null,
 )
 
 /** Which BMR formula was used (§3.1.1); the label appears in the explanation string. */
@@ -205,7 +210,12 @@ class NutritionTargetEngine(private val zone: TimeZone) {
         val bmr = energy.bmrKcal
         val tdee = energy.tdeeKcal
 
-        val goal = goalDelta(weightKg, profile.goalWeightKg, profile.goalPaceKgPerWeek)
+        val goalPlan = input.goals?.let { GoalNutritionResolver.resolve(it, weightKg, profile.heightCm) }
+        val goal = if (goalPlan != null) {
+            GoalDelta(goalPlan.deltaKcal, goalPlan.paceKgPerWeek, goalPlan.label)
+        } else {
+            goalDelta(weightKg, profile.goalWeightKg, profile.goalPaceKgPerWeek)
+        }
         val deficitRemoved = input.dayType in D.NO_DEFICIT_DAYS && goal.deltaKcal < 0.0
         val deltaKcal = if (deficitRemoved) 0.0 else goal.deltaKcal
 
@@ -215,6 +225,7 @@ class NutritionTargetEngine(private val zone: TimeZone) {
             D.absoluteFloorKcal(profile.sex),
             bmr + D.TARGET_FLOOR_TRAINING_FACTOR * energy.training.kcal,
             tdee - D.TARGET_FLOOR_BELOW_TDEE,
+            if (goalPlan != null && deltaKcal < 0.0) lowEnergyFloor(input, energy) else 0.0,
         )
         val ceilingKcal = minOf(tdee + D.TARGET_CEILING_ABOVE_TDEE, D.TARGET_CEILING_ABSOLUTE)
         val clampedTarget = D.roundTo(D.clamp(raw, floorKcal, ceilingKcal), D.TARGET_STEP_KCAL)
@@ -237,12 +248,16 @@ class NutritionTargetEngine(private val zone: TimeZone) {
             MacroSplitInput(
                 targetKcal = clampedTarget,
                 weightKg = weightKg,
-                goalWeightKg = profile.goalWeightKg,
+                goalWeightKg = if (goalPlan != null) goalPlan.targetWeightKg else profile.goalWeightKg,
                 goalDeltaKcal = deltaKcal,
                 trainingKcal = energy.training.kcal,
                 dayType = input.dayType,
                 hasStrengthSession = energy.training.hasStrength,
                 ageYears = profile.ageYears(input.date),
+                proteinMinGPerKg = goalPlan?.proteinMinGPerKg,
+                carbFloorGPerKg = goalPlan?.carbFloorGPerKg?.takeIf {
+                    input.dayType == DayType.HARD_TRAINING || input.goals?.hasLongSession == true
+                },
             ),
         )
         warnings += split.warnings
@@ -260,6 +275,7 @@ class NutritionTargetEngine(private val zone: TimeZone) {
             targetKcal = targetKcal,
             clampNote = clampNote,
             split = split,
+            goalDetails = goalPlan?.details.orEmpty(),
         )
 
         val target = NutritionTarget(
@@ -278,6 +294,9 @@ class NutritionTargetEngine(private val zone: TimeZone) {
             dayType = input.dayType,
             explanation = explanation,
             warnings = warnings.toList(),
+            goalNote = goalPlan?.note?.let { note ->
+                if (deficitRemoved) note.replace(GoalNutritionResolver.deltaNote(goal.label, goal.deltaKcal), "No deficit today") else note
+            },
             // The repository stamps these when it stores the snapshot (P4.12).
             inputsHash = "",
             computedAtMillis = 0L,
@@ -291,6 +310,17 @@ class NutritionTargetEngine(private val zone: TimeZone) {
             ceilingKcal = ceilingKcal,
             split = split,
         )
+    }
+
+    /**
+     * P33: a deficit may not leave less than 30 kcal per kg fat-free mass after training. Needs a
+     * measured body fat, and never lifts the target above maintenance.
+     */
+    private fun lowEnergyFloor(input: NutritionTargetInput, energy: EnergySummary): Double {
+        if (energy.bmrMethod != BmrMethod.KATCH_MCARDLE) return 0.0
+        val bodyFat = input.latestBodyFat?.bodyFatPercent ?: return 0.0
+        val fatFreeKg = energy.weightKg * (1.0 - bodyFat / 100.0)
+        return minOf(energy.tdeeKcal, D.LOW_ENERGY_KCAL_PER_KG_FFM * fatFreeKg + energy.training.kcal)
     }
 
     /** The goal delta of §3.1.4, plus the label and the pace actually used. */
@@ -335,6 +365,7 @@ class NutritionTargetEngine(private val zone: TimeZone) {
         targetKcal: Double,
         clampNote: String,
         split: MacroSplit,
+        goalDetails: List<String>,
     ): String {
         val eventSuffix = if (deficitRemoved) " (deficit removed for match/race)" else ""
         val reasons = if (split.proteinReasons.isEmpty()) {
@@ -354,6 +385,7 @@ class NutritionTargetEngine(private val zone: TimeZone) {
                 "Goal: ${goal.label} (${fmt1(goal.paceKgPerWeek)} kg/week) → " +
                     "${signed(deltaKcal)} kcal/day",
             )
+            goalDetails.forEach { appendLine(it) }
             appendLine("Target: ${fmt0(targetKcal)} kcal$clampNote")
             append(
                 "Protein ${fmt0(split.proteinG)} g (${fmt1(split.proteinGPerKg)} g/kg$reasons) · " +

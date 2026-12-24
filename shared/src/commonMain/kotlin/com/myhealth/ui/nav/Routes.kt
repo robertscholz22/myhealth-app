@@ -44,7 +44,7 @@ const val CREATED_TEMPLATE_KEY: String = "created_template_id"
 @Serializable data object RunningPrsRoute
 @Serializable data object GoalsRoute
 @Serializable data class GoalDetailRoute(val id: Long)
-@Serializable data class GoalEditRoute(val id: Long = -1)
+@Serializable data class GoalEditRoute(val id: Long = -1, val type: String = "")
 @Serializable data object SettingsRoute
 @Serializable data object SettingsHubRoute
 @Serializable data class SettingsSectionRoute(val section: String)

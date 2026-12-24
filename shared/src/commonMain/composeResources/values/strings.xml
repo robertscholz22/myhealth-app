@@ -769,8 +769,6 @@
     <string name="settings_profile_sex_label">Sex</string>
     <string name="settings_profile_birth_date_label">Birth date</string>
     <string name="settings_profile_height_label">Height</string>
-    <string name="settings_profile_goal_weight_label">Goal weight (optional)</string>
-    <string name="settings_profile_goal_pace_label">Goal pace</string>
     <string name="settings_profile_neat_level_label">Daily activity level</string>
     <string name="settings_profile_resting_hr_label">Resting HR override (optional)</string>
     <string name="settings_profile_max_hr_label">Max HR override (optional)</string>
@@ -2116,4 +2114,33 @@
     <string name="ingredients_filter_favorites">Favorites</string>
     <string name="ingredients_filter_archived">Archived</string>
     <string name="ingredients_add_fab">Add food</string>
+    <!-- P33: goals steer nutrition -->
+    <string name="goal_edit_weight_by_date">By date</string>
+    <string name="goal_edit_weight_by_pace">By weekly pace</string>
+    <string name="goal_edit_weekly_pace_label">Pace</string>
+    <string name="goal_edit_adjust_calories_label">Adjust my calories</string>
+    <string name="goal_edit_strength_sessions_label">Strength sessions per week</string>
+    <string name="goal_error_pace_required">Enter a pace, or choose "By date".</string>
+    <string name="goal_nutrition_weight_on">Sets your daily calories.</string>
+    <string name="goal_nutrition_weight_off">Only tracks your progress. Turn on "Adjust my calories" in the goal to let it set your calories.</string>
+    <string name="goal_nutrition_muscle">Adds 200 kcal a day once 2 strength sessions are done or planned within two weeks, and at least 1.8 g protein per kg every day. A weight goal decides the calories if you have one.</string>
+    <string name="goal_nutrition_lift">At least 1.8 g protein per kg every day. Calories stay the same.</string>
+    <string name="goal_nutrition_race">More carbs on hard and long days, and no calorie deficit in the last 2 weeks before the race.</string>
+    <string name="goal_nutrition_deadline">More carbs on hard and long days.</string>
+    <string name="goal_preview_no_weight">Log your weight to see what this means for your calories.</string>
+    <string name="goal_preview_other_goal">Another active weight goal sets your calories. Make this one primary to use it instead.</string>
+    <string name="goal_preview_set_date">Set a target date to work out your calories.</string>
+    <string name="goal_preview_zero_pace">At 0 kg a week your calories stay the same.</string>
+    <string name="goal_preview_at_goal">You are at this weight: your calories hold it.</string>
+    <string name="goal_preview_less">%1$s kg a week, about %2$s kcal less a day</string>
+    <string name="goal_preview_more">%1$s kg a week, about %2$s kcal more a day</string>
+    <string name="goal_preview_date_too_soon">That date is too soon for a safe pace. The earliest sensible date is %1$s.</string>
+    <string name="goal_preview_use_date">Use %1$s</string>
+    <string name="goal_preview_reached">You would get there around %1$s.</string>
+    <string name="goal_detail_nutrition_title">Nutrition</string>
+    <string name="settings_profile_weight_goal_label">Weight goal</string>
+    <string name="settings_profile_weight_goal_none">None. A weight goal sets your daily calories.</string>
+    <string name="settings_profile_weight_goal_value">%1$s kg</string>
+    <string name="settings_profile_weight_goal_add">Add weight goal</string>
+    <string name="settings_profile_weight_goal_open">Open weight goal</string>
 </resources>

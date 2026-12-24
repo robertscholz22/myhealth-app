@@ -52,6 +52,11 @@ data class Profile(
      * every load keeps the fixed step.
      */
     val equipmentWeightsJson: String? = null,
+    /**
+     * P33 (DB v21): the day [goalWeightKg] and [goalPaceKgPerWeek] moved into a weight goal. Days
+     * before it keep using the two fields, later days only the goals. `null` = not moved yet.
+     */
+    val weightGoalMovedDay: Long? = null,
 ) {
     /** Whole years of age on [on], from [birthDay] (epoch day). */
     fun ageYears(on: LocalDate): Int = yearsBetween(birthDay.epochDayDate(), on)

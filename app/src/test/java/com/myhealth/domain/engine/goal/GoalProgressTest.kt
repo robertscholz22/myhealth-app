@@ -6,6 +6,7 @@ import com.myhealth.domain.model.BodyMeasurement
 import com.myhealth.domain.model.Goal
 import com.myhealth.domain.model.GoalStatus
 import com.myhealth.domain.model.GoalType
+import com.myhealth.domain.model.SportGroup
 import com.myhealth.domain.model.RideBest
 import com.myhealth.domain.model.RideBestKind
 import com.myhealth.domain.model.RunningBest
@@ -382,4 +383,16 @@ class GoalProgressTest {
             status = GoalStatus.ACTIVE,
             createdAtMillis = (todayDay + createdOffset) * 86_400_000L,
         )
+
+    /** P33: only strength sessions count for "Build muscle". */
+    @Test
+    fun goal16_build_muscle_counts_strength_sessions_only() {
+        val goal = SuggestFixtures.goal(type = GoalType.BUILD_MUSCLE, targetValue = 2.0)
+        val runs = (0L until 8L).map { SuggestFixtures.activity(todayDay - it, trimp = 50.0, id = it) }
+        assertThat(GoalProgress.compute(goal, emptyList(), emptyList(), today, runs).percent).isWithin(1e-9).of(0.0)
+        val strength = runs.map { it.copy(sportType = SportType.STRENGTH, sportGroup = SportGroup.STRENGTH) }
+        val met = GoalProgress.compute(goal, emptyList(), emptyList(), today, runs + strength)
+        assertThat(met.percent).isWithin(1e-9).of(1.0)
+        assertThat(met.onTrack).isTrue()
+    }
 }

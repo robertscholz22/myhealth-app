@@ -431,6 +431,14 @@ object Migrations {
         )
     }
 
+    /** P33: goals steer nutrition. Existing weight goals stay tracking-only (`adjustsNutrition` 0). */
+    private val MIGRATION_20_21 = MigrationStep(20, 21) { db ->
+        db.execSQL("ALTER TABLE `goal` ADD COLUMN `adjustsNutrition` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `goal` ADD COLUMN `weeklyPaceKg` REAL")
+        db.execSQL("ALTER TABLE `profile` ADD COLUMN `weightGoalMovedDay` INTEGER")
+        db.execSQL("ALTER TABLE `nutrition_target_snapshot` ADD COLUMN `goalNote` TEXT")
+    }
+
     private val MIGRATION_18_19 = MigrationStep(18, 19) { db ->
         db.execSQL(
             "CREATE TABLE IF NOT EXISTS `body_circumference` (" +
@@ -479,6 +487,7 @@ object Migrations {
             MIGRATION_17_18,
             MIGRATION_18_19,
             MIGRATION_19_20,
+            MIGRATION_20_21,
         )
 }
 
