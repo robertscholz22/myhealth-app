@@ -295,7 +295,10 @@ class NutritionTargetEngine(private val zone: TimeZone) {
             explanation = explanation,
             warnings = warnings.toList(),
             goalNote = goalPlan?.note?.let { note ->
-                if (deficitRemoved) note.replace(GoalNutritionResolver.deltaNote(goal.label, goal.deltaKcal), "No deficit today") else note
+                note.replace(
+                    GoalNutritionResolver.deltaNote(goal.label, goal.deltaKcal),
+                    achievedDeltaNote(goal, targetKcal - tdee, raisedToFloor = raw < floorKcal),
+                )
             },
             // The repository stamps these when it stores the snapshot (P4.12).
             inputsHash = "",
@@ -321,6 +324,14 @@ class NutritionTargetEngine(private val zone: TimeZone) {
         val bodyFat = input.latestBodyFat?.bodyFatPercent ?: return 0.0
         val fatFreeKg = energy.weightKg * (1.0 - bodyFat / 100.0)
         return minOf(energy.tdeeKcal, D.LOW_ENERGY_KCAL_PER_KG_FFM * fatFreeKg + energy.training.kcal)
+    }
+
+    /** What is really cut today: the floors and match days can leave less than the goal asks for. */
+    private fun achievedDeltaNote(goal: GoalDelta, achievedKcal: Double, raisedToFloor: Boolean): String = when {
+        goal.deltaKcal >= 0.0 || achievedKcal <= goal.deltaKcal + D.TARGET_STEP_KCAL ->
+            GoalNutritionResolver.deltaNote(goal.label, goal.deltaKcal)
+        achievedKcal > -D.TARGET_STEP_KCAL -> "No deficit today"
+        else -> GoalNutritionResolver.deltaNote(goal.label, achievedKcal) + if (raisedToFloor) " (safety floor)" else ""
     }
 
     /** The goal delta of §3.1.4, plus the label and the pace actually used. */

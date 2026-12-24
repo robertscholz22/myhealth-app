@@ -147,6 +147,7 @@ internal fun WeightGoalNutritionFields(
                     modifier = Modifier.testTag("goal-weight-preview"),
                 )
             }
+            if (preview.kcalPerDay < 0) Hint(stringResource(Res.string.goal_preview_floor))
             val reached = preview.plan.reachedDay?.let { LocalDate.fromEpochDays(it) }
             if (reached != null && preview.plan.limited && !draft.usesPace) {
                 Hint(stringResource(Res.string.goal_preview_date_too_soon, reached.toString()))

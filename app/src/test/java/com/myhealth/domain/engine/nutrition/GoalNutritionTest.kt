@@ -187,7 +187,10 @@ class GoalNutritionTest {
         val new = target(goals(weightGoal(75.0, pace = 0.4)))
         assertThat(new.kcal).isEqualTo(old.kcal)
         assertThat(new.proteinG).isEqualTo(old.proteinG)
-        assertThat(new.goalNote).isEqualTo("Lose weight: -440 kcal")
+        // TDEE 2225, 1.2 x BMR = 2136: the floor leaves about 85 of the 440 kcal, and the card says so.
+        assertThat(new.goalNote).isEqualTo("Lose weight: -80 kcal (safety floor)")
+        val trained = target(goals(weightGoal(75.0, pace = 0.3)), dayType = DayType.TRAINING, completed = true)
+        assertThat(trained.goalNote).isEqualTo("Lose weight: -330 kcal")
     }
 
     @Test

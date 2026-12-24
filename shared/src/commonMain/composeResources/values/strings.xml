@@ -2133,6 +2133,7 @@
     <string name="goal_preview_zero_pace">At 0 kg a week your calories stay the same.</string>
     <string name="goal_preview_at_goal">You are at this weight: your calories hold it.</string>
     <string name="goal_preview_less">%1$s kg a week, about %2$s kcal less a day</string>
+    <string name="goal_preview_floor">Rest days may cut less: a safety floor keeps your calories from going too low, so the real pace can be slower.</string>
     <string name="goal_preview_more">%1$s kg a week, about %2$s kcal more a day</string>
     <string name="goal_preview_date_too_soon">That date is too soon for a safe pace. The earliest sensible date is %1$s.</string>
     <string name="goal_preview_use_date">Use %1$s</string>

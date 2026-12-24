@@ -128,6 +128,9 @@ the Result column below is still the 0.9.5 run of session 30.
 | GO3 | Other goal types | Body weight, strength lift, consistency, soccer availability, bike FTP, bike volume, bike event | Each form shows its own fields; saved goal lists with its progress | PASS |
 | GO4 | Goal validation | Create without required fields | Field errors | PASS |
 | GO5 | Goal status | Make primary, Achieved, Abandon, Reactivate | Status and primary marker change | PASS |
+| GO7 | Weight goal sets the calories | Body weight goal → By date / By weekly pace, "Adjust my calories" on; pick a date that is too soon | Preview in kg a week and kcal a day; the earliest sensible date is offered; Nutrition follows after saving, past days stay | PASS (P33) |
+| GO8 | Muscle, lift and race goals | Create Build muscle, strength lift or a race goal | The form and the goal page say what changes in Nutrition; the card shows it | PASS (P33) |
+| GO9 | Weight goal from Settings | Settings › Profile, HR zones & FTP → Open / Add weight goal | Opens the goal, or a new body weight goal | PASS (P33) |
 | GO6 | Edit / delete a goal | Open → change → Save; Delete | Saved; "Goal deleted." | PASS (POLISH-32) |
 
 ## 8. Activities

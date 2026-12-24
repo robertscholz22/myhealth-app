@@ -1701,3 +1701,15 @@ the load should follow the exercises, weights and reps, and the effort his ratin
 - `tools/verify.sh` on the bumped version: 1597 unit tests, 0 failures, lint, release build; the release APK reports
   versionCode 221 / 0.19.0, signer 1e4276d0…. Tag `v0.19.0`, GitHub release with `MyHealth-0.19.0.apk`; TestFlight build
   221 from the tag. Not installed on the owner's phone yet (owner's choice).
+
+### P33 goals steer nutrition — 2026-12-24 (branch, not released)
+- `tools/verify.sh` green: unit tests, lint, release build. Instrumented tests 47/47, `migration_20_to_21` included.
+- Emulator, 0.19.0 with synthetic data (80 kg, goal 75 kg at -0.4 kg/week) updated to the branch build, airplane mode:
+  - One weight goal is created, protein stays 135 g, yesterday's target is never rewritten. PASS
+  - Today 2250 → 2430 kcal: the new low-energy floor (17.6 % body fat). The card reads "Lose weight: -260 kcal (safety
+    floor)"; on rest days 1.2 x BMR leaves -90 kcal. PASS
+  - Settings › Open weight goal → By date, 31 Dec → "too soon … 2027-02-20" → Use → 0.55 kg a week; saved, all days
+    recomputed after the debounce. PASS (GO7, GO9)
+  - Muscle with a deficit (protein 2.0), muscle without sessions (+0), with 2 planned (+200), lift (protein 1.8), race in
+    10 days (no deficit), race tomorrow without an event (pre-race day), all goals ended (no goal line). PASS (GO8)
+  - Build muscle created and ended through the screens: today and the days after follow. PASS

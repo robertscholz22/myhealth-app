@@ -107,6 +107,22 @@ class BackupSerializerTest {
         assertThat((again as Outcome.Ok).value.mealTemplate.single().servings).isEqualTo(4.0)
     }
 
+    /** P33: a 0.19.0 backup restores with its goals still only tracking, and the profile yet to move. */
+    @Test
+    fun p33_a_schema_20_backup_restores_goals_that_do_not_touch_the_calories() {
+        val decoded = BackupSerializer.decodeFromString(
+            """{"schemaVersion":20,"exportedAtMillis":7,"appVersion":"0.19.0",
+               "goal":[{"id":1,"type":"BODY_WEIGHT","title":"Weight","targetDay":20900,"targetWeightKg":75.0,
+               "status":"ACTIVE","priority":1,"createdAtMillis":1,"updatedAtMillis":1}],
+               "profile":[{"id":1,"displayName":"Test","sex":"MALE","birthDay":9750,"heightCm":180.0,"neatLevel":"DESK",
+               "goalWeightKg":75.0,"goalPaceKgPerWeek":-0.4,"createdAtMillis":1,"updatedAtMillis":1}]}""",
+        )
+        val file = (decoded as Outcome.Ok).value
+        assertThat(file.goal.single().adjustsNutrition).isFalse()
+        assertThat(file.goal.single().weeklyPaceKg).isNull()
+        assertThat(file.profile.single().weightGoalMovedDay).isNull()
+    }
+
     @Test
     fun a_file_that_is_not_json_fails_as_a_parse_error() {
         val decoded = BackupSerializer.decodeFromString("this is not a backup")

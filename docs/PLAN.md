@@ -3439,6 +3439,25 @@ Connect; **track, plan and suggest**; its purpose is **low-impact cardio**. No r
 - **P32.5 Verification.** `SuggestionEngineRowTest` row01…row08, mapper, migration, backup and AI tests, emulator end to
   end (VERIFICATION P32), iOS CI; release and TestFlight when the owner asks.
 
+## P33 — Goals steer nutrition (owner request, 2026-12-24, DB v21)
+
+Before: calories followed a goal weight and pace in the profile; the goals changed nothing. Now one goal decides each
+part, with limits from the literature (Garthe 2011, Murphy & Koehler 2022, Morton 2018, Helms 2023, Slater 2019, IOC
+REDs 2023); values marked * are our own cautious choices. All numbers live in `NutritionDefaults`.
+
+- **Weight goal → calories.** By date or weekly pace (`WeightGoalPace`): at most 0.7 % of body weight lost, 0.5 kg gained
+  a week, from the seven-day mean weight. No deficit toward a target under BMI 18.5; a passed date holds the weight.
+- **Build muscle** (new type): +200 kcal* once 2 strength sessions are done or planned in day -7…+6, protein ≥ 1.8 g/kg.
+  With a losing weight goal: deficit at most 300 kcal*, protein ≥ 2.0 g/kg*. **Strength lift**: protein ≥ 1.8 g/kg.
+- **Race goal**: carbs ≥ 6 g/kg on hard and long days, no deficit in the last 14 days*; its date is a race day even
+  without a calendar event. A deadline goal only raises the carbs.
+- **Low-energy floor**: with a measured body fat, a deficit leaves 30 kcal per kg fat-free mass plus the training. The
+  older floors stay; 1.2 × BMR leaves a desk rest day under 100 kcal of deficit, and the card shows what is really cut.
+- **Move-over** (`WeightGoalMover`): the profile's goal weight and pace become a weight goal once. Weight goals from
+  before only track until "Adjust my calories" is switched on. Past days keep their targets: the inputs hash has a day
+  part and a goal part, and past days compare only the first.
+- Without goals the targets are the same as before (`GoalNutritionTest`).
+
 ## 6. Verification strategy
 
 ### 6.1 After every task (the lead runs this)
