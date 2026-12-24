@@ -1681,7 +1681,7 @@ the load should follow the exercises, weights and reps, and the effort his ratin
   release APK reports versionCode 220 / 0.18.1, signer 1e4276d0…. Tag `v0.18.1`, GitHub release with
   `MyHealth-0.18.1.apk`; TestFlight build 220 from the tag.
 
-### P32 indoor rowing — 2026-12-24 (branch p32-indoor-rowing, not released)
+### P32 indoor rowing — 2026-12-24 (released in 0.19.0)
 - `tools/verify.sh`: 1597 unit tests, 0 failures, lint, release build. Relay tests 29/29 (one run on the busy machine hit
   the 5 s limit of the first test). Instrumented tests 46/46 on `myhealth_api35`, `migration_19_to_20` included.
 - Four older instrumented selectors were outdated and fixed in the tests only: "Nutrition" also matches Today's card since
@@ -1695,3 +1695,9 @@ the load should follow the exercises, weights and reps, and the effort his ratin
     easy row the day after the heavy leg session ("Yesterday was hard on the legs: …"), "2 of 2 sessions"; accepted. The
     next synced row completed the planned one. PASS (TR13)
 - Open: a first real recording from the watch (type, title, distance and speed as Garmin writes them).
+
+### Release 0.19.0 (221) — 2026-12-24
+- iOS CI on p32-indoor-rowing (run 51597564430): all 6 UI tests green (they do not open the rowing screens).
+- `tools/verify.sh` on the bumped version: 1597 unit tests, 0 failures, lint, release build; the release APK reports
+  versionCode 221 / 0.19.0, signer 1e4276d0…. Tag `v0.19.0`, GitHub release with `MyHealth-0.19.0.apk`; TestFlight build
+  221 from the tag. Not installed on the owner's phone yet (owner's choice).
