@@ -15,6 +15,7 @@ private const val TAG = "HcSeeder"
  * adb shell am broadcast -a com.myhealth.seeder.SEED -p com.myhealth.seeder --ei days 45
  * adb shell am broadcast -a com.myhealth.seeder.CLEAR -p com.myhealth.seeder
  * adb shell am broadcast -a com.myhealth.seeder.STRENGTH_TODAY -p com.myhealth.seeder --ei minutes 25 --ei ago 30
+ * adb shell am broadcast -a com.myhealth.seeder.ROW -p com.myhealth.seeder --ei ago 30 --ez other false
  */
 class SeedReceiver : BroadcastReceiver() {
 
@@ -68,6 +69,20 @@ class SeedReceiver : BroadcastReceiver() {
                         Log.i(TAG, "STRENGTH DONE: $n")
                     } catch (e: Exception) {
                         Log.e(TAG, "STRENGTH DONE: error ${e.message}", e)
+                    } finally {
+                        pendingResult.finish()
+                    }
+                }
+            }
+            "com.myhealth.seeder.ROW" -> {
+                val ago = intent.getIntExtra("ago", 30)
+                val asOther = intent.getBooleanExtra("other", false)
+                scope.launch {
+                    try {
+                        val n = Seeder(appContext).row(ago, asOther)
+                        Log.i(TAG, "ROW DONE: $n")
+                    } catch (e: Exception) {
+                        Log.e(TAG, "ROW DONE: error ${e.message}", e)
                     } finally {
                         pendingResult.finish()
                     }

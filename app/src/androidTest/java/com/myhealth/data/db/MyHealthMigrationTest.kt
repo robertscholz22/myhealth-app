@@ -922,6 +922,7 @@ class MyHealthMigrationTest {
                         put("primarySource", "HEALTH_CONNECT")
                         put("mergedSourcesCsv", "HEALTH_CONNECT")
                         put("dedupeBucket", "$group|${start / 300_000L}")
+                        put("userEditedFieldsCsv", "")
                         put("hasStreams", 0)
                         put("createdAtMillis", 1L)
                         put("updatedAtMillis", 1L)

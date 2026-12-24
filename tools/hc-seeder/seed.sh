@@ -5,6 +5,7 @@
 #   seed.sh seed [days]   - broadcast SEED (default 45 days) and wait for "SEED DONE"
 #   seed.sh clear         - broadcast CLEAR and wait for "CLEAR DONE"
 #   seed.sh strength [min] [ago] - one strength session today (P26.5)
+#   seed.sh row [ago] [true] - one indoor row; true = as "other workout" titled Indoor Rowing (P32)
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -83,8 +84,13 @@ EOF
         "$ADB" -s "$DEVICE" shell am broadcast -a com.myhealth.seeder.STRENGTH_TODAY -p "$PKG" --include-stopped-packages --ei minutes "${2:-25}" --ei ago "${3:-30}"
         log_wait_for "STRENGTH DONE"
         ;;
+    row)
+        "$ADB" -s "$DEVICE" logcat -c
+        "$ADB" -s "$DEVICE" shell am broadcast -a com.myhealth.seeder.ROW -p "$PKG" --include-stopped-packages --ei ago "${2:-30}" --ez other "${3:-false}"
+        log_wait_for "ROW DONE"
+        ;;
     *)
-        echo "Usage: $0 {up|seed [days]|clear|strength [minutes] [ago]}" >&2
+        echo "Usage: $0 {up|seed [days]|clear|strength [minutes] [ago]|row [ago] [other]}" >&2
         exit 1
         ;;
 esac

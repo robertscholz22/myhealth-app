@@ -94,7 +94,7 @@ class MealTemplateAndDiaryTest {
     fun logTemplate_showsInDiaryWithPositiveTotal() {
         val activity = composeTestRule.activity
 
-        composeTestRule.onNodeWithText(str(Res.string.nav_nutrition)).performClick()
+        composeTestRule.onNavTab(str(Res.string.nav_nutrition)).performClick()
         composeTestRule.waitUntilTextExists(str(Res.string.nutrition_library_action))
         composeTestRule.onNodeWithText(str(Res.string.nutrition_library_action)).performClick()
         composeTestRule.waitUntilTextExists(str(Res.string.mealtpl_new_cd), byContentDescription = true)
@@ -107,6 +107,9 @@ class MealTemplateAndDiaryTest {
         composeTestRule.onNodeWithContentDescription(str(Res.string.mealtpl_add_ingredient_cd)).performClick()
         composeTestRule.waitUntilTextExists(ingredientName)
         composeTestRule.onNodeWithText(ingredientName).performClick()
+        // The picker stays open for adding several ingredients.
+        composeTestRule.onNodeWithText(str(Res.string.mealtpl_close_button)).performClick()
+        composeTestRule.waitForIdle()
 
         // The picker seeds a 100 g default quantity; the template needs 80 g of it.
         composeTestRule.onNodeWithText(str(Res.string.quantity_label)).performTextReplacement("80")
@@ -125,7 +128,7 @@ class MealTemplateAndDiaryTest {
         composeTestRule.waitUntilTextExists(str(Res.string.mealtpl_log_button))
         composeTestRule.onNodeWithText(str(Res.string.mealtpl_log_button)).performClick()
 
-        composeTestRule.onNodeWithText(str(Res.string.nav_nutrition)).performClick()
+        composeTestRule.onNavTab(str(Res.string.nav_nutrition)).performClick()
         composeTestRule.waitForIdle()
 
         // ...and 80 g of a 500 kcal/100 g ingredient contributes exactly 400 kcal, which shows up
@@ -155,7 +158,7 @@ class MealTemplateAndDiaryTest {
         }
         val editedName = "$templateName for four"
 
-        composeTestRule.onNodeWithText(str(Res.string.nav_nutrition)).performClick()
+        composeTestRule.onNavTab(str(Res.string.nav_nutrition)).performClick()
         composeTestRule.waitUntilTextExists(str(Res.string.nutrition_library_action))
         composeTestRule.onNodeWithText(str(Res.string.nutrition_library_action)).performClick()
         composeTestRule.waitUntilTextExists(templateName)

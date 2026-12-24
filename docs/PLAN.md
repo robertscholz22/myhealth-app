@@ -273,7 +273,7 @@ Converter rule: unknown strings decode to the enum's `UNKNOWN`/last-resort membe
 | Enum | Members |
 |---|---|
 | `SportType` | `SOCCER_MATCH, SOCCER_TRAINING, RUN_OUTDOOR, RUN_TREADMILL, RUN_TRACK, RUN_TRAIL, WALK, HIKE, CYCLING, CYCLING_INDOOR, STRENGTH, HIIT, MOBILITY, SWIM, ROWING, OTHER, UNKNOWN` |
-| `SportGroup` | `SOCCER, RUN, STRENGTH, CYCLE, WALK, SWIM, OTHER` — `SportType.group: SportGroup` is a property, used by the de-dup key and by load rules |
+| `SportGroup` | `SOCCER, RUN, STRENGTH, CYCLE, WALK, SWIM, OTHER, ROW` (`ROW` since P32) — `SportType.group: SportGroup` is a property, used by the de-dup key and by load rules |
 | `ActivitySource` | `HEALTH_CONNECT, FIT_IMPORT, CSV_IMPORT, GARMIN_API, MANUAL` |
 | `EventType` | `SOCCER_MATCH, SOCCER_TRAINING, RACE, APPOINTMENT, BLOCKED, NOTE, OTHER` |
 | `MealSlot` | `BREAKFAST, MORNING_SNACK, LUNCH, AFTERNOON_SNACK, DINNER, EVENING_SNACK, PRE_WORKOUT, POST_WORKOUT` |
@@ -685,7 +685,7 @@ MET table (`MetTable.kt`):
 | `WALK` | 3.5 · `HIKE` 6.0 |
 | `CYCLING` | 8.0 · `CYCLING_INDOOR` 7.0 |
 | `STRENGTH` | 5.0 · `HIIT` 8.0 |
-| `MOBILITY` | 2.5 · `SWIM` 8.0 · `ROWING` 7.0 |
+| `MOBILITY` | 2.5 · `SWIM` 8.0 · `ROWING` 5.0 (7.0 before P32) |
 | `OTHER`/`UNKNOWN` | 6.0 |
 
 Derivation of the run MET: ACSM running VO₂ = `0.2 * v[m/min] + 3.5`; `MET = VO2/3.5` ⇒ `MET = 0.0571*v[m/min] + 1 = 0.952*v[km/h] + 1`.
@@ -3420,6 +3420,24 @@ past strength sessions are recalculated.
 - **P31.6 Verification.** Unit tests (`StrengthLoadTest`, `TrimpCalculatorTest` st…,
   `StrengthLoadRecomputeTest`, `SessionSetsTest` p31), Room test `StrengthLoadRoomTest`, emulator end
   to end (VERIFICATION P31), iOS CI; release 0.16.0 and TestFlight when the owner asks.
+
+## P32 — Indoor rowing (owner request, 2026-12-24 → release 0.19.0, DB v20)
+
+A rowing machine is new in the house. Owner's decisions: recorded with the Garmin watch ("Indoor Row") through Health
+Connect; **track, plan and suggest**; its purpose is **low-impact cardio**. No rowing goals or bests.
+
+- **P32.1 Own sport group.** `SportGroup.ROW` (before: `OTHER`). `MIGRATION_19_20` moves stored rows and their dedupe
+  bucket; restoring an older backup does the same (`withRowingGroup`). An "other workout" titled like rowing
+  ("Indoor Rowing", "Rudern"; not "Barbell row") is read as rowing.
+- **P32.2 Tracking.** Icon, filter chip, split per 500 m (list, detail, laps, chart), stroke rate from FIT files (Health
+  Connect has no record for it), a muscle map, default effort 5. Rowing watts are never measured against the cycling FTP.
+- **P32.3 Planning.** Easy, steady and recovery row in the editor and for the AI. No pace per km: the field is hidden and
+  the AI's is refused with the reason. The AI vocabulary comes from the phone, so the relay needs no redeploy.
+- **P32.4 Suggesting.** Off until the weekly cap "Rowing sessions" is above 0 (new installs and updates: 0, and then the
+  suggester's output is unchanged). `RowRules`: the day after a match, a hard run or a hard leg day an easy row beats the
+  easy run and says why; the recovery filler may be a recovery row; a steady row on a match eve becomes an easy row.
+- **P32.5 Verification.** `SuggestionEngineRowTest` row01…row08, mapper, migration, backup and AI tests, emulator end to
+  end (VERIFICATION P32), iOS CI; release and TestFlight when the owner asks.
 
 ## 6. Verification strategy
 

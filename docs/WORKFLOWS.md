@@ -81,6 +81,7 @@ the Result column below is still the 0.9.5 run of session 30.
 | TR10 | Select in the review | Review → deselect one, Select all | "N of M selected · X AU" follows; only selected sessions are accepted | PASS |
 | TR11 | Activity fulfils a planned session | Planned session on a day, then a matching synced activity | Session shows as linked/done with the actual load in the week totals | PASS |
 | TR12 | Session targets | + Session run with distance and pace target; strength session with a workout picked | Targets and workout name shown on the session; estimated load | PASS |
+| TR13 | Plan and get rowing | + Session → Rowing; Settings › Profile › Rowing sessions / week cap 2 → Generate suggestions | Easy / Steady / Recovery row, no pace per km; an easy row the day after hard legs with the reason; a synced row completes the planned one | PASS (P32) |
 
 ## 6. Strength and mobility
 
@@ -139,6 +140,7 @@ the Result column below is still the 0.9.5 run of session 30.
 | AC4 | Link to an event | Link to event… → pick; Change; Unlink | Linked event shown / removed | PASS |
 | AC5 | Delete an activity | Delete activity → confirm | Gone from list, load recomputed | FAIL — BUG-25 |
 | AC6 | Empty state | Activities on a fresh install → Sync now | Empty message; Sync now syncs or reports the missing permission | PASS (POLISH-22) |
+| AC7 | Indoor rowing | Record "Indoor Row" on the watch → sync → Activities → Rowing chip → open it | Rowing icon, split per 500 m in list, detail and pace chart; load from heart rate | PASS (P32) |
 
 ## 9. Performance screens
 

@@ -101,3 +101,13 @@ fun AppGraph.seedProfileBlocking(name: String = "Test Runner", sex: Sex = Sex.MA
         )
     }
 }
+
+/** The bottom-navigation tab called [label] — Today has a card titled "Nutrition" as well. */
+fun androidx.compose.ui.test.SemanticsNodeInteractionsProvider.onNavTab(label: String) = onNode(
+    androidx.compose.ui.test.hasText(label).and(
+        androidx.compose.ui.test.SemanticsMatcher.expectValue(
+            androidx.compose.ui.semantics.SemanticsProperties.Role,
+            androidx.compose.ui.semantics.Role.Tab,
+        ),
+    ),
+)

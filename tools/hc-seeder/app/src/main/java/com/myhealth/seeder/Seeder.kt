@@ -323,6 +323,39 @@ class Seeder(context: Context) {
         return insertType(exercises)
     }
 
+    /**
+     * One indoor row, ending [minutesAgo] minutes ago (P32): heart rate, 5000 m in 25 minutes (2:30 /500 m)
+     * and a speed stream. [asOther] writes it as "other workout" titled "Indoor Rowing", the way an
+     * exporter without a rowing type would.
+     */
+    suspend fun row(minutesAgo: Int, asOther: Boolean): Int {
+        val meta = Metadata.manualEntry()
+        val end = Instant.now().minusSeconds(minutesAgo * 60L)
+        val start = end.minusSeconds(25 * 60L)
+        val startOffset = BERLIN.rules.getOffset(LocalDateTime.ofInstant(start, BERLIN))
+        val endOffset = BERLIN.rules.getOffset(LocalDateTime.ofInstant(end, BERLIN))
+        val type = if (asOther) ExerciseSessionRecord.EXERCISE_TYPE_OTHER_WORKOUT
+        else ExerciseSessionRecord.EXERCISE_TYPE_ROWING_MACHINE
+        val exercises = mutableListOf<ExerciseSessionRecord>()
+        val heartRate = mutableListOf<HeartRateRecord>()
+        val activeCal = mutableListOf<ActiveCaloriesBurnedRecord>()
+        val totalCal = mutableListOf<TotalCaloriesBurnedRecord>()
+        addSimpleSession(
+            Random(7), meta, start, end, type, "Indoor Rowing",
+            hrLow = 125, hrHigh = 145, kcalPerMin = 9.0, exercises, heartRate, activeCal, totalCal,
+        )
+        val base = 5000.0 / (25 * 60)
+        val samples = (0L..1500L step 10).map {
+            SpeedRecord.Sample(start.plusSeconds(it), Velocity.metersPerSecond(if (it % 300 < 60) base * 1.1 else base * 0.975))
+        }
+        insertType(heartRate)
+        insertType(activeCal)
+        insertType(totalCal)
+        insertType(listOf(DistanceRecord(start, startOffset, end, endOffset, Length.meters(5000.0), meta)))
+        insertType(listOf(SpeedRecord(start, startOffset, end, endOffset, samples, meta)))
+        return insertType(exercises)
+    }
+
     private suspend fun insertType(records: List<Record>): Int {
         if (records.isEmpty()) return 0
         val typeName = records.first()::class.simpleName
