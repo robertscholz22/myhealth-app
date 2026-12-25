@@ -1702,7 +1702,7 @@ the load should follow the exercises, weights and reps, and the effort his ratin
   versionCode 221 / 0.19.0, signer 1e4276d0…. Tag `v0.19.0`, GitHub release with `MyHealth-0.19.0.apk`; TestFlight build
   221 from the tag. Not installed on the owner's phone yet (owner's choice).
 
-### P33 goals steer nutrition — 2026-12-24 (branch, not released)
+### P33 goals steer nutrition — 2026-12-24 (released in 0.20.0)
 - `tools/verify.sh` green: unit tests, lint, release build. Instrumented tests 47/47, `migration_20_to_21` included.
 - Emulator, 0.19.0 with synthetic data (80 kg, goal 75 kg at -0.4 kg/week) updated to the branch build, airplane mode:
   - One weight goal is created, protein stays 135 g, yesterday's target is never rewritten. PASS
@@ -1713,3 +1713,10 @@ the load should follow the exercises, weights and reps, and the effort his ratin
   - Muscle with a deficit (protein 2.0), muscle without sessions (+0), with 2 planned (+200), lift (protein 1.8), race in
     10 days (no deficit), race tomorrow without an event (pre-race day), all goals ended (no goal line). PASS (GO8)
   - Build muscle created and ended through the screens: today and the days after follow. PASS
+
+### Release 0.20.0 (222) — 2026-12-25
+- Owner's decision before the release: with a known body fat the low-energy floor replaces 1.2 x BMR, so the example rest
+  day goes from 2150 to 1980 kcal (-260 instead of -90). The numbers under P33 above are from before this change.
+- `tools/verify.sh`: VERIFY OK, 1629 unit tests, 0 failures, lint, release build. Release APK on the emulator: clean 0.19.0
+  with example data updated to 0.20.0, goal moved, card and explanation right, no crash.
+- iOS CI on p33-goals-nutrition (run 51682544336) green before the floor change; the push to main runs it again.

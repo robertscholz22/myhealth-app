@@ -209,6 +209,19 @@ class GoalNutritionTest {
     }
 
     @Test
+    fun a_known_body_fat_lets_a_rest_day_cut_more_than_the_general_floor() {
+        // 17.6 % of 80 kg: 65.9 kg fat-free, so 1980 kcal stay; 1.2 x BMR (1794) would keep 2150.
+        val known = target(goals(weightGoal(75.0, pace = 0.4)), bodyFat = 17.6)
+        assertThat(known.kcal).isEqualTo(1980)
+        assertThat(known.goalNote).isEqualTo("Lose weight: -260 kcal (safety floor)")
+        // Without one, and without a deficit, the general floor stays.
+        assertThat(target(goals(weightGoal(75.0, pace = 0.4))).kcal).isEqualTo(2140)
+        // Very high body fat: never below the resting burn.
+        val high = target(goals(weightGoal(75.0, pace = 0.56)), bodyFat = 40.0)
+        assertThat(high.kcal).isAtLeast(high.bmrKcal - 10)
+    }
+
+    @Test
     fun a_deficit_leaves_enough_energy_for_the_body() {
         // 10 % fat of 80 kg = 72 kg fat-free: 2160 kcal has to stay, whatever the pace asks for.
         val lean = target(goals(weightGoal(75.0, pace = 0.56)), bodyFat = 10.0)

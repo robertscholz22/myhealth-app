@@ -220,12 +220,14 @@ class NutritionTargetEngine(private val zone: TimeZone) {
         val deltaKcal = if (deficitRemoved) 0.0 else goal.deltaKcal
 
         val raw = tdee + deltaKcal
+        // P33: with a measured body fat the low-energy line is the better floor, and it replaces the
+        // general 1.2 x BMR, which leaves a desk rest day next to nothing to cut (owner, 2026-12-25).
+        val lowEnergyFloor = if (goalPlan != null && deltaKcal < 0.0) lowEnergyFloor(input, energy) else null
         val floorKcal = maxOf(
-            D.TARGET_FLOOR_BMR_FACTOR * bmr,
+            lowEnergyFloor ?: (D.TARGET_FLOOR_BMR_FACTOR * bmr),
             D.absoluteFloorKcal(profile.sex),
             bmr + D.TARGET_FLOOR_TRAINING_FACTOR * energy.training.kcal,
             tdee - D.TARGET_FLOOR_BELOW_TDEE,
-            if (goalPlan != null && deltaKcal < 0.0) lowEnergyFloor(input, energy) else 0.0,
         )
         val ceilingKcal = minOf(tdee + D.TARGET_CEILING_ABOVE_TDEE, D.TARGET_CEILING_ABSOLUTE)
         val clampedTarget = D.roundTo(D.clamp(raw, floorKcal, ceilingKcal), D.TARGET_STEP_KCAL)
@@ -317,11 +319,11 @@ class NutritionTargetEngine(private val zone: TimeZone) {
 
     /**
      * P33: a deficit may not leave less than 30 kcal per kg fat-free mass after training. Needs a
-     * measured body fat, and never lifts the target above maintenance.
+     * measured body fat (`null` without one), and never lifts the target above maintenance.
      */
-    private fun lowEnergyFloor(input: NutritionTargetInput, energy: EnergySummary): Double {
-        if (energy.bmrMethod != BmrMethod.KATCH_MCARDLE) return 0.0
-        val bodyFat = input.latestBodyFat?.bodyFatPercent ?: return 0.0
+    private fun lowEnergyFloor(input: NutritionTargetInput, energy: EnergySummary): Double? {
+        if (energy.bmrMethod != BmrMethod.KATCH_MCARDLE) return null
+        val bodyFat = input.latestBodyFat?.bodyFatPercent ?: return null
         val fatFreeKg = energy.weightKg * (1.0 - bodyFat / 100.0)
         return minOf(energy.tdeeKcal, D.LOW_ENERGY_KCAL_PER_KG_FFM * fatFreeKg + energy.training.kcal)
     }
