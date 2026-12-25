@@ -101,14 +101,16 @@ class RoomNutritionRepository(
         val profile = weightGoalMover?.moveIfNeeded(storedProfile) ?: storedProfile
         val date = day.epochDayDate()
         val input = gatherInput(date, profile)
-        val energy = engine.energySummary(input)
-        val dayHash = TargetInputsHash.of(hashFields(input, energy.tdeeSource.name, energy.tdeeKcal))
+        val dayHash = dayHash(input)
         val hash = input.goals?.let { dayHash + GOAL_HASH_SEPARATOR + goalHash(it) } ?: dayHash
 
         val stored = nutritionDao.getTarget(day)?.toDomain()
         // P33: a new or changed goal is about the days to come, so past days ignore the goal part.
         val unchanged = stored != null && if (input.isDayComplete) {
-            stored.inputsHash.substringBefore(GOAL_HASH_SEPARATOR) == dayHash
+            val storedDayHash = stored.inputsHash.substringBefore(GOAL_HASH_SEPARATOR)
+            // 0.20.1: a past day computed before the last measured weight counted stays as it was.
+            storedDayHash == dayHash ||
+                (input.olderWeight != null && storedDayHash == dayHash(input.copy(olderWeight = null)))
         } else {
             stored.inputsHash == hash
         }
@@ -137,6 +139,7 @@ class RoomNutritionRepository(
     ): NutritionTargetInput {
         val day = date.toEpochDays()
         val window = NutritionDefaults.MEASUREMENT_MAX_AGE_DAYS
+        val latestWeight = bodyRepo.latestWeight(window)
         val completed = activityRepo.getByDay(day)
         val events = calendarRepo.observeOccurrences(day - 1, day + 1).first()
         val doneGroups = completed.map { it.sportGroup }.toSet()
@@ -159,7 +162,7 @@ class RoomNutritionRepository(
         return NutritionTargetInput(
             date = date,
             profile = profile,
-            latestWeight = bodyRepo.latestWeight(window),
+            latestWeight = latestWeight,
             latestBodyFat = bodyRepo.latestWithBodyFat(window),
             actualDailySummary = healthRepo.getDay(day),
             completedSessions = completed,
@@ -168,6 +171,7 @@ class RoomNutritionRepository(
             isDayComplete = day < clock.todayEpochDay(),
             cycleStatus = cycleStatusFor(day),
             goals = goals,
+            olderWeight = if (latestWeight == null) bodyRepo.latestWeight(NutritionDefaults.ANY_AGE_DAYS) else null,
         )
     }
 
@@ -307,6 +311,11 @@ class RoomNutritionRepository(
         ?.takeIf { it.isTrackingEnabled().first() }
         ?.statusFor(day)
 
+    private fun dayHash(input: NutritionTargetInput): String {
+        val energy = engine.energySummary(input)
+        return TargetInputsHash.of(hashFields(input, energy.tdeeSource.name, energy.tdeeKcal))
+    }
+
     /** The `inputsHash` field set of P4.12. Keys are sorted by [TargetInputsHash]. */
     private fun hashFields(
         input: NutritionTargetInput,
@@ -326,7 +335,7 @@ class RoomNutritionRepository(
         "tdeeValue" to TargetInputsHash.num(tdeeValue),
         // P11.2: the luteal note is part of the stored explanation, so the phase is part of the hash.
         "cyclePhase" to input.cycleStatus?.phase?.name,
-    )
+    ) + input.olderWeight?.let { mapOf("olderWeight" to TargetInputsHash.num(it.weightKg)) }.orEmpty()
 
     // ---- water (P4.13) -----------------------------------------------------------------------
 

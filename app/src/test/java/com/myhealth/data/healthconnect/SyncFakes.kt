@@ -232,7 +232,8 @@ class FakeHealthRepository : HealthRepository {
     }
 }
 
-class FakeBodyRepository : BodyRepository {
+/** Pass [nowMillis] when the age of a measurement matters; without it every one counts as recent. */
+class FakeBodyRepository(private val nowMillis: (() -> Long)? = null) : BodyRepository {
 
     val measurements = mutableListOf<BodyMeasurement>()
     val deleted = mutableListOf<String>()
@@ -244,10 +245,13 @@ class FakeBodyRepository : BodyRepository {
         flowOf(measurements.filter { it.day in fromDay..toDay })
 
     override suspend fun latestWeight(withinDays: Long): BodyMeasurement? =
-        measurements.filter { it.weightKg != null }.maxByOrNull { it.measuredAtMillis }
+        measurements.filter { it.weightKg != null && isWithin(it, withinDays) }.maxByOrNull { it.measuredAtMillis }
 
     override suspend fun latestWithBodyFat(withinDays: Long): BodyMeasurement? =
-        measurements.filter { it.bodyFatPercent != null }.maxByOrNull { it.measuredAtMillis }
+        measurements.filter { it.bodyFatPercent != null && isWithin(it, withinDays) }.maxByOrNull { it.measuredAtMillis }
+
+    private fun isWithin(measurement: BodyMeasurement, days: Long): Boolean =
+        nowMillis == null || measurement.measuredAtMillis >= nowMillis() - days * 86_400_000L
 
     override suspend fun insert(measurement: BodyMeasurement): Outcome<Long> {
         measurements += measurement

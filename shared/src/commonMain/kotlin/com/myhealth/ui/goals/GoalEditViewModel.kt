@@ -94,7 +94,7 @@ class GoalEditViewModel(
             otherGoals = goalRepo.observeByStatus(GoalStatus.ACTIVE).first().filter { it.id != id }
             val week = bodyRepo.observeRange(today - 6, today).first().mapNotNull { it.weightKg }
             val current = week.takeIf { it.isNotEmpty() }?.average()
-                ?: bodyRepo.latestWeight(NutritionDefaults.MEASUREMENT_MAX_AGE_DAYS)?.weightKg
+                ?: bodyRepo.latestWeight(NutritionDefaults.ANY_AGE_DAYS)?.weightKg
                 ?: profile?.fallbackWeightKg
             _state.update { it.copy(currentWeightKg = current).withPreview() }
         }

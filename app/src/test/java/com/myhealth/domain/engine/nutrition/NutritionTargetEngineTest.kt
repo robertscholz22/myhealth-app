@@ -231,6 +231,16 @@ class NutritionTargetEngineTest {
     }
 
     @Test
+    fun nut14b_an_older_measurement_beats_fallback_and_goal_weight() {
+        val detail = engine.computeDetailed(
+            input(profile = profile(fallbackWeightKg = 78.0), latestWeight = null).copy(olderWeight = weight(83.0)),
+        )
+
+        assertThat(detail.weightKg).isEqualTo(83.0)
+        assertThat(detail.target.warnings.map { it.code }).contains(EngineWarningCode.MISSING_WEIGHT)
+    }
+
+    @Test
     fun nut15_tdee_prefers_health_connect_total_on_complete_day() {
         val detail = engine.computeDetailed(
             input(summary = summary(totalEnergyKcal = 3100.0), isDayComplete = true),

@@ -46,6 +46,8 @@ data class NutritionTargetInput(
      * profile's former goal weight and pace still apply.
      */
     val goals: GoalNutritionInput? = null,
+    /** The last weight ever measured, set only when [latestWeight] is `null`. */
+    val olderWeight: BodyMeasurement? = null,
 )
 
 /** Which BMR formula was used (§3.1.1); the label appears in the explanation string. */
@@ -176,12 +178,16 @@ class NutritionTargetEngine(private val zone: TimeZone) {
         )
     }
 
-    /** Weight ladder of §3.1.1: measurement → profile fallback → goal weight → fail-safe. */
+    /** Weight ladder of §3.1.1: recent measurement → older measurement → profile fallback → goal weight → fail-safe. */
     private fun resolveWeightKg(
         input: NutritionTargetInput,
         warnings: MutableList<EngineWarning>,
     ): Double {
         input.latestWeight?.weightKg?.let { return it }
+        input.olderWeight?.weightKg?.let {
+            warnings += missingWeight("using the last measured weight ${fmt1(it)} kg")
+            return it
+        }
         val profile = input.profile
         profile.fallbackWeightKg?.let {
             warnings += missingWeight("using the profile's fallback weight ${fmt1(it)} kg")

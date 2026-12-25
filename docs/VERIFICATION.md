@@ -1720,3 +1720,13 @@ the load should follow the exercises, weights and reps, and the effort his ratin
 - `tools/verify.sh`: VERIFY OK, 1629 unit tests, 0 failures, lint, release build. Release APK on the emulator: clean 0.19.0
   with example data updated to 0.20.0, goal moved, card and explanation right, no crash.
 - iOS CI on p33-goals-nutrition (run 51682544336) green before the floor change; the push to main runs it again.
+- TestFlight 222 from the tag (run 51768381090): simulator tests and upload green.
+
+### Release 0.20.1 (223) — 2026-12-25
+- Fix: without a weight from the last 30 days the target used the goal weight, so a weight goal read as reached and changed
+  no calories. Now the last measured weight counts, whatever its age, with the same hint; the goal form does the same.
+- `tools/verify.sh`: VERIFY OK, 1632 unit tests, 0 failures, lint, release build.
+- Emulator, example data with weights 90 days old (80 kg, goal 75 kg): 0.20.0 says 75.0 kg, Maintain, 2160 kcal; updated to
+  the 0.20.1 release APK 80.0 kg, Lose weight, 2140 kcal (safety floor), hint shown. Yesterday's target unchanged. A new
+  weight takes over and clears the hint. No crash. PASS
+- Instrumented tests 47/47.

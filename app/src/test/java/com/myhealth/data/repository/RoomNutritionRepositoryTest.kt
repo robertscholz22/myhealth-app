@@ -9,6 +9,7 @@ import com.myhealth.domain.model.ActivitySource
 import com.myhealth.domain.model.BodyMeasurement
 import com.myhealth.domain.model.DayType
 import com.myhealth.domain.model.EventOccurrence
+import com.myhealth.domain.model.EngineWarningCode
 import com.myhealth.domain.model.EventType
 import com.myhealth.domain.engine.nutrition.NutritionFixtures
 import com.myhealth.domain.engine.suggest.SuggestFixtures
@@ -43,7 +44,7 @@ class RoomNutritionRepositoryTest {
 
     private val dao = FakeNutritionDao()
     private val profileRepo = FakeTargetProfileRepository(profile())
-    private val bodyRepo = FakeBodyRepository()
+    private val bodyRepo = FakeBodyRepository { clock.millis() }
     private val healthRepo = FakeHealthRepository()
     private val activityRepo = FakeActivityRepository()
     private val planRepo = FakeTargetPlanRepository()
@@ -232,6 +233,38 @@ class RoomNutritionRepositoryTest {
         assertThat(kcal(today + 1)).isLessThan(tomorrow)
         assertThat(kcal(today - 1)).isEqualTo(yesterday)
         assertThat(dao.writeCount).isEqualTo(writes + 2)
+    }
+
+    @Test
+    fun an_old_measured_weight_beats_the_goal_weight() = runTest {
+        profileRepo.profiles.value = profile().copy(goalWeightKg = 78.0, goalPaceKgPerWeek = -0.4)
+        // No weight at all: the goal weight is assumed, so the goal looks reached.
+        val assumed = (goalAware.ensureTarget(today) as Outcome.Ok).value
+        val yesterday = kcal(today - 1)
+        assertThat(assumed.explanation).contains("78.0 kg")
+
+        bodyRepo.measurements += measurement(83.0, atIso = "2026-06-01T06:00:00Z")
+        val target = (goalAware.ensureTarget(today) as Outcome.Ok).value
+
+        assertThat(target.explanation).contains("83.0 kg")
+        assertThat(target.kcal).isLessThan(target.tdeeKcal)
+        assertThat(target.warnings.map { it.code }).contains(EngineWarningCode.MISSING_WEIGHT)
+        // Days that are over keep the target they had.
+        assertThat(kcal(today - 1)).isEqualTo(yesterday)
+        val writes = dao.writeCount
+        kcal(today)
+        assertThat(dao.writeCount).isEqualTo(writes)
+    }
+
+    @Test
+    fun a_recent_weight_beats_an_older_one_and_clears_the_warning() = runTest {
+        bodyRepo.measurements += measurement(83.0, atIso = "2026-06-01T06:00:00Z")
+        kcal(today)
+        bodyRepo.measurements += measurement(75.0)
+        val target = (goalAware.ensureTarget(today) as Outcome.Ok).value
+
+        assertThat(target.explanation).contains("75.0 kg")
+        assertThat(target.warnings.map { it.code }).doesNotContain(EngineWarningCode.MISSING_WEIGHT)
     }
 
     @Test

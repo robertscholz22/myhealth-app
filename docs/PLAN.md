@@ -666,7 +666,7 @@ Let `W` = effective weight kg, `H` = height cm, `A` = age in whole years on `dat
    - `OTHER:  BMR = 10*W + 6.25*H - 5*A - 78`  (mean of the two constants)
 2. **Katch–McArdle** is used instead **iff** a body-fat measurement exists within 30 days and `3.0 <= bf% <= 60.0`:
    - `LBM = W * (1 - bf/100)`; `BMR = 370 + 21.6 * LBM`
-3. Weight resolution ladder: `latestWeight.weightKg` (≤ 30 days old) → `profile.fallbackWeightKg` (+ warning `MISSING_WEIGHT`) → `profile.goalWeightKg` (+ warning) → **fail-safe** 75.0 (+ warning).
+3. Weight resolution ladder: `latestWeight.weightKg` (≤ 30 days old) → the last measured weight of any age (since 0.20.1, + warning `MISSING_WEIGHT`; stored past days are not rewritten for it) → `profile.fallbackWeightKg` (+ warning `MISSING_WEIGHT`) → `profile.goalWeightKg` (+ warning) → **fail-safe** 75.0 (+ warning).
 4. Clamp `BMR` to `[1000.0, 3500.0]`; if clamped add `CLAMPED_*`.
 
 #### 3.1.2 Training energy for the day

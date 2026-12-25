@@ -41,6 +41,9 @@ object NutritionDefaults {
     /** Look-back for a usable weight / body-fat measurement. */
     const val MEASUREMENT_MAX_AGE_DAYS: Long = 30L
 
+    /** Look-back that finds the last weight ever measured: an old one still beats an assumed one. */
+    const val ANY_AGE_DAYS: Long = 36_500L
+
     /** Last rung of the weight ladder — only reached when the profile carries no weight at all. */
     const val FAILSAFE_WEIGHT_KG: Double = 75.0
 
